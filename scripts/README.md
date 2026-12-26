@@ -4,15 +4,18 @@
 
 ## 运行与结果
 
-请从测试检验仓根目录执行以下命令。四个路径各自指向独立的版本库。检查开始时，报告目录必须不存在。
+请从测试检验仓根目录执行以下命令。审计环境使用 `packaging` 核对发行物允许的版本范围。四个路径各自指向独立的版本库。检查开始时，报告目录必须不存在。
 
 ```sh
+python -m pip install -r scripts/requirements.txt
 python -B -X utf8 scripts/check_repositories.py --version
 python -B -X utf8 scripts/test_boundaries.py
 python -B -X utf8 scripts/check_repositories.py --program "$PROGRAM" --tools "$TOOLS" --checks "$CHECKS" --data "$DATA" --out "$NEW_REPORT"
 ```
 
 - `summary.json` 记录检查器版本、各仓提交、受检文件内容摘要及调用方向。若程序或工具倒向引用测试、跨根目录取源码、发行版本不匹配，检查器会返回非零状态。
+- 检查器会用当前发行版号核对制作样例和软件包声明的兼容范围。各份安装清单必须指定精确版本，同一发行物的文件摘要也必须一致。
+- `duplicates.json` 列出不同文件中执行语句相同的 Python 函数及行号。维护者应核查这些函数的输入和调用方。跨语言的重复实现须沿调用链单独审查。
 - `references.json` 记录调用方、行号、引用形式及归属。命令、路径表达式和浏览器运行时加载点按 `review` 单列。动态表达式可能隐藏最终目标，应按这些位置查阅试装记录。
 - 加上 `--legacy "$PREVIOUS_REPORT"` 后，检查器会从旧工程审计目录读取 `inventory.csv` 和 `cross.csv`，并生成 `migration.json`。表中每项保留旧路径、摘要和测试分组。维护者可用原始摘要复核旧文件是否发生变化。
 

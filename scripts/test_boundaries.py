@@ -2,7 +2,7 @@
 
 import unittest
 
-from check_repositories import classify, package_issues
+from check_repositories import RECIPE, classify, duplicate_bodies, package_issues
 from dependency_scan import Project
 
 
@@ -48,7 +48,38 @@ class Boundaries(unittest.TestCase):
                     "tools": {"requirements.txt": ["elden-ring-path-runtime>=1"]},
                     "checks": {"package.json": {"peerDependencies": {"example": "1"}}}}
         self.assertCountEqual([issue[2] for issue in package_issues(packages)],
-                              ["package-version-mismatch", "program-version-not-listed"])
+                              ["package-not-pinned", "program-version-not-listed"])
+
+    def test_compatible_packages_require_identical_installations(self):
+        lock = "elden-ring-path-runtime==1.0.0a3 --hash=sha256:" + "a" * 64
+        packages = {
+            "program": {
+                "core/package.json": {"name": "example", "version": "2"},
+                "pyproject.toml": {"name": "elden-ring-path-runtime", "version": "1.0.0a3"},
+            },
+            "tools": {
+                "pyproject.toml": {"name": "elden-ring-path-tools", "version": "1.0.0a5",
+                                   "dependencies": ["elden-ring-path-runtime>=1.0.0a2,<1.0.0b0"]},
+                "requirements.txt": [lock],
+                RECIPE: {"programVersion": "1.0.0-alpha.3", "toolVersion": "1.0.0-alpha.5"},
+            },
+            "checks": {"package.json": {"peerDependencies": {"example": "2"}}, "requirements.txt": [lock]},
+        }
+        self.assertEqual(list(package_issues(packages)), [])
+        packages["tools"][RECIPE]["toolVersion"] = "1.0.0-alpha.4"
+        packages["checks"]["requirements.txt"] = [lock[:-1] + "b"]
+        packages["tools"]["pyproject.toml"]["dependencies"] = ["elden-ring-path-runtime==1.0.0a2"]
+        self.assertCountEqual([issue[2] for issue in package_issues(packages)],
+                              ["example-version-mismatch", "package-digest-mismatch", "package-version-mismatch"])
+
+    def test_cloned_body_with_a_new_name_and_docstring(self):
+        first = Project(["first.py"])
+        second = Project(["second.py"])
+        first.inspect("first.py", "def lookup(x):\n    return x['name']")
+        second.inspect("second.py", "def copy(x):\n    'Description'\n    return x['name']")
+        copies = list(duplicate_bodies({"tools": first, "checks": second}))
+        self.assertEqual(len(copies), 1)
+        self.assertTrue(copies[0]["crossRole"])
 
 
 if __name__ == "__main__":

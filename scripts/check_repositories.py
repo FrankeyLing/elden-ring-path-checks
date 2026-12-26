@@ -10,8 +10,11 @@ import json
 import os
 from pathlib import Path
 import posixpath
+import re
 import subprocess
 import tomllib
+
+from packaging.requirements import Requirement
 
 from dependency_scan import CODE, Project, markers
 
@@ -23,6 +26,7 @@ AUDIT = {"load-path", "command-script", "process", "dynamic-code", "dynamic-modu
 EXECUTABLE = IMPORTS | {"command-script", "load-path"}
 ISSUES = {"credential-marker", "host-path-or-lan"}
 HERE = Path(__file__).resolve().parent
+RECIPE = "examples/forsaken-ruins/recipe.json"
 
 
 def git(root, *args):
@@ -51,18 +55,20 @@ def inspect(root):
     # 只打开源码和依赖声明，数据仓中的私有资料只计文件数。
     for name in names:
         path = Path(name)
-        config = path.name in {"pyproject.toml", "requirements.txt", "package.json"}
+        config = name == RECIPE or path.name in {"pyproject.toml", "requirements.txt", "package.json"}
         if not config and path.suffix not in CODE:
             continue
         raw = read(root, name)
         hashes[name] = sha256(raw).hexdigest()
         text = raw.decode("utf-8-sig")
-        if path.name == "pyproject.toml":
+        if name == RECIPE:
+            packages[name] = json.loads(text)
+        elif path.name == "pyproject.toml":
             metadata = tomllib.loads(text)
             settings = metadata.get("tool", {}).get("setuptools", {})
             packages[name] = {**metadata["project"], "modules": settings.get("packages", [])}
         elif path.name == "requirements.txt":
-            packages[name] = [line.split()[0] for line in text.splitlines() if line.strip() and not line.startswith("#")]
+            packages[name] = [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
         else:
             graph.inspect(name, text)
             if path.name == "package.json":
@@ -148,8 +154,14 @@ def package_issues(packages):
         for name, item in declarations.items():
             if name.endswith("pyproject.toml"):
                 versions[item["name"]] = item["version"]
+    pins = {}
     for role, declarations in packages.items():
         for name, item in declarations.items():
+            if name == RECIPE:
+                for field, package in (("programVersion", "runtime"), ("toolVersion", "tools")):
+                    if item[field].replace("-alpha.", "a") != versions.get("elden-ring-path-" + package):
+                        yield role, name, "example-version-mismatch", field
+                continue
             if name.endswith("pyproject.toml"):
                 requirements = item.get("dependencies", [])
             elif name.endswith("requirements.txt"):
@@ -159,14 +171,35 @@ def package_issues(packages):
             for dependency in requirements:
                 if not dependency.startswith("elden-ring-path-"):
                     continue
-                module, _, version = dependency.partition("==")
-                if not version or versions.get(module) != version:
+                spec, _, digest = dependency.partition(" --hash=sha256:")
+                requirement = Requirement(spec)
+                module = requirement.name
+                installed = versions.get(module)
+                # Distribution metadata declares compatibility. Installations must also agree on the bytes.
+                # 发行元数据声明兼容范围，每个独立安装目录都要锁定同一份文件。
+                if not installed or not requirement.specifier or installed not in requirement.specifier:
                     yield role, name, "package-version-mismatch", module
+                elif name.endswith("requirements.txt"):
+                    if str(requirement.specifier) != "==" + installed:
+                        yield role, name, "package-not-pinned", module
+                    elif not re.fullmatch("[0-9a-f]{64}", digest) or pins.setdefault(module, digest) != digest:
+                        yield role, name, "package-digest-mismatch", module
     program = packages["program"]["core/package.json"]
     peers = packages["checks"]["package.json"].get("peerDependencies", {})
     versions = peers.get(program["name"], "").split(" || ")
     if program["version"] not in versions:
         yield "checks", "package.json", "program-version-not-listed", program["version"]
+
+
+def duplicate_bodies(graphs):
+    groups = defaultdict(list)
+    for role, graph in graphs.items():
+        for digest, matches in graph.bodies.items():
+            for path, line, name, size in matches:
+                groups[digest].append(dict(role=role, path=path, line=line, name=name, lines=size))
+    for digest, matches in sorted(groups.items()):
+        if len({(hit["role"], hit["path"]) for hit in matches}) > 1:
+            yield dict(body=digest, crossRole=len({hit["role"] for hit in matches}) > 1, matches=matches)
 
 
 def lines(path):
@@ -236,6 +269,10 @@ def audit(roots, out, old=None):
                 review[kind] += 1
     summary = {"schema": VERSION, "checkouts": versions, "calls": attempts,
                "packageReferences": direct, "manualReview": review, "violations": issues}
+    duplicates = list(duplicate_bodies(graphs))
+    summary["sharedPythonBodies"] = len(duplicates)
+    summary["crossRolePythonBodies"] = sum(hit["crossRole"] for hit in duplicates)
+    write(out / "duplicates.json", duplicates)
     write(out / "references.json", records)
     if old:
         backlog = list(pending(old, graphs["checks"].names))
