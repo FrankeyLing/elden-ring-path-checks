@@ -67,12 +67,19 @@ async function search(page, text) {
 
 async function collect(url) {
   const page = await open({width: 1440, height: 960});
+  const baseline = calls.length;
+  const measured = () => calls.slice(baseline).reduce((sum, c) => sum + c.bytes, 0);
   const t = performance.now();
   await page.goto(url);
   await page.locator('.erm-map[data-plane="M00"]').waitFor();
   await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
   report.mapReadyMs = Math.round(performance.now() - t);
-  report.startBytes = calls.reduce((sum, c) => sum + c.bytes, 0);
+  report.startBytes = measured();
+  report.startFiles = calls.slice(baseline);
+  for (const key of ['player-sources', 'walk-index', 'player-search']) {
+    const obsolete = manifest.resources[key];
+    if (obsolete) assert(!report.startFiles.some(row => row.key.includes(obsolete.sha256)));
+  }
   await capture(page, 'explore');
   const query = performance.now();
   await search(page, '锻造石(4)');
@@ -81,7 +88,18 @@ async function collect(url) {
   await search(page, '托莉娜剑');
   await byAction(page, 'item').click();
   await byAction(page, 'claim').waitFor();
+  report.firstGuideBytes = measured();
+  report.guideFiles = calls.slice(baseline + report.startFiles.length);
   await capture(page, 'local');
+  const share = page.locator('.share');
+  await share.locator('summary').click();
+  await share.getByLabel('文字走法').waitFor();
+  assert.equal(await share.locator('textarea').count(), 1);
+  const text = await share.getByLabel('文字走法').inputValue();
+  for (const needle of ['托莉娜剑', '奇列姆废墟', '石剑钥匙', '领取方式']) assert(text.includes(needle), needle);
+  assert(!/characterId|cycleId|revision|grace_|flag:|claimId/.test(text));
+  await share.locator('summary').click();
+  report.cases.push('local-directions');
   await byAction(page, 'step').nth(0).click();
   await byAction(page, 'all').waitFor();
   await page.getByRole('button', {name: '查看石剑钥匙的取法'}).click();
@@ -352,6 +370,12 @@ async function shortcuts(url) {
   await byAction(page, 'claim').filter({hasText: '撤销领取'}).click();
   await page.getByRole('heading', {name: /流刑士兵套装 · 0 \/ 4/}).waitFor();
   report.cases.push('single-piece');
+  await page.goto(url + '?share=%7B%7D');
+  await page.getByRole('heading', {name: '原路线暂不可用'}).waitFor();
+  assert.equal(await byAction(page, 'replan').count(), 0);
+  await page.goto(url + '?share=%7B%7D&item=weapon_twinblade');
+  await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
+  report.cases.push('internal-share-rejected');
   await page.goto(url + '?guide=gelmir&item=weapon_twinblade');
   await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
   await page.goto(url + '?demo=walk-038b638fa5');
@@ -571,7 +595,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [methods, opportunities, collect, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  for (const check of [collect, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
