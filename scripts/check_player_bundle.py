@@ -72,11 +72,12 @@ def pinned_index(raw: bytes, version: str) -> bytes:
     return raw.replace(marker, b'data-program="' + version.encode("ascii") + b'"', 1)
 
 
-def audit_page(root: Path, edition, manifest: dict) -> list:
+def audit_page(root: Path, edition, pin: dict) -> list:
+    require(edition["root"] == "../data/", "Unexpected resource root in atlas/launch.json")
     page = local(root, edition["web"])
     source = web_source(root, edition)
     runtime, metadata = browser_archive(local(root, edition["package"]), edition["packageSha256"])
-    require(metadata["version"] == manifest["programVersion"], "package")
+    require(metadata["version"] == pin["programVersion"], "package")
     expected = {p: b for p, b in source.items() if p in ("index.html", "LICENSE") or p.endswith((".js", ".css"))}
     if "player/retired.html" in source:
         for alias in ("workbench.html", "research.html"):
@@ -86,10 +87,7 @@ def audit_page(root: Path, edition, manifest: dict) -> list:
                 and p.endswith((".js", ".css"))}
     require(not expected.keys() & compiled.keys(), "Runtime source shadowed by web assets")
     expected.update(compiled)
-    expected["index.html"] = pinned_index(source["index.html"], manifest["programVersion"])
-    pin = {"manifest": {"size": (local(root, edition["pack"]) / "manifest.json").stat().st_size,
-                        "sha256": edition["manifestSha256"]},
-           "programVersion": manifest["programVersion"], "audience": manifest["audience"]}
+    expected["index.html"] = pinned_index(source["index.html"], pin["programVersion"])
     config = {"root": edition["root"], "pin": pin}
     names = set()
     rows = []
@@ -218,15 +216,21 @@ def trial_catalog(root, edition, ledger, receipt, evidence):
     return {"sites": sites, "tasks": tasks, "sources": len(catalog["sources"]), "sha256": expected}
 
 
-def check_browser(qa, expected, manifest, sha):
+def check_browser(qa, expected, pin, page):
     cases = expected["cases"]
     require(cases and len(set(cases)) == len(cases) and Counter(qa["cases"]) == Counter(cases), "Scenarios")
     screens = [[row["width"], row["height"], row["zoom"]] for row in qa["layout"]]
     require(screens and sorted(screens) == sorted(expected["screens"]), "Screen coverage")
     require(qa["mode"] == "dual" and qa["failures"] == [], "Browser scenarios failed")
-    pin = qa["parity"]["pin"]
-    require(pin["manifest"]["sha256"] == sha and pin["programVersion"] == manifest["programVersion"]
-            and pin["audience"] == manifest["audience"], "Different browser trial")
+    require(qa.get("parity", {}).get("pin") == pin, "Different browser trial")
+    # Only the verified package can opt into the pre-alpha.21 receipt format.
+    # 仅按核准的程序版本接纳旧格式，回执本身不能降低核验要求。
+    historical = re.fullmatch(r"1\.0\.0-alpha\.(?:[1-9]|1[0-9]|20)", pin["programVersion"])
+    lines = sorted(f"{row['sha256']} atlas/{row['path']}\n" for row in page)
+    web_digest = digest("".join(lines).encode("utf8"))
+    if not historical or "webDigest" in qa:
+        require(qa.get("webDigest") == web_digest, "Different or missing browser web files")
+    return web_digest
 
 
 def check_consequences(root, edition, projection):
@@ -318,7 +322,10 @@ def check_annotations(root, edition, projection, version, inputs):
 
 def review_edition(root, edition, ledger, inventory, out, maps):
     evidence = local(root, edition["ledger"])
-    manifest = read(local(root, edition["pack"]) / "manifest.json", edition["manifestSha256"])
+    raw = checked(local(root, edition["pack"]) / "manifest.json", edition["manifestSha256"])
+    manifest = json.loads(raw)
+    pin = {"manifest": {"size": len(raw), "sha256": edition["manifestSha256"]},
+           "programVersion": manifest["programVersion"], "audience": manifest["audience"]}
     receipt = read(local(root, edition["paths"]), edition["pathsSha256"])
     catalog = read(local(root, edition["index"]), edition["indexSha256"])
     require(receipt["version"]["manifest"] == catalog["expectedHash"] == edition["manifestSha256"], "manifest")
@@ -342,7 +349,6 @@ def review_edition(root, edition, ledger, inventory, out, maps):
             "routes with or without junction proofs")
     require(projection["sources"] == selected["sources"] and projection["sites"] == selected["sites"], "sources")
     qa = read(local(root, edition["qa"]), edition["qaSha256"])
-    check_browser(qa, edition["browser"], manifest, edition["manifestSha256"])
     for field in ("programVersion", "toolVersion"):
         require(receipt["version"][field] == manifest[field], field)
     for field in ("programVersion", "snapshotId"):
@@ -356,7 +362,8 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     require(receipt["verified"] == receipt["routes"] == manifest["statistics"]["routes"], "paths")
     require(catalog["searched"] == catalog["items"] == catalog["launchKeys"] == receipt["launchItems"] == 2638
             and catalog["missing"] == catalog["missingSources"] == catalog["overdue"] == [], "item lookups")
-    page = audit_page(root, edition, manifest)
+    page = audit_page(root, edition, pin)
+    web_digest = check_browser(qa, edition["browser"], pin, page)
     data = audit_data(root, edition, manifest, receipt, inventory, maps)
     rows = page + data
     details = out / (edition["manifestSha256"] + ".jsonl")
@@ -365,7 +372,7 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     for group in sorted({row["group"] for row in rows}):
         members = [r for r in rows if r["group"] == group]
         groups[group] = {"files": len(members), "bytes": sum(r["bytes"] for r in members)}
-    return {"manifest": edition["manifestSha256"], "selected": selected, "qa": qa,
+    return {"manifest": edition["manifestSha256"], "selected": selected, "qa": qa, "webDigest": web_digest,
             "ledgerSha256": edition["ledgerSha256"], "groups": groups, "audience": manifest["audience"],
             "version": receipt["version"], "builds": receipt["builds"], "routesVerified": receipt["verified"],
             "itemsQueried": catalog["searched"], "bookmarks": catalog["bookmarks"],

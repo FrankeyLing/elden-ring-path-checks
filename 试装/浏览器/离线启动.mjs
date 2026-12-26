@@ -7,6 +7,7 @@ import {request} from 'node:http';
 import {join} from 'node:path';
 import {launch} from './本机服务.mjs';
 import {recordParity} from './同序.mjs';
+import {webDigest} from './网页清单.mjs';
 
 const args = process.argv.slice(2);
 const historical = args.at(-1) === '--historical';
@@ -24,6 +25,7 @@ const batch = await readFile(join(root, '启动地图.bat'), 'utf8');
 assert(batch.includes('-ListDigest ' + listDigest));
 const allowed = new Map(checksums.toString().trim().split('\n').map(s => ['/' + s.slice(65), s.slice(0, 64)]));
 const report = {url, listDigest, historical, cases: [], failures: [], starts: [], files: allowed.size,
+  webDigest: await webDigest(join(root, 'atlas'), allowed),
   scriptDigest: digest(await readFile(join(root, 'serve.ps1'))), batchDigest: digest(batch)};
 await mkdir(destination);
 const system = join(process.env.SystemRoot, 'System32');

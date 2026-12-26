@@ -166,7 +166,7 @@ class PlayerBundle(unittest.TestCase):
         pin = {"manifest": self.pin, "programVersion": self.manifest["programVersion"], "audience": "internal"}
         original = {"mode": "dual", "cases": expected["cases"], "failures": [], "parity": {"pin": pin},
                     "layout": [{"width": 390, "height": 844, "zoom": 100}]}
-        args = expected, self.manifest, self.pin["sha256"]
+        args = expected, pin, [{"path": "index.html", "sha256": "f" * 64}]
         audit.check_browser(original, *args)
         for change in ({"cases": ["lookup"]}, {"cases": ["compare"] * 2}, {"layout": []},
                        {"mode": "local"}, {"failures": ["compare"]}):
@@ -177,6 +177,29 @@ class PlayerBundle(unittest.TestCase):
             bad["parity"]["pin"][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
                 audit.check_browser(bad, *args)
+
+    def test_same_manifest_with_a_different_page(self):
+        expected = {"cases": ["lookup"], "screens": [[390, 844, 100]]}
+        pin = {"programVersion": "1.0.0-alpha.21", "audience": "internal", "manifest": self.pin}
+        page = [{"path": "index.html", "sha256": "f" * 64}, {"path": "launch.json", "sha256": "a" * 64}]
+        listing = "a" * 64 + " atlas/launch.json\n" + "f" * 64 + " atlas/index.html\n"
+        qa = {"mode": "dual", "cases": ["lookup"], "failures": [], "parity": {"pin": pin},
+              "layout": [{"width": 390, "height": 844, "zoom": 100}]}
+        receipt = {**qa, "webDigest": audit.digest(listing.encode())}
+        self.assertEqual(audit.check_browser(receipt, expected, pin, page), receipt["webDigest"])
+        with self.assertRaisesRegex(ValueError, "web files"):
+            audit.check_browser(receipt, expected, pin, page[:1])
+        with self.assertRaisesRegex(ValueError, "web files"):
+            audit.check_browser(qa, expected, pin, page)
+        legacy = {**pin, "programVersion": "1.0.0-alpha.20"}
+        old = {**qa, "parity": {"pin": legacy}}
+        audit.check_browser(old, expected, legacy, page)
+        with self.assertRaisesRegex(ValueError, "browser trial"):
+            audit.check_browser(old, expected, pin, page)
+        with self.assertRaisesRegex(ValueError, "browser trial"):
+            audit.check_browser({**old, "parity": {}}, expected, legacy, page)
+        with self.assertRaisesRegex(ValueError, "web files"):
+            audit.check_browser({**old, "webDigest": "0" * 64}, expected, legacy, page)
 
     def test_staged_page_matches_sources_and_launch_pin(self):
         page = self.root / "web"
@@ -191,7 +214,7 @@ class PlayerBundle(unittest.TestCase):
         (page / "launch.json").write_text(json.dumps(config), encoding="utf8")
         with patch.object(audit, "web_source", return_value=source), patch.object(
                 audit, "browser_archive", return_value=({}, {"version": self.manifest["programVersion"]})):
-            args = self.root, self.edition, self.manifest
+            args = self.root, self.edition, config["pin"]
             self.assertEqual(len(audit.audit_page(*args)), 3)
             for name, replacement in (("index.html", source["index.html"]), ("injected.js", b"x"),
                                       ("app.js", b"other()"), ("launch.json", b"{}")):
@@ -204,6 +227,10 @@ class PlayerBundle(unittest.TestCase):
                     path.unlink()
                 else:
                     path.write_bytes(raw)
+            config["root"] = self.edition["root"] = "./data/"
+            (page / "launch.json").write_text(json.dumps(config), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "resource root"):
+                audit.audit_page(*args)
 
     def test_reject_ambiguous_version_slots(self):
         marker = b'data-program="@program@"'

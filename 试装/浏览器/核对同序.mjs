@@ -32,9 +32,17 @@ async function load(path, mode) {
 const windows = await load(files[0], 'windows');
 const local = await load(files[1], 'local');
 const hosted = await load(files[2], 'dual');
-const {parity} = windows;
+const {parity, webDigest} = windows;
+const {programVersion, audience, manifest} = parity.pin;
+assert.match(programVersion, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
+assert.equal(audience, 'internal');
+assert(Number.isSafeInteger(manifest.size) && manifest.size > 0);
+const historical = /^1\.0\.0-alpha\.(?:[1-9]|1\d|20)$/.test(programVersion);
+if (!historical || [windows, local, hosted].some(report => Object.hasOwn(report, 'webDigest')))
+  assert.match(webDigest, /^[a-f0-9]{64}$/);
 assert.deepEqual(local.cases, hosted.cases);
 for (const other of [local, hosted]) {
+  assert.equal(other.webDigest, webDigest, 'Different web files in ' + other.mode);
   assert.deepEqual(other.parity, parity, 'Different player results in ' + other.mode);
 }
 assert.deepEqual(parity.searches.map(row => row.term), ['锻造石（４）', '熏火教堂', '黄金树立誓']);
@@ -59,7 +67,7 @@ for (const key of ['item', 'site', 'source', 'claim', 'from']) {
 }
 for (const route of parity.routes) assert.match(route.steps, /^[a-f0-9]{64}$/);
 assert.notEqual(walk.steps, travel.steps);
-console.log(JSON.stringify({schema: 'player-parity-verified@2', pin: parity.pin, reports: hashes,
+console.log(JSON.stringify({schema: 'player-parity-verified@2', pin: parity.pin, webDigest, reports: hashes,
   restriction: restricted.text, records: progress.records.length, dataVersion: progress.dataVersion,
   cases: local.cases.length, searches: parity.searches.length, nearby: parity.nearby.length,
   site: walk.target.site, steps: parity.routes.map(route => route.steps)}, null, 2));

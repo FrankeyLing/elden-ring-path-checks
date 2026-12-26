@@ -3,6 +3,7 @@ import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs';
 import {recordParity} from './同序.mjs';
+import {webDigest} from './网页清单.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
@@ -844,12 +845,14 @@ async function warning(url) {
 }
 
 try {
+  report.webDigest = await webDigest(web);
   site = await stageSite(web, pack, mode, calls);
   browser = await launch();
   const {url, configuration} = site;
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   await verifyLayout(open, url, report, capture);
   report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId});
+  assert.equal(await webDigest(web), report.webDigest, 'Web files changed during the trial');
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
