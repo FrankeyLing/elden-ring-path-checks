@@ -24,8 +24,9 @@ function parallel(values, expected, label, check) {
 
 // The full edition supplies independent pairs of map pixels and measured positions.
 // 完整包提供站位坐标和底图像素，用这些原始配对反查各段的投影。
-export async function frameEvidence(baseline, edition) {
-  if (!['1.0.0-alpha.22', '1.0.0-alpha.23'].includes(edition.version.toolVersion)) return;
+export async function traceEvidence(baseline, edition) {
+  const {toolVersion} = edition.version;
+  if (!['1.0.0-alpha.22', '1.0.0-alpha.23'].includes(toolVersion)) return {toolVersion};
   const {sites} = await baseline.registry('player-sources');
   const groups = new Map();
   for (const site of Object.values(sites)) {
@@ -33,7 +34,7 @@ export async function frameEvidence(baseline, edition) {
     if (!groups.has(site.map)) groups.set(site.map, []);
     groups.get(site.map).push(site);
   }
-  return groups;
+  return {toolVersion, frames: groups};
 }
 
 function checkFrame(frame, tile, evidence, label) {
@@ -70,7 +71,7 @@ function catacombGaps(gaps) {
     {...gap, mechanism: {...gap.mechanism, flag: 30070570}} : gap);
 }
 
-export function checkTrace(value, source, evidence, toolVersion) {
+export function checkTrace(value, source, {frames, toolVersion} = {}) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
@@ -78,10 +79,10 @@ export function checkTrace(value, source, evidence, toolVersion) {
   if (source.retrace) nested.push('retrace');
   fields(value, source, ['schema', 'version', 'id', 'origin'], key, nested);
   for (const name of parts) {
-    const cross = evidence && source.receipt.crossMap && name === 'parts';
+    const cross = frames && source.receipt.crossMap && name === 'parts';
     parallel(value[name], source[name], key + '.' + name, (a, b, label, i) => {
       fields(a, b, ['points'], label, cross ? ['frame'] : []);
-      if (cross) checkFrame(a.frame, source.receipt.partMaps[i], evidence, label);
+      if (cross) checkFrame(a.frame, source.receipt.partMaps[i], frames, label);
     });
   }
   fields(value.guide, source.guide, ['steps', 'labels', 'levels', 'length', 'relief'], key + '.guide');
@@ -96,7 +97,7 @@ export function checkTrace(value, source, evidence, toolVersion) {
   parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label) => {
     fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
     if (!b.mechanism) return;
-    const lift = evidence && b.mechanism.kind === 'towerLift';
+    const lift = frames && b.mechanism.kind === 'towerLift';
     fields(a.mechanism, b.mechanism, ['kind', 'flag', 'stoneswordKeys'], label + '.mechanism', lift ? ['recall'] : []);
     if (lift) {
       const lever = b.mechanism.levers.find(row => row.entity === 34141512);

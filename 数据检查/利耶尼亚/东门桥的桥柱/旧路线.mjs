@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {digest} from '@elden-ring-path/program/release';
 import {openTrial} from '../../../辅助/试装.mjs';
-import {checkTrace, frameEvidence} from '../../../试装/静态包/玩家内容.mjs';
+import {checkTrace, traceEvidence} from '../../../试装/静态包/玩家内容.mjs';
 
 const [root, manifest, cases, checksum, option, full, fullHash] = process.argv.slice(2);
 assert(process.argv.length === 6 || (process.argv.length === 9 && option === '--against' && full && fullHash),
@@ -21,7 +21,7 @@ assert.equal(links.size, 71);
 const edition = await openTrial(root, manifest);
 const reference = full ? await openTrial(full, fullHash, {reference: true}) : edition;
 for (const field of ['snapshotId', 'rulesVersion']) assert.equal(edition.version[field], reference.version[field]);
-const frames = full ? await frameEvidence(reference, edition) : undefined;
+const evidence = full ? await traceEvidence(reference, edition) : undefined;
 const [walk, book] = await Promise.all([reference.registry('walk-index'), reference.registry('player-sources')]);
 const routes = {...walk.routes, ...walk.partialRoutes};
 const sites = {...walk.sites, ...walk.partialSites};
@@ -101,7 +101,7 @@ for (const id of ordered) {
     await assert.rejects(edition.route(id, origin), {code: 'missing', message: id});
   } else if (full) {
     const current = await edition.route(id, origin);
-    checkTrace(current, route, frames);
+    checkTrace(current, route, evidence);
     playerSteps += current.guide.steps.length;
   }
   assert(route.guide.steps.length > 0, id);

@@ -5,7 +5,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
-import {checkProjection, checkTrace, frameEvidence} from './玩家内容.mjs';
+import {checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
 assert(args.length >= 5 && args.every(Boolean),
@@ -140,7 +140,7 @@ for (const [name, ref] of Object.entries(resources)) {
     await edition.resource(name);
   }
 }
-const frames = baseline ? await frameEvidence(baseline.edition, edition) : undefined;
+const evidence = baseline ? await traceEvidence(baseline.edition, edition) : undefined;
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;
@@ -171,7 +171,7 @@ for (const [key, rows] of packs) {
     assert.equal(row.unpacked, unpacked, row.id);
     assert.equal(row.pack.size, bytes.length, row.id);
     const walk = await edition.route(row.id, origin);
-    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), frames, edition.version.toolVersion);
+    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), evidence);
     position += row.size;
     if (++routes % 5000 === 0) console.error('Verified', routes);
   }

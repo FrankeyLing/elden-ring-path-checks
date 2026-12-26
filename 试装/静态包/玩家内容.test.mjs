@@ -46,10 +46,10 @@ test('Check both Wyndham Catacombs actors without granting the nearby ruins', ()
   const historical = structuredClone(original);
   historical.receipt.gaps[2].mechanism = {kind: 'wyndhamStatue', stoneswordKeys: 1};
   historical.receipt.gaps[3].mechanism = {kind: 'wyndhamSeal'};
-  checkTrace(historical, original, undefined, '1.0.0-alpha.22');
+  checkTrace(historical, original, {toolVersion: '1.0.0-alpha.22'});
   const current = structuredClone(historical);
   for (const gap of current.receipt.gaps.slice(2)) gap.mechanism.flag = 30070570;
-  const verify = (candidate, reference = original) => checkTrace(candidate, reference, undefined, '1.0.0-alpha.23');
+  const verify = (candidate, reference = original) => checkTrace(candidate, reference, {toolVersion: '1.0.0-alpha.23'});
   verify(current);
   assert.throws(() => verify(historical));
   for (const change of [
@@ -86,7 +86,7 @@ test('Check both map origins and the lower recall control independently', () => 
   current.parts[0].frame = {layer: 'M00', point: [-7168, 16640]};
   current.parts[1].frame = {layer: 'M00', point: [60, 30]};
   const evidence = new Map([['tower', [{panel: 'M00', pixel: [67, 24], position: [7, 3, 6]}]]]);
-  checkTrace(current, original, evidence);
+  checkTrace(current, original, {frames: evidence});
   for (const change of [
     row => row.parts[1].frame.point[0]++,
     row => row.parts[0].frame.layer = 'M01',
@@ -94,7 +94,7 @@ test('Check both map origins and the lower recall control independently', () => 
   ]) {
     const altered = structuredClone(current);
     change(altered);
-    assert.throws(() => checkTrace(altered, original, evidence), /walk-ruins/);
+    assert.throws(() => checkTrace(altered, original, {frames: evidence}), /walk-ruins/);
   }
 });
 
