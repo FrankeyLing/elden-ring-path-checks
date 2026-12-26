@@ -122,7 +122,30 @@ async function checkBookmarks(pack, baseline) {
   return retained.length;
 }
 
-export async function checkProjection(candidate, baseline) {
+// The category table is an independent, pinned input. Classifying by item name here could hide a bad assignment.
+// 类别表独立锁定。若检查器自行按物品名分类，就可能漏掉类别错配。
+export function checkCategories(current, old, table) {
+  const {binding, byItem} = table;
+  assert.equal(table.schema, 'catalog-categories@1');
+  assert.equal(binding.schema, 'catalog-category-inputs@1');
+  assert.equal(binding.snapshotId, old.snapshotId, 'Category snapshot');
+  assert.equal(binding.rulesVersion, old.rulesVersion, 'Category rules');
+  assert.equal(binding.inputs['player-sources'], old.inputs['player-sources'], 'Category sources');
+  checkUniqueKeys(Object.keys(byItem), old.items.map(row => row.id), 'category row');
+  fields(current, old, Object.keys(old).filter(key => key !== 'items'), 'catalog', ['items']);
+  const counts = {accessory: 0, spirit_ash: 0, sorcery: 0, incantation: 0};
+  parallel(current.items, old.items, 'catalog.items', (item, before) => {
+    const category = byItem[before.id];
+    fields(item, before, Object.keys(before), before.id, category === null ? [] : ['category']);
+    if (category === null) return;
+    assert(typeof category === 'string' && Object.hasOwn(counts, category), before.id);
+    assert.equal(item.category, category, before.id);
+    counts[category]++;
+  });
+  return counts;
+}
+
+export async function checkProjection(candidate, baseline, table) {
   const {edition, manifest} = candidate;
   const old = baseline.edition;
   assert.equal(manifest.projection, 'player');
@@ -133,11 +156,13 @@ export async function checkProjection(candidate, baseline) {
   const keys = Object.keys(baseline.manifest.resources).filter(key => !['player-search', 'walk-index'].includes(key));
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
   for (const key of keys) {
+    if (key === 'catalog' && table) continue;
     if (['catalog', 'featured', 'grace-walks'].includes(key) || key.startsWith('maps/')) {
       assert.equal(Buffer.compare(await edition.resource(key), await old.resource(key)), 0, key);
     }
   }
   const catalog = await old.registry('catalog');
+  const categories = table ? checkCategories(await edition.registry('catalog'), catalog, table) : undefined;
   const launchItems = await checkKeys(catalog.items.map(row => row.id));
   const routes = new Map();
   const counts = checkSources(await edition.registry('player-sources'), await old.registry('player-sources'), catalog, routes);
@@ -150,7 +175,7 @@ export async function checkProjection(candidate, baseline) {
     assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
-  return {launchItems, selected: routes.size, omitted: baseline.entries.size - routes.size,
+  return {launchItems, categories, selected: routes.size, omitted: baseline.entries.size - routes.size,
     bookmarks, graces: Object.keys(graces.routes).length, variants: variants.size, connections, ...counts};
 }
 

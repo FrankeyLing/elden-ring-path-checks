@@ -8,13 +8,18 @@ import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
 import {checkProjection, checkTrace} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
-const [first, other, inventory, inventoryHash, manifestHash, catalogHash, option, reference, referenceHash] = args;
+const [first, other, inventory, inventoryHash, manifestHash, catalogHash,
+  option, reference, referenceHash, categoryOption, categoryFile, categoryHash] = args;
 const digests = [inventoryHash, manifestHash];
 if (catalogHash !== undefined) digests.push(catalogHash);
 if (reference !== undefined) digests.push(referenceHash);
-assert(([5, 6].includes(args.length) || (args.length === 9 && option === '--against'))
+if (categoryFile !== undefined) digests.push(categoryHash);
+const compareArchive = option === '--against'
+  && (args.length === 9 || (args.length === 12 && categoryOption === '--categories'));
+assert(([5, 6].includes(args.length) || compareArchive)
+  && args.every(value => value.length > 0)
   && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256]]');
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256]]]');
 const roots = other === '--single' ? [first] : [first, other];
 const inputs = reference ? [...roots, reference] : roots;
 const directories = new Set();
@@ -89,8 +94,15 @@ const expected = new Set(Object.values(resources).map(ref => ref.sha256 + '.bin'
 let baseline, projection, launchItems;
 if (reference) {
   baseline = await openPack(reference, referenceHash, await readFile(join(reference, 'manifest.json')), false);
-  const counts = await checkProjection(candidate, baseline);
-  projection = {reference: baseline.edition.version, ...counts};
+  let table;
+  if (categoryFile !== undefined) {
+    const bytes = await readFile(categoryFile);
+    assert.equal(await digest(bytes), categoryHash, 'Category table digest');
+    table = JSON.parse(bytes);
+    assert(table);
+  }
+  const counts = await checkProjection(candidate, baseline, table);
+  projection = {reference: baseline.edition.version, categoryHash, ...counts};
   launchItems = counts.launchItems;
 } else {
   launchItems = await checkItems(await edition.registry('player-sources'));

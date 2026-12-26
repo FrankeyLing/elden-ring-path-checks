@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkConnections, checkGraces, checkTrace} from './玩家内容.mjs';
+import {checkCategories, checkConnections, checkGraces, checkTrace} from './玩家内容.mjs';
 
 const id = 'walk-ruins';
 const walk = {
@@ -74,4 +74,38 @@ test('A crater walk is required at the original grace but cannot be used as a ju
   candidate.entries.set('after-impact', {sha256: 'variant'});
   assert.equal(await checkConnections(candidate, baseline, variants), 1);
   await assert.rejects(checkConnections(candidate, baseline, new Set([id])), /Unexpected proof/);
+});
+
+test('Only a category supported by the same source snapshot may be added', () => {
+  const old = {
+    snapshotId: 'archive', rulesVersion: 'one', inputs: {'player-sources': 'fixed'},
+    items: [{id: 'spell', name: '星光'}, {id: 'sword', name: '托莉娜剑'}],
+  };
+  const {snapshotId, rulesVersion, inputs} = old;
+  const table = {
+    schema: 'catalog-categories@1', binding: {schema: 'catalog-category-inputs@1', snapshotId, rulesVersion, inputs},
+    byItem: {spell: 'sorcery', sword: null},
+  };
+  const current = structuredClone(old);
+  current.items[0].category = 'sorcery';
+  assert.deepEqual(checkCategories(current, old, table), {accessory: 0, spirit_ash: 0, sorcery: 1, incantation: 0});
+  for (const mutate of [
+    row => row.items.reverse(),
+    row => row.items[1].category = 'accessory',
+    row => row.items[1].category = null,
+    row => delete row.items[0].category,
+    row => row.items[0].name = '星光碎片',
+    row => row.items[0].category = 'incantation',
+    row => row.snapshotId = 'new',
+    (_, t) => delete t.byItem.sword,
+    (_, t) => t.byItem.extra = null,
+    (_, t) => t.binding.snapshotId = 'new',
+    (_, t) => t.binding.rulesVersion = 'two',
+    (_, t) => t.binding.inputs['player-sources'] = 'new',
+    (row, t) => row.items[0].category = t.byItem.spell = 'unknown',
+  ]) {
+    const [copy, altered] = structuredClone([current, table]);
+    mutate(copy, altered);
+    assert.throws(() => checkCategories(copy, old, altered), assert.AssertionError);
+  }
 });

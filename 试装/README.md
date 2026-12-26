@@ -30,6 +30,8 @@ npm run audit:packs -- "$FIRST" --single "$INVENTORY" "$INVENTORY_HASH" "$MANIFE
 npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIFEST_HASH" "$CATALOG_HASH" --against "$FULL" "$FULL_HASH"
 ```
 
+如果新版目录为物品补充了类别，就在上面的命令末尾加上 `--categories "$TABLE" "$TABLE_HASH"`。`TABLE` 指向制作工具核验过的类别表，`TABLE_HASH` 来自独立保存的核验记录。检查器会确认类别表和完整目录使用了相同的资料、规则与来源文件，再逐件核对类别。没有类别依据的物品必须省略 `category`。目录中的其他字段和物品顺序必须保留。报告会列出类别表摘要和每类物品的数量。
+
 [玩家内容检查](静态包/玩家内容.mjs)会核对去程、回程的全部点位和指引。以荒废废墟为例，白雾封印的开门条件、石剑钥匙数量和文字提示必须与完整路线一致。精简后路线的文件摘要会改变，因此每条通行记录都必须引用玩家版的实际摘要，并保留原有方向和连接关系。
 
 陨石坑出现后，玩家会从同一处赐福走上另一条路。检查器会逐项读取 `grace-walks.crater`，要求每条变体都继承原来的出发赐福并保留完整走法。这些变体缺少独立的接续依据，所以检查器会拒绝给它们添加中途接续或折返记录。报告中的 `variants` 和 `connections` 分别列出这两类路线的数量。
