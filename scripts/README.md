@@ -1,0 +1,30 @@
+# 跨仓引用与用例迁移
+
+`check_repositories.py` 会从明确给出的四个本地版本库收集文件。检查器通过语法树分析 Python 源码，并按词法规则检查网页脚本和命令文件。检查只会读取源码和依赖声明。数据仓的素材与生成包不参与源码扫描。
+
+## 运行与结果
+
+请从测试检验仓根目录执行以下命令。四个路径各自指向独立的版本库。检查开始时，报告目录必须不存在。
+
+```sh
+python -B -X utf8 scripts/check_repositories.py --version
+python -B -X utf8 scripts/test_boundaries.py
+python -B -X utf8 scripts/check_repositories.py --program "$PROGRAM" --tools "$TOOLS" --checks "$CHECKS" --data "$DATA" --out "$NEW_REPORT"
+```
+
+- `summary.json` 记录检查器版本、各仓提交、受检文件内容摘要及调用方向。若程序或工具倒向引用测试、跨根目录取源码、发行版本不匹配，检查器会返回非零状态。
+- `references.json` 记录调用方、行号、引用形式及归属。命令、路径表达式和浏览器运行时加载点按 `review` 单列。动态表达式可能隐藏最终目标，应按这些位置查阅试装记录。
+- 加上 `--legacy "$PREVIOUS_REPORT"` 后，检查器会从旧工程审计目录读取 `inventory.csv` 和 `cross.csv`，并生成 `migration.json`。表中每项保留旧路径、摘要和测试分组。维护者可用原始摘要复核旧文件是否发生变化。
+
+## 迁移记录
+
+本目录的 [迁移登记](migration.json) 保留已核对的新入口。登记中的 `migrated` 表示用例已经移入，`partial` 表示新入口只覆盖原文件的部分场景，`private-list` 对应私有数据仓的首发清单。其余文件按首次需要处理的问题归类。
+
+| 标记 | 处理方法 |
+|---|---|
+| `review-private-inputs` | 核实内嵌证据和本机信息，将私有证据改为显式输入。 |
+| `replace-tool-import` | 改用工具的已安装模块或正式命令。 |
+| `adopt-public-contract` | 对齐版本化的正式查询和规划入口。 |
+| `review-standalone` | 核实兼容性、预期和运行环境。 |
+
+迁入用例后要先执行并核对失败反例，再登记新入口。检查器会验证登记指向的文件确实存在。有关签收与中断演练的操作步骤见[项目首页](../README.md)。

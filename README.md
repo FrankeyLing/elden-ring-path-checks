@@ -23,10 +23,10 @@ npm test
 
 ## 本地版本切换
 
-本机要使用 Python 3.12 或更新版本，并在独立环境中从本地发行目录安装运行包与工具包。`RUINS` 是从工具发行物单独取出的 `examples/forsaken-ruins` 目录，包含制作配方、规则、路网及试装配置。`NEW_OUTPUT` 必须指向尚不存在的目录，因为测试会在这里启动两个中断演练。
+本机要使用 Python 3.12 或更新版本，并在独立环境中从本地发行目录安装运行包与工具包。安装器会按本仓的版本和摘要清单核验两份文件。`RUINS` 是从工具发行物单独取出的 `examples/forsaken-ruins` 目录，包含制作配方、规则、路网及试装配置。`NEW_OUTPUT` 必须指向尚不存在的目录，因为测试会在这里启动两个中断演练。
 
 ```sh
-python -I -B -m pip install --no-index --find-links "$WHEELS" elden-ring-path-runtime==1.0.0a3 elden-ring-path-tools==1.0.0a3
+python -I -B -m pip install --no-index --find-links "$WHEELS" --require-hashes -r requirements.txt
 python -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --config "$RUINS/config.json" --out "$NEW_OUTPUT"
 ```
 
@@ -38,4 +38,4 @@ python -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --con
 
 ## 真实数据与浏览器
 
-[实物试装说明](试装/README.md)列出每个命令的输入和失败定位方法。[测试迁移表](迁移.md)记录原始入口和新位置。
+[实物试装说明](试装/README.md)列出每个命令的输入和失败定位方法。[测试迁移表](迁移.md)记录原始入口和新位置。[跨仓引用说明](scripts/README.md)介绍如何检查程序、工具与测试之间的调用方向。

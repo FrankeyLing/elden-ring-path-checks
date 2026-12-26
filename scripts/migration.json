@@ -1,0 +1,13 @@
+{
+  "scripts/audit-packed-routes.mjs": {"entry": "试装/静态包/完整回读.mjs", "coverage": "migrated"},
+  "scripts/packed-browser.mjs": {"entry": "试装/浏览器/本机服务.mjs", "coverage": "migrated"},
+  "scripts/test-packed-browser.mjs": {"entry": "试装/浏览器/双源试装.mjs", "coverage": "migrated"},
+  "scripts/test-map-browser.mjs": {"entry": "试装/浏览器/地图.mjs", "coverage": "migrated"},
+  "scripts/test-progress-browser.mjs": {"entry": "试装/浏览器/本周目.mjs", "coverage": "migrated"},
+  "scripts/check_release_candidate.py": {"entry": "scripts/check_release_candidate.py", "coverage": "migrated"},
+  "scripts/release_fixture.py": {"entry": "scripts/test_install.py", "coverage": "partial"},
+  "scripts/release_tests.py": {"entry": "scripts/test_install.py", "coverage": "partial"},
+  "tests/catalog/check_launch_items.py": {"entry": "数据检查/首发目录/物品编号.mjs", "coverage": "partial"},
+  "tests/catalog/launch-items.json": {"entry": "数据检查/首发目录/物品编号.mjs", "coverage": "private-list"},
+  "docs/LAUNCH-CATALOG.md": {"entry": "README.md", "coverage": "partial"}
+}
