@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
-import {join, extname, resolve} from 'node:path';
-import {launch, listen, stop} from './本机服务.mjs';
+import {join, resolve} from 'node:path';
+import {launch, stageSite, stop} from './本机服务.mjs';
+import {recordParity} from './同序.mjs';
 import {verifyLayout} from './布局.mjs';
 
 const [webRoot, packRoot, out, mode = 'local'] = process.argv.slice(2);
@@ -10,42 +11,10 @@ const web = realpathSync(webRoot);
 const pack = realpathSync(packRoot);
 const report = {mode, cases: [], failures: [], bytes: 0};
 mkdirSync(out, {recursive: true});
-const mime = {'.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css'};
-const calls = [];
-function serve(base, key) {
-  const path = join(base, key);
-  assert.equal(realpathSync(path), path);
-  return {key, body: readFileSync(path), mime: mime[extname(key)] ?? 'application/octet-stream'};
-}
-
-let player, resources, browser;
-const pages = [];
-const prefix = '/atlas/';
-const configuration = JSON.parse(readFileSync(join(web, 'launch.json')));
+const calls = [], pages = [];
 const manifest = JSON.parse(readFileSync(join(pack, 'manifest.json')));
 const routeKey = 'walk-716a2cb91ce4d9';
-function getAsset(req, res) {
-  if (!/^\/data\/(?:manifest\.json|objects\/[a-f0-9]{64}\.bin)$/.test(req.url)) return;
-  if (mode === 'dual') {
-    const origin = 'http://' + player.host;
-    if (req.headers.origin !== origin) return;
-    res.setHeader('Access-Control-Allow-Origin', origin);
-  }
-  return serve(pack, req.url.slice(6));
-}
-
-function getPage(req, res) {
-  const path = new URL(req.url, 'http://' + player.host).pathname;
-  if (mode === 'local' && path.startsWith('/data/')) return getAsset(req, res);
-  if (!path.startsWith(prefix)) return;
-  const key = path.slice(prefix.length) || 'index.html';
-  if (key === 'launch.json' && mode === 'dual') {
-    const body = Buffer.from(JSON.stringify({...configuration, root: 'http://' + resources.host + '/data/'}));
-    return {key, body, mime: mime['.json']};
-  }
-  if (!/^(?:index\.html|launch\.json|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
-  return serve(web, key);
-}
+let browser, site;
 
 const byAction = (page, key) => page.locator('#page [data-action="' + key + '"]').first();
 async function open(viewport, context) {
@@ -702,12 +671,12 @@ async function warning(url) {
 }
 
 try {
-  player = await listen(getPage, calls);
-  if (mode === 'dual') resources = await listen(getAsset, calls);
+  site = await stageSite(web, pack, mode, calls);
   browser = await launch();
-  const url = 'http://' + player.host + prefix;
+  const {url, configuration} = site;
   for (const check of [collect, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   await verifyLayout(open, url, report, capture);
+  report.parity = await recordParity({url, open, pin: configuration.pin});
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
@@ -718,6 +687,6 @@ try {
   report.browser = browser?.version();
   writeFileSync(resolve(out, 'results.json'), JSON.stringify(report, null, 2));
   await browser?.close();
-  stop(player, resources);
+  stop(site?.player, site?.resources);
   console.log(report);
 }

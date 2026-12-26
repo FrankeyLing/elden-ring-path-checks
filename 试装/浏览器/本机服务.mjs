@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
+import {readFileSync, realpathSync} from 'node:fs';
 import {createServer} from 'node:http';
+import {extname, join} from 'node:path';
 import {chromium} from 'playwright-core';
 
 export function launch(args = []) {
@@ -11,18 +13,23 @@ export function launch(args = []) {
 
 // Only the requested host and explicitly listed resources are served.
 // 只响应分配给本次试装的主机名和明确列出的资源。
-export async function listen(handler, requests) {
-  const server = createServer((req, res) => {
+export async function listen(handler, requests, transport) {
+  const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'GET' || req.headers.host !== server.host) return res.writeHead(403).end();
     try {
       const result = handler(req, res);
       if (!result) return res.writeHead(403).end();
       const {key, body, mime} = result;
-      requests?.push({key, bytes: body.length});
-      res.writeHead(200, {'Content-Type': mime, 'Content-Length': body.length}).end(body);
+      const entry = {key, bytes: body.length};
+      requests?.push(entry);
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Content-Length', body.length);
+      if (transport) await transport(res, body, entry);
+      else res.end(body);
     } catch {
-      res.writeHead(500).end();
+      if (res.headersSent) res.destroy();
+      else res.writeHead(500, {'Content-Length': 0}).end();
     }
   });
   server.listen(0, '127.0.0.1');
@@ -35,5 +42,49 @@ export function stop(...servers) {
   for (const server of servers) {
     server?.close();
     server?.closeAllConnections();
+  }
+}
+
+const mime = {'.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css'};
+function serve(base, key) {
+  const path = join(base, key);
+  assert.equal(realpathSync(path), path);
+  return {key, body: readFileSync(path), mime: mime[extname(key)] ?? 'application/octet-stream'};
+}
+
+export async function stageSite(web, pack, mode, calls, transport) {
+  assert(mode === 'local' || mode === 'dual');
+  const configuration = JSON.parse(readFileSync(join(web, 'launch.json')));
+  const prefix = '/atlas/';
+  let player, resources;
+  function getAsset(req, res) {
+    if (!/^\/data\/(?:manifest\.json|objects\/[a-f0-9]{64}\.bin)$/.test(req.url)) return;
+    if (mode === 'dual') {
+      const origin = 'http://' + player.host;
+      if (req.headers.origin !== origin) return;
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+    return serve(pack, req.url.slice(6));
+  }
+
+  function getPage(req, res) {
+    const path = new URL(req.url, 'http://' + player.host).pathname;
+    if (mode === 'local' && path.startsWith('/data/')) return getAsset(req, res);
+    if (!path.startsWith(prefix)) return;
+    const key = path.slice(prefix.length) || 'index.html';
+    if (key === 'launch.json' && mode === 'dual') {
+      const body = Buffer.from(JSON.stringify({...configuration, root: 'http://' + resources.host + '/data/'}));
+      return {key, body, mime: mime['.json']};
+    }
+    if (!/^(?:index\.html|launch\.json|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
+    return serve(web, key);
+  }
+  try {
+    player = await listen(getPage, calls, transport);
+    if (mode === 'dual') resources = await listen(getAsset, calls, transport);
+    return {player, resources, url: 'http://' + player.host + prefix, configuration};
+  } catch (error) {
+    stop(player, resources);
+    throw error;
   }
 }
