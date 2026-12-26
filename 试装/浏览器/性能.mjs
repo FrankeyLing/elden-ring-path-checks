@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
 import {launch, stageSite, stop} from './本机服务.mjs';
+import {distribution, materials, rounded} from './性能分项.mjs';
 
 const profiles = {desktop: [1440, 960], phone: [390, 844], tablet: [820, 1180]};
 const [webRoot, packRoot, out, mode, count, profile] = process.argv.slice(2);
@@ -19,7 +20,6 @@ const names = new Map(Object.entries(manifest.resources).map(([id, obj]) => ['ob
 const network = mode === 'dual' ? {delayMs: 80, bytesPerMs: 2500} : null;
 const limits = {first: network ? 6000 : 3000, chinese: 150, english: 150, grade: 150, homonym: 150,
   compare: 1500, cold: network ? 2000 : null, warm: network ? 2000 : null, total: null, merge: 1000};
-const rounded = n => Math.round(n * 10) / 10;
 const elapsed = start => rounded(performance.now() - start);
 const bytes = rows => rows.reduce((sum, row) => sum + row.sent, 0);
 
@@ -30,9 +30,11 @@ async function until(deadline) {
 // One download queue covers both origins and all worker connections.
 // 页面、后台线程和两个端口共用同一条下行队列。
 function delivery() {
-  let free = 0;
+  let free = 0, origin;
   return async (res, body, entry) => {
     const start = performance.now();
+    if (entry.key === 'index.html') origin = start;
+    entry.startMs = rounded(start - origin);
     entry.name = names.get(entry.key) ?? entry.key;
     entry.sent = 0;
     if (network) await until(start + network.delayMs);
@@ -331,14 +333,6 @@ async function run(browser, site, monitor, requests, number) {
   return record;
 }
 
-function distribution(values) {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = (sorted.length - 1) / 2;
-  return {median: rounded((sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2),
-    p95: sorted[Math.ceil(sorted.length * .95) - 1], max: sorted.at(-1)};
-}
-
 function summary(samples) {
   const rows = {};
   for (const [name, limitMs] of Object.entries(limits)) {
@@ -354,7 +348,7 @@ function summary(samples) {
   const worker = {catalogBytes: distribution(samples.map(s => s.worker.received).filter(Number.isFinite)),
     catalogMs: distribution(samples.map(s => s.worker.durationMs).filter(Number.isFinite))};
   const cacheHits = samples.filter(s => s.cacheHit).length;
-  return {measured: samples.length, failures, exceeded, rows, pauses, cacheHits, worker,
+  return {measured: samples.length, failures, exceeded, rows, pauses, cacheHits, worker, materials: materials(samples),
     peakBytes: distribution(samples.map(s => s.peakBytes)),
     requests: distribution(samples.map(s => s.requests.length)), bytes: distribution(samples.map(s => s.bytes)),
     passed: samples.length === 30 && !failures && !exceeded.length};
