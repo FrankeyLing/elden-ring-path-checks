@@ -20,7 +20,7 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 ## 多处领取与大卢恩
 
-程序版本 `1.0.0-alpha.18` 和 `1.0.0-alpha.19` 的完整回读命令必须在上述参数末尾追加 `--shared-grants "$SHARED_TABLE" "$SHARED_HASH"`。文件应指向交接时保存的 `shared-grants.json`，摘要应取自独立核准的记录。更早的版本沿用原命令。检查器会复核完整包中玩家来源的摘要，并比对铃珠复核材料中原始奖励表的摘要。
+程序版本 `1.0.0-alpha.18` 至 `1.0.0-alpha.20` 的完整回读命令必须在上述参数末尾追加 `--shared-grants "$SHARED_TABLE" "$SHARED_HASH"`。文件应指向交接时保存的 `shared-grants.json`，摘要应取自独立核准的记录。更早的版本沿用原命令。检查器会复核完整包中玩家来源的摘要，并比对铃珠复核材料中原始奖励表的摘要。
 
 [共享领取检查](共享领取.mjs)会从旧版目录逐地点读取原有的领取编号。例如，玩家可以在两处找到同一只集物虫。玩家第一次交谈能获得制作笔记，再次交谈才能获得影轮草。如果旧存档把这两份奖励记在一起，程序就要列出两个可选编号供玩家确认，以免把没领过的奖励也填成已领。检查器会逐项核对 `previousClaims` 中的 35 条直接映射和 3 条待确认记录。每个地点和原有路线都必须保留。
 
@@ -30,7 +30,7 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 ## 赐福说明、起始装备与奖励名称
 
-程序版本 `1.0.0-alpha.19` 需要交接目录中的 `grace-notes.json` 和 `reward-names.json`。完整命令如下，两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
+程序版本 `1.0.0-alpha.19` 和 `1.0.0-alpha.20` 需要交接目录中的 `grace-notes.json` 和 `reward-names.json`。完整命令如下，两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
 
 ```sh
 npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIFEST_HASH" "$CATALOG_HASH" \

@@ -25,7 +25,7 @@ const cases = [
   {item: 'item_arteria_leaf', site: 'site-7605db24f59831bb736c', name: '亚缇莉亚叶',
     needs: [horse], cues: ['东坡山脚', '6.9 米', '第 1、2、5 跳'], once: [/结束多人联机/g, /八次二段跳/g]},
   {item: 'item_banished_knight_oleg', site: 'site-116b1c1592e5b67fbf3d', name: '“失乡骑士”奥雷格',
-    needs: [stone], cues: ['漂流墓地', '战车', '会消耗 2 把石剑钥匙']},
+    needs: [stone], cues: ['漂流墓地', '战车'], sealCost: '准备 2 把石剑钥匙'},
   {item: 'item_alexander_s_innards', site: 'site-16903da3a02bb14a0de9', name: '亚历山大的内容物',
     needs: [stone], cues: ['龙教堂升降机', '会消耗 2 把石剑钥匙']},
   {item: 'item_sanctuary_stone', site: 'site-d870be01073fe08339f3', name: '神殿石',
@@ -98,7 +98,11 @@ async function verify(page, url, scenario, record) {
   // A cost stated in the original directions and repeated in the equipment hint is still one payment.
   // 路线说明与装备提示如果都写了同一笔消耗，玩家可能误以为要准备两份。
   for (const phrase of scenario.once ?? []) assert.equal(notes.match(phrase)?.length, 1, phrase.source);
-  if (needs.includes(stone) || needs.includes('item_imbued_sword_key')) {
+  if (scenario.sealCost) {
+    assert.deepEqual(await page.locator('#page .key-count').allInnerTexts(), [scenario.sealCost]);
+    assert.doesNotMatch(notes, /石剑钥匙/);
+    assert.equal(text.match(/(?:两|2)\s*把石剑钥匙/g)?.length, 1);
+  } else if (needs.includes(stone) || needs.includes('item_imbued_sword_key')) {
     assert.equal(notes.match(/[一二两12]\s*把(?:魔)?石剑钥匙/g)?.length, 1, notes);
     assert.equal(notes.match(/会消耗/g)?.length, 1, notes);
   }

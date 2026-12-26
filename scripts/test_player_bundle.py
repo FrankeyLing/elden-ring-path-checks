@@ -75,7 +75,7 @@ class PlayerBundle(unittest.TestCase):
             audit.check_shared_grants(self.root, plan, report, current, inputs)
 
     def test_notes_match_their_edition_and_frozen_inputs(self):
-        current, old = "1.0.0-alpha.19", "1.0.0-alpha.18"
+        current, old = "1.0.0-alpha.20", "1.0.0-alpha.18"
         inputs = {"player-guide": "a" * 64, "player-sources": "b" * 64}
         rows = [{"id": str(i), "layer": "M10" if i < 197 else None} for i in range(200)]
         rows[0]["seeAlso"] = "gate"

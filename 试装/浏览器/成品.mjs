@@ -6,6 +6,7 @@ import {recordParity} from './同序.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
 import {verifyComparison} from './走法.mjs';
+import {checkSharedSeal} from './共用封印.mjs';
 import {checkLoadout, checkHeadband} from './开局装备.mjs';
 
 const [webRoot, packRoot, out, mode = 'local', evidence, evidenceHash] = process.argv.slice(2);
@@ -475,6 +476,7 @@ async function methods(url) {
   await capture(page, 'kit');
   await checkLoadout(page, url, capture);
   await checkHeadband(page, url);
+  await checkSharedSeal(page, url, capture);
   await page.goto(url + '?page=guide&item=item_poison_grease');
   const count = page.getByLabel('想制作的数量');
   await count.fill('3');

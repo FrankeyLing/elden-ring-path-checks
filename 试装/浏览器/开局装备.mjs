@@ -53,4 +53,68 @@ export async function checkHeadband(page, url) {
   await page.goto(url + '?' + query);
   await page.locator('#page .share').waitFor();
   assert.equal(await page.locator('#page h1').innerText(), '居民头巾（轻装）');
+  await checkRewardLinks(page, url);
+  const context = await page.context().browser().newContext({viewport: page.viewportSize()});
+  try {
+    await checkTodoForms(await context.newPage(), url);
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkForm(page, form, site) {
+  const choices = action(page, 'preview');
+  await choices.first().waitFor();
+  assert.equal(await page.getByLabel('实际奖励').inputValue(), form);
+  assert.equal(new URL(page.url()).searchParams.get('form'), form || null);
+  if (site) {
+    assert.equal(await choices.count(), 1);
+    assert.equal(await choices.getAttribute('data-id'), site);
+  }
+}
+
+async function checkRewardLinks(page, url) {
+  // The reverse conversion and its ingredient are separate links to the same upgraded ashes.
+  // 反向转换和材料各有一个入口，两处都应指向相同强化等级的骨灰。
+  const ashes = '约兰与安娜＋１０';
+  for (const reverse of [true, false]) {
+    await page.goto(url + '?item=item_swordhand_of_night_jol_n&site=site-646b0dc0269640c05dff&source=src-9fe96ea3535651e1859e');
+    await page.getByRole('heading', {name: '“黑夜剑士”约兰＋１０', exact: true}).waitFor();
+    if (reverse) {
+      await page.locator('.branches summary').click();
+      const back = page.locator('.branches button');
+      assert((await back.innerText()).includes(ashes));
+      await back.click();
+    } else {
+      await page.getByRole('button', {name: '查看' + ashes + '的取法', exact: true}).click();
+    }
+    await checkForm(page, ashes, 'site-de7285cfc44a21c296ba');
+  }
+  const light = '火焰主教铠甲（轻装）';
+  await page.goto(url + '?item=armor_fire_prelate_gauntlets&site=site-5a66cde7907cd513a11b&source=src-a1430ad5f89035844d76');
+  await page.locator('#page summary').filter({hasText: '其他物品'}).click();
+  await action(page, 'item').filter({hasText: light}).click();
+  await checkForm(page, light, 'site-5a66cde7907cd513a11b');
+}
+
+async function checkTodoForms(page, url) {
+  await page.goto(url + '?' + new URLSearchParams({item: 'armor_commoner_s_headband', form: '居民头巾'}));
+  const add = async () => {
+    await action(page, 'todo').filter({hasText: '加入待办'}).click();
+    await action(page, 'todo').filter({hasText: '移出待办'}).waitFor();
+  };
+  await add();
+  await page.getByLabel('实际奖励').selectOption('');
+  await page.getByText('选择领取地点 · 74', {exact: true}).waitFor();
+  await add();
+  const rows = page.locator('.todo [data-action="item"]').filter({hasText: '居民头巾'});
+  const all = '全部款式与等级';
+  for (const form of ['居民头巾', '']) {
+    await page.locator('nav [data-action="cycle"]').click();
+    await page.getByText('我的待办 · 2', {exact: true}).waitFor();
+    assert.equal(await rows.count(), 2);
+    await rows.filter(form ? {hasNotText: all} : {hasText: all}).click();
+    await checkForm(page, form, form && 'site-e23ee0190d16efc6c654');
+  }
+  assert.equal(await page.getByText('选择领取地点 · 74', {exact: true}).count(), 1);
 }

@@ -281,7 +281,7 @@ export function checkCategories(current, old, table, consequences) {
 export async function checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames) {
   if (consequences !== undefined) assert(table && review, 'Consequences require category and bell reviews');
   const {edition, manifest} = candidate;
-  const annotated = manifest.programVersion === '1.0.0-alpha.19';
+  const annotated = ['1.0.0-alpha.19', '1.0.0-alpha.20'].includes(manifest.programVersion);
   assert.equal(Boolean(grants), annotated || manifest.programVersion === '1.0.0-alpha.18', 'Unexpected or missing --shared-grants');
   assert.equal(Boolean(graceNotes), annotated, 'Unexpected or missing --grace-notes');
   assert.equal(Boolean(rewardNames), annotated, 'Unexpected or missing --reward-names');

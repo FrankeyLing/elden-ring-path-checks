@@ -237,7 +237,7 @@ def check_consequences(root, edition, projection):
 
 
 def check_shared_grants(root, edition, projection, version, inputs):
-    if version not in {"1.0.0-alpha.18", "1.0.0-alpha.19"}:
+    if version not in {"1.0.0-alpha.18", "1.0.0-alpha.19", "1.0.0-alpha.20"}:
         require(not {"sharedTable", "sharedHash"}.intersection(edition)
                 and not {"sharedHash", "sharedGrants"}.intersection(projection), "Unexpected shared grants")
         return
@@ -260,7 +260,7 @@ def check_shared_grants(root, edition, projection, version, inputs):
 
 def check_annotations(root, edition, projection, version, inputs):
     tables = ("graceNotes", "rewardNames")
-    if version != "1.0.0-alpha.19":
+    if version not in {"1.0.0-alpha.19", "1.0.0-alpha.20"}:
         for key in tables:
             require(not {key + "Table", key + "Hash"}.intersection(edition)
                     and not {key, key + "Hash"}.intersection(projection), "Unexpected " + key)
