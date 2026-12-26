@@ -1,20 +1,29 @@
-import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import assert from 'node:assert/strict';
-import { readFile, readdir, realpath, lstat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { digest, openEdition } from '@elden-ring-path/program/release';
+import {readFile, readdir, realpath, lstat} from 'node:fs/promises';
+import {join} from 'node:path';
+import {digest, openEdition} from '@elden-ring-path/program/release';
+import {programVersion} from '../../辅助/程序包.mjs';
+import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
+import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
+import {checkProjection, checkTrace} from './玩家内容.mjs';
 
-import { programVersion } from '../../辅助/程序包.mjs';
-import { checkItems } from '../../数据检查/首发目录/物品编号.mjs';
-
-const [first, other, inventory, inventoryHash, manifestHash, catalogHash] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [first, other, inventory, inventoryHash, manifestHash, catalogHash, option, reference, referenceHash] = args;
 const digests = [inventoryHash, manifestHash];
 if (catalogHash !== undefined) digests.push(catalogHash);
-assert([7, 8].includes(process.argv.length) && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256]');
+if (reference !== undefined) digests.push(referenceHash);
+assert(([5, 6].includes(args.length) || (args.length === 9 && option === '--against'))
+  && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256]]');
 const roots = other === '--single' ? [first] : [first, other];
-for (const root of roots) assert((await lstat(root)).isDirectory(), 'Linked pack directory');
-if (roots.length === 2) assert.notEqual(await realpath(first), await realpath(other));
+const inputs = reference ? [...roots, reference] : roots;
+const directories = new Set();
+for (const root of inputs) {
+  assert((await lstat(root)).isDirectory(), 'Linked pack directory');
+  assert((await lstat(join(root, 'objects'))).isDirectory(), 'Linked object directory');
+  directories.add(await realpath(root));
+}
+assert.equal(directories.size, inputs.length, 'Use independent builds');
 const rawInventory = await readFile(inventory);
 assert.equal(await digest(rawInventory), inventoryHash, 'Inventory differs from the frozen input');
 const originals = new Map();
@@ -28,73 +37,98 @@ for (const line of rawInventory.toString('utf8').trimEnd().split(/\r?\n/)) {
 assert(originals.size > 0, inventory);
 
 async function compare(path) {
-  const inputs = roots.map(root => join(root, path));
-  const [left, right] = await Promise.all(inputs.map(p => lstat(p, {bigint: true})));
+  const paths = roots.map(root => join(root, path));
+  const [left, right] = await Promise.all(paths.map(p => lstat(p, {bigint: true})));
   assert(left.isFile(), path);
-  if (!right) return readFile(inputs[0]);
+  if (!right) return readFile(paths[0]);
   assert(right.isFile(), path);
   assert(left.dev !== right.dev || left.ino !== right.ino, 'Shared file: ' + path);
-  const [a, b] = await Promise.all(inputs.map(p => readFile(p)));
+  const [a, b] = await Promise.all(paths.map(p => readFile(p)));
   assert(a.equals(b), path);
   return a;
 }
-const manifest = await compare('manifest.json');
-assert.equal(await digest(manifest), manifestHash, 'Untrusted manifest');
-const pin = { sha256: manifestHash, size: manifest.length };
-const { resources, statistics } = JSON.parse(manifest);
-assert.equal(statistics.routes, originals.size);
-const expected = new Set(Object.values(resources).map(ref => ref.sha256 + '.bin'));
 
-// Only index bytes stay in this disk adapter. The program verifies and decodes every walk.
-// 磁盘适配器只缓存索引字节。程序会校验并解码每一条路线。
-const indexes = new Map();
-const edition = await openEdition(async (path, limit) => {
-  const bytes = indexes.get(path) ?? await readFile(join(first, path));
-  assert.equal(bytes.length, limit, path);
-  return bytes;
-}, { manifest: pin, programVersion, audience: 'internal' });
+// Both editions go through the installed reader. Cache only uncompressed index bytes.
+// 两种版本都调用已安装的读取器。磁盘适配器只缓存未压缩的索引字节。
+async function openPack(root, hash, bytes, projected) {
+  assert.equal(await digest(bytes), hash, 'Untrusted manifest');
+  const manifest = JSON.parse(bytes);
+  assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
+  const indexes = new Map();
+  const version = root === reference ? manifest.programVersion : programVersion;
+  const edition = await openEdition(async (path, limit) => {
+    const value = indexes.get(path) ?? await readFile(join(root, path));
+    assert.equal(value.length, limit, path);
+    return value;
+  }, {manifest: {sha256: hash, size: bytes.length}, programVersion: version, audience: 'internal'});
+  const entries = new Map();
+  for (const [name, ref] of Object.entries(manifest.resources)) {
+    if (!name.startsWith('routes/')) continue;
+    const raw = await edition.resource(name);
+    if (!ref.codec) indexes.set('objects/' + ref.sha256 + '.bin', raw);
+    for (const [id, row] of Object.entries(JSON.parse(Buffer.from(raw)))) {
+      assert(!entries.has(id), 'Duplicate route: ' + id);
+      const original = originals.get(id);
+      assert(original, id);
+      if (!projected) {
+        assert.equal(row.sha256, original.sha256, id);
+        assert.equal(row.size, original.bytes, id);
+      }
+      entries.set(id, {...row, id, prefix: name.slice(-2)});
+    }
+  }
+  if (!projected) assert.equal(entries.size, originals.size);
+  assert.equal(entries.size, manifest.statistics.routes);
+  return {manifest, edition, entries};
+}
+
+const rawManifest = await compare('manifest.json');
+const candidate = await openPack(first, manifestHash, rawManifest, Boolean(reference));
+const {edition, manifest: {resources, statistics}} = candidate;
+const expected = new Set(Object.values(resources).map(ref => ref.sha256 + '.bin'));
+let baseline, projection, launchItems;
+if (reference) {
+  baseline = await openPack(reference, referenceHash, await readFile(join(reference, 'manifest.json')), false);
+  const counts = await checkProjection(candidate, baseline);
+  projection = {reference: baseline.edition.version, ...counts};
+  launchItems = counts.launchItems;
+} else {
+  launchItems = await checkItems(await edition.registry('player-sources'));
+}
+
 let catalog;
 if (catalogHash) {
   const bytes = await edition.resource('catalog');
   assert.equal(await digest(bytes), catalogHash, 'Catalog differs from its independent projection');
   catalog = {sha256: catalogHash, stored: resources.catalog.size, unpacked: bytes.length};
 }
-const packs = new Map();
-const launchItems = await checkItems(await edition.registry('player-sources'));
 let resourceBytes = 0;
 for (const [name, ref] of Object.entries(resources)) {
   resourceBytes += ref.size;
+  if (name.startsWith('routes/')) continue;
   if (!name.includes('/')) {
     if (name !== 'player-sources') await edition.registry(name);
-    continue;
-  }
-  const raw = await edition.resource(name);
-  if (!name.startsWith('routes/')) continue;
-  indexes.set('objects/' + ref.sha256 + '.bin', raw);
-  for (const [id, entry] of Object.entries(JSON.parse(raw))) {
-    const original = originals.get(id);
-    assert(original, id);
-    assert.equal(entry.sha256, original.sha256, id);
-    assert.equal(entry.size, original.bytes, id);
-    originals.delete(id);
-    const key = entry.pack.sha256;
-    if (!packs.has(key)) packs.set(key, []);
-    packs.get(key).push({ id, ...entry });
-    expected.add(key + '.bin');
+  } else if (!baseline) {
+    await edition.resource(name);
   }
 }
-assert.equal(originals.size, 0);
+const packs = new Map();
+for (const entry of candidate.entries.values()) {
+  const key = entry.pack.sha256;
+  if (!packs.has(key)) packs.set(key, []);
+  packs.get(key).push(entry);
+  expected.add(key + '.bin');
+}
 assert.equal(statistics.packs, packs.size);
 for (const root of roots) {
   assert.deepEqual((await readdir(root)).sort(), ['manifest.json', 'objects']);
-  assert((await lstat(join(root, 'objects'))).isDirectory(), 'Linked object directory');
   checkUniqueKeys(await readdir(join(root, 'objects')), expected, 'asset');
 }
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;
 for (const [key, rows] of packs) {
   const bytes = await compare('objects/' + key + '.bin');
-  const { origin, unpacked } = rows[0];
+  const {origin, unpacked} = rows[0];
   if (unpacked > statistics.target) {
     assert.equal(rows.length, 1, key);
     oversized++;
@@ -106,7 +140,9 @@ for (const [key, rows] of packs) {
     assert.equal(row.origin, origin, row.id);
     assert.equal(row.offset, position, row.id);
     assert.equal(row.unpacked, unpacked, row.id);
-    await edition.route(row.id, origin);
+    assert.equal(row.pack.size, bytes.length, row.id);
+    const walk = await edition.route(row.id, origin);
+    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin));
     position += row.size;
     if (++routes % 5000 === 0) console.error('Verified', routes);
   }
@@ -116,7 +152,8 @@ for (const [key, rows] of packs) {
 for (const name of expected) {
   if (!packs.has(name.slice(0, -4))) await compare('objects/' + name);
 }
-assert.deepEqual({ routes, packs: packs.size, originalBytes, compressedBytes: packedBytes,
-  largestPack: largest, oversizedWalks: oversized, target: statistics.target }, statistics);
-console.log(JSON.stringify({ version: edition.version, inventoryHash, launchItems, verified: routes, files: expected.size + 1,
-  builds: roots.length, catalog, resourceBytes, totalBytes: manifest.length + resourceBytes + packedBytes, ...statistics }, null, 2));
+assert.deepEqual({routes, packs: packs.size, originalBytes, compressedBytes: packedBytes,
+  largestPack: largest, oversizedWalks: oversized, target: statistics.target}, statistics);
+console.log(JSON.stringify({version: edition.version, inventoryHash, launchItems, verified: routes, files: expected.size + 1,
+  builds: roots.length, catalog, projection, resourceBytes, totalBytes: rawManifest.length + resourceBytes + packedBytes,
+  ...statistics}, null, 2));
