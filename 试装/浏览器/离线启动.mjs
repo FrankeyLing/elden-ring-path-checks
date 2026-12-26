@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {copyFile, readFile, writeFile, mkdir, realpath} from 'node:fs/promises';
+import {request} from 'node:http';
+import {join} from 'node:path';
+import {launch} from './本机服务.mjs';
+
+const [folder, destination, listDigest, alternate, alternateDigest] = process.argv.slice(2);
+assert([5, 7].includes(process.argv.length), 'Expected PORTABLE_DIRECTORY NEW_OUTPUT FILE_LIST_SHA256 [ALTERNATE_DIRECTORY ALTERNATE_SHA256]');
+assert.equal(process.platform, 'win32');
+const root = await realpath(folder);
+const url = 'http://127.0.0.1:48620/atlas/';
+const {origin, host} = new URL(url);
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const checksums = await readFile(join(root, 'files.txt'));
+assert.equal(digest(checksums), listDigest);
+const batch = await readFile(join(root, '启动地图.bat'), 'utf8');
+assert(batch.includes('-ListDigest ' + listDigest));
+const allowed = new Map(checksums.toString().trim().split('\n').map(s => ['/' + s.slice(65), s.slice(0, 64)]));
+const report = {url, listDigest, cases: [], failures: [], starts: [], files: allowed.size,
+  scriptDigest: digest(await readFile(join(root, 'serve.ps1'))), batchDigest: digest(batch)};
+await mkdir(destination);
+const system = join(process.env.SystemRoot, 'System32');
+const shell = join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const options = {cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, PATH: system, PSModulePath: join(system, 'WindowsPowerShell/v1.0/Modules')}};
+
+async function start({blocked = false, directory = root, pin = listDigest} = {}) {
+  const t = performance.now();
+  const child = blocked
+    ? spawn(join(system, 'cmd.exe'), ['/d', '/c', '启动地图.bat', '--no-browser'], options)
+    : spawn(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', join(directory, 'serve.ps1'),
+        '-ListDigest', pin, '-NoBrowser'], {...options, cwd: directory});
+  let text = '';
+  child.stderr.on('data', chunk => {text += chunk;});
+  let timer;
+  const result = await new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('No startup response: ' + text)), 15000);
+    child.once('error', reject);
+    child.stdout.on('data', chunk => {
+      text += chunk;
+      if (text.includes('READY ' + url)) resolve('started');
+    });
+    child.once('close', code => resolve(code === 2 && text.includes('PORT_BUSY ' + host) ? 'busy' : 'failed'));
+  }).finally(() => clearTimeout(timer)).catch(err => {child.kill(); throw err;});
+  if (result !== (blocked ? 'busy' : 'started')) {
+    child.kill();
+    throw new Error('Unexpected startup state: ' + text);
+  }
+  report.starts.push({result, pin, ms: Math.round(performance.now() - t)});
+  return child;
+}
+
+// Stop only the child this test created. A foreign listener is never probed or terminated.
+// 只停止本次测试创建的子进程。端口被占用时不向原进程发送请求，也不关闭它。
+async function stop(child) {
+  if (child && child.exitCode === null && !child.signalCode) {
+    const done = once(child, 'exit');
+    child.kill();
+    await done;
+  }
+}
+
+function probe(path, status, headers = {}, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = request(origin, {path, headers, method, agent: false, timeout: 8000}, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('error', reject);
+      res.on('end', () => {
+        try {
+          assert.equal(res.statusCode, status, path);
+          const bytes = Buffer.concat(chunks);
+          if (status !== 200 || method === 'HEAD') assert.equal(bytes.length, 0);
+          else {
+            const key = path === '/atlas/' ? path + 'index.html' : path.split('?')[0];
+            assert.equal(digest(bytes), allowed.get(key), path);
+            assert.equal(Number(res.headers['content-length']), bytes.length);
+            assert.equal(res.headers['cross-origin-resource-policy'], 'same-origin');
+            assert.equal(res.headers['access-control-allow-origin'], undefined);
+          }
+          resolve();
+        } catch (err) { reject(err); }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('Timed out: ' + path)));
+    req.end();
+  });
+}
+
+async function boundaries() {
+  await probe('/atlas/', 200);
+  await probe('/atlas/launch.json', 200, {}, 'HEAD');
+  for (const headers of [{Host: 'other.invalid'}, {Origin: 'http://other.invalid'},
+    {Referer: origin + '.invalid/atlas/'}, {'Sec-Fetch-Site': 'cross-site'}])
+    await probe('/atlas/', 403, headers);
+  await probe('/atlas/', 405, {}, 'POST');
+  for (const path of ['/', '/files.txt', '/serve.ps1', '/api/runtime/state', '/atlas/%2e%2e/serve.ps1',
+    '/atlas/../serve.ps1', '/atlas/.git/config', '/data/objects/' + '0'.repeat(64) + '.bin'])
+    await probe(path, 404);
+  await Promise.all(Array.from({length: 10}, () => probe('/data/manifest.json', 200)));
+  report.cases.push('local-only', 'read-only', 'file-list', 'parallel');
+}
+
+let server, browser;
+try {
+  server = await start();
+  await start({blocked: true});
+  report.cases.push('port-conflict');
+  await boundaries();
+  browser = await launch(['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']);
+  report.browser = browser.version();
+  const context = await browser.newContext({viewport: {width: 1000, height: 820}, serviceWorkers: 'block'});
+  const transfers = [];
+  await context.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if (target.origin === origin) return route.continue();
+    report.failures.push('External dependency ' + target.origin);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', err => report.failures.push(err.message));
+  page.on('response', res => {
+    if (res.status() !== 200) report.failures.push(res.status() + ' ' + res.url());
+    transfers.push({path: new URL(res.url()).pathname, bytes: Number(res.headers()['content-length'])});
+  });
+  const launched = performance.now();
+  await page.goto(url);
+  await page.locator('.erm-map[data-plane="M00"]').waitFor();
+  await page.locator('#search').fill('托莉娜剑');
+  await page.locator('#search').press('Enter');
+  await page.locator('[data-action="item"]').first().waitFor();
+  report.firstQueryMs = Math.round(performance.now() - launched);
+  report.searchFiles = transfers.slice();
+  await page.locator('[data-action="item"]').first().click();
+  await page.locator('[data-action="claim"]').first().waitFor();
+  report.guideFiles = transfers.slice(report.searchFiles.length);
+  await page.screenshot({path: join(destination, 'guide.png')});
+  await page.locator('[data-action="claim"]').first().click();
+  await page.getByRole('button', {name: '撤销领取'}).waitFor();
+  await page.reload();
+  await page.getByRole('button', {name: '撤销领取'}).waitFor();
+  const saved = page.url();
+  report.cases.push('offline-search', 'claim');
+  await stop(server);
+  server = await start();
+  await page.goto(saved);
+  await page.getByRole('button', {name: '撤销领取'}).waitFor();
+  await page.locator('nav [data-action="cycle"]').click();
+  await page.getByText('已领取 1 组奖励').waitFor();
+  await page.screenshot({path: join(destination, 'restored.png')});
+  assert.equal(new URL(page.url()).origin, origin);
+  report.cases.push('restart-same-origin');
+  if (alternate) {
+    // Reopen the same bookmark after each swap, using a new document and one browser profile.
+    // 每次切换版本都在同一浏览器配置里重新打开书签，避免沿用上一版已经加载的页面。
+    const alternateRoot = await realpath(alternate);
+    assert.notEqual(alternateDigest, listDigest);
+    const selected = JSON.parse(await readFile(join(root, 'atlas/launch.json'))).pin;
+    const nextPin = JSON.parse(await readFile(join(alternateRoot, 'atlas/launch.json'))).pin;
+    assert.notEqual(selected.manifest.sha256, nextPin.manifest.sha256);
+    async function reopen(directory, pin, expected) {
+      await page.goto('about:blank');
+      await stop(server);
+      server = await start({directory, pin});
+      await page.goto(saved);
+      const loaded = await page.evaluate(async () => {
+        const response = await fetch('./launch.json');
+        return (await response.json()).pin;
+      });
+      assert.deepEqual(loaded, expected);
+    }
+    await reopen(alternateRoot, alternateDigest, nextPin);
+    await page.getByRole('button', {name: '撤销领取'}).click();
+    await page.getByRole('button', {name: '已拿到物品'}).waitFor();
+    await reopen(root, listDigest, selected);
+    await page.getByRole('button', {name: '已拿到物品'}).waitFor();
+    await page.screenshot({path: join(destination, 'upgraded.png')});
+    report.versions = [selected, nextPin, selected];
+    report.cases.push('swap-read', 'return-after-undo');
+  }
+  await context.close();
+  await stop(server);
+
+  // Simulate a damaged extraction without touching the reviewed installation.
+  // 在独立目录模拟解压损坏，保留已核对的试装目录。
+  const directory = await realpath(destination);
+  await mkdir(join(directory, 'atlas'));
+  for (const file of ['serve.ps1', 'files.txt']) await copyFile(join(root, file), join(directory, file));
+  await writeFile(join(directory, 'atlas', 'index.html'), '<p>truncated</p>');
+  server = await start({directory});
+  await probe('/atlas/', 503);
+  await probe('/atlas/launch.json', 503);
+  report.cases.push('damaged-and-missing');
+  assert.deepEqual(report.failures, []);
+} catch (error) {
+  report.failures.push(error.message.slice(0, 600));
+  throw error;
+} finally {
+  await stop(server);
+  await browser?.close();
+  const bytes = rows => rows?.reduce((n, row) => n + row.bytes, 0);
+  report.searchBytes = bytes(report.searchFiles);
+  report.guideBytes = bytes(report.guideFiles);
+  await writeFile(join(destination, 'results.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({...report, searchFiles: undefined, guideFiles: undefined}));
+}
