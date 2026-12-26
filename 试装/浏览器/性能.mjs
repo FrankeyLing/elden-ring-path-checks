@@ -8,12 +8,12 @@ import {createInterface} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
 import {launch, stageSite, stop} from './本机服务.mjs';
 import {distribution, materials, rounded} from './性能分项.mjs';
+import {browserInput, browserProfile, checkTouchEvidence} from './性能操作.mjs';
 
-const profiles = {desktop: [1440, 960], phone: [390, 844], tablet: [820, 1180]};
 const [webRoot, packRoot, out, mode, count, profile] = process.argv.slice(2);
-assert(out && ['local', 'dual'].includes(mode) && Object.hasOwn(profiles, profile) && /^([1-9]|[12]\d|30)$/.test(count),
+assert(out && ['local', 'dual'].includes(mode) && /^([1-9]|[12]\d|30)$/.test(count),
   '性能.mjs <web> <pack> <new-report-directory> local|dual 1..30 desktop|phone|tablet');
-const [width, height] = profiles[profile];
+const device = browserProfile(profile);
 const web = realpathSync(webRoot), pack = realpathSync(packRoot);
 const manifest = JSON.parse(readFileSync(join(pack, 'manifest.json')));
 const names = new Map(Object.entries(manifest.resources).map(([id, obj]) => ['objects/' + obj.sha256 + '.bin', id]));
@@ -133,9 +133,9 @@ async function query(page, text) {
   await painted(page);
 }
 
-async function importFile(page, record, graces) {
-  await page.locator('nav [data-action="cycle"]').click();
-  const [download] = await Promise.all([page.waitForEvent('download'), action(page, 'export').click()]);
+async function importFile(page, record, graces, select) {
+  await select(page.locator('nav [data-action="cycle"]'));
+  const [download] = await Promise.all([page.waitForEvent('download'), select(action(page, 'export'))]);
   const raw = readFileSync(await download.path(), 'utf8');
   // Apply an offline edit using the program in this edition, then import through the normal file picker.
   // 用本版程序模拟另一设备新增赐福，再经正常文件入口导入。
@@ -152,15 +152,9 @@ async function importFile(page, record, graces) {
   return {name: '周目.json', mimeType: 'application/json', buffer: Buffer.from(changes)};
 }
 
-async function gestures(page, record) {
-  async function drag(x, y, dx, dy) {
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + dx, y + dy, {steps: 20});
-    await page.mouse.up();
-  }
+async function gestures(page, record, {select, drag}) {
   await query(page, '细小兽骨');
-  await action(page, 'item').first().click();
+  await select(action(page, 'item').first());
   const candidates = action(page, 'preview');
   await candidates.first().waitFor();
   await page.evaluate(() => framesForTrial('map'));
@@ -176,12 +170,12 @@ async function gestures(page, record) {
   for (let i = 0; i < 5; ++i) {
     const row = candidates.nth(i);
     const id = await row.getAttribute('data-id');
-    await row.click();
+    await select(row);
     await action(page, 'choose', id).waitFor();
   }
   await painted(page);
   await page.evaluate(() => framesForTrial(null));
-  if (width > height) await page.setViewportSize({width: 820, height: 1180});
+  if (!device.hasTouch) await page.setViewportSize(browserProfile('tablet').viewport);
   await painted(page);
   const handle = await page.locator('#caption').boundingBox();
   const panel = page.locator('#panel');
@@ -197,7 +191,8 @@ async function gestures(page, record) {
   assert(Object.values(record.pausesMs).every(x => x > 0));
 }
 
-async function exercise(page, url, record) {
+async function exercise(page, url, record, input) {
+  const {select} = input;
   const {requests, timings} = record;
   const button = (type, id) => action(page, type, id);
   async function measure(name, test) {
@@ -227,24 +222,24 @@ async function exercise(page, url, record) {
       if (name === 'homonym') assert.equal(await button('item').count(), 2);
     });
   }
-  await page.locator('.brand').click();
-  await button('graces').click();
+  await select(page.locator('.brand'));
+  await select(button('graces'));
   for (const id of ['grace_first_step', 'grace_caelem_ruins']) {
     const toggle = button('lit', id);
-    await toggle.click();
+    await select(toggle);
     await toggle.and(page.locator('[aria-checked="true"]')).waitFor();
   }
   const graces = await button('lit').evaluateAll(rows => rows.toSorted((a, b) =>
     Number(b.ariaChecked === 'true') - Number(a.ariaChecked === 'true')).slice(0, 150).map(row => row.dataset.id));
-  await button('origin', 'grace_first_step').click();
+  await select(button('origin', 'grace_first_step'));
   await button('reset-origin').waitFor();
   await query(page, '托莉娜剑');
   const walk = button('mode', 'walk');
   const travel = button('mode', 'travel');
   async function firstStep() {
-    await walk.click();
+    await select(walk);
     await walk.and(page.locator('[aria-pressed="true"]')).waitFor();
-    await button('step', '0').first().click();
+    await select(button('step', '0').first());
     await page.locator('#page .step h2').waitFor();
     await page.locator('#page .step > p').first().waitFor();
     await page.locator('.erm-map[data-plane="M00"]').waitFor();
@@ -262,11 +257,11 @@ async function exercise(page, url, record) {
     assert(cue.visible && cue.text.length === 3 && cue.text.every(Boolean), 'The instruction or its risk is clipped');
   }
   await measure('total', async () => {
-    await button('item', 'weapon_sword_of_st_trina').click();
+    await select(button('item', 'weapon_sword_of_st_trina'));
     await travel.filter({hasText: '游戏当前允许'}).waitFor();
     assert(requests.some(r => r.name === 'grace-walks'));
     await measure('compare', async () => {
-      await button('availability').click();
+      await select(button('availability'));
       await travel.filter({hasText: '传送 1 次'}).waitFor();
       assert.match(await walk.innerText(), /3026 米/);
       assert.match(await travel.innerText(), /272 米/);
@@ -274,22 +269,26 @@ async function exercise(page, url, record) {
     });
     await measure('cold', firstStep);
   });
-  await button('all').click();
-  await button('mode', 'local').click();
+  await select(button('all'));
+  await select(button('mode', 'local'));
   await page.getByText(/下方显示当地攻略/).waitFor();
   await measure('warm', firstStep);
   record.cacheHit = timings.warm.bytes === 0;
-  const file = await importFile(page, record, graces);
+  const file = await importFile(page, record, graces, select);
   await measure('merge', async () => {
     await page.locator('#cycle-file').setInputFiles(file);
     await page.locator('.review h2').filter({hasText: '已合并到当前周目'}).waitFor();
     await painted(page);
   });
-  await gestures(page, record);
+  await gestures(page, record, input);
+  if (device.hasTouch) {
+    record.touch = await input.read();
+    checkTouchEvidence(record.touch, device);
+  }
 }
 
 async function run(browser, site, monitor, requests, number) {
-  const context = await browser.newContext({viewport: {width, height}, serviceWorkers: 'block'});
+  const context = await browser.newContext({...device, serviceWorkers: 'block'});
   const page = await context.newPage();
   const record = {number, requests, timings: {}, errors: [], peakBytes: 0, readings: 0};
   page.on('pageerror', e => record.errors.push(e.message));
@@ -310,7 +309,7 @@ async function run(browser, site, monitor, requests, number) {
     } while (!ended);
   })().catch(e => record.errors.push(e.message));
   try {
-    await exercise(page, site.url, record);
+    await exercise(page, site.url, record, await browserInput(page, device));
   } catch (error) {
     record.errors.push(error.stack.slice(0, 600));
     record.lastPanel = await page.locator('#page').innerText({timeout: 500}).then(text => text.slice(0, 350), () => '');
@@ -363,7 +362,8 @@ try {
   browser = await launch(['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']);
   sampler = await monitor(browser);
   await sampler.read();
-  const metadata = {mode, network, profile, viewport: {width, height}, calibration: Number(count) < 30, requested: Number(count),
+  const metadata = {mode, network, profile, viewport: device.viewport, calibration: Number(count) < 30, requested: Number(count),
+    input: device.hasTouch ? 'emulated-touch' : 'desktop-mouse', deviceScaleFactor: device.deviceScaleFactor ?? 1,
     host: {os: platform(), release: release(), arch: arch(), processor: cpus()[0].model, memoryBytes: totalmem()},
     browser: browser.version(), edition: site.configuration.pin, snapshotId: manifest.snapshotId,
     started: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone};
