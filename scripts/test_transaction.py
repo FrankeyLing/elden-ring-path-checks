@@ -18,6 +18,7 @@ from data_maintenance import activation, preparation
 from data_maintenance.release_records import GRAPH, POLICY, baseline, read, verify_report, write
 from scripts.stage_candidate import stage
 from routing.runtime import RuntimeManager, VersionConflict
+from routing.watcher import watch_generation
 from scripts.snapshot_reader import load_active_artifact_manifest
 
 
@@ -361,21 +362,8 @@ class Recovery(Installation):
 class LiveCommands(Installation):
     def setUp(self):
         super().setUp()
-        import server
-
-        self.assertIsNone(server.ROUTING_RUNTIME_CONTROL_SERVER)
-        self.enterContext(patch.multiple(server, ROOT=self.root, ROUTING_RUNTIME_MANAGER=None,
-                                         ROUTING_RUNTIME_MANAGER_ERROR=None, ROUTING_RUNTIME_CONTROL_ERROR=None))
-        self.addCleanup(server.stop_local_runtime_control)
-        self.manager = server.routing_runtime_manager()
-        self.assertIsNotNone(self.manager)
-        service = server.ThreadingHTTPServer(("127.0.0.1", 0), server.AppHandler)
-        thread = threading.Thread(target=service.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(service.server_close)
-        self.addCleanup(thread.join, 3)
-        self.addCleanup(service.shutdown)
-        self.config = {**CONFIG, "listenHost": "127.0.0.1", "listenPort": service.server_port}
+        self.manager, port = self.enterContext(watch_generation(self.root, port=0))
+        self.config = {**CONFIG, "listenHost": "127.0.0.1", "listenPort": port}
         write(self.root / "config.json", self.config)
 
     def command(self, *arguments):

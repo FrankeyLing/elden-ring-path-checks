@@ -8,6 +8,7 @@
 
 ```sh
 npm install --cache "$NEW_CACHE" --no-save --ignore-scripts --no-audit --no-fund --package-lock=false "$PROGRAM_ARCHIVE"
+export PROGRAM_HOME="$PWD"
 npm test
 ```
 
@@ -16,6 +17,7 @@ npm test
 | 目录 | 需要核实的玩家体验 |
 |---|---|
 | [版本契约](版本契约) | 读取器能否挡住错误版本、访问范围、越界路径及损坏索引。 |
+| [场景证据](数据检查/场景证据/) | 逐个查找游戏场景中的路线，核对测量记录、跳跃步骤与领取点。 |
 | [首发目录](数据检查/首发目录/README.md) | 固定编号摘要检查删除和同数量错项，逐件对照玩家搜索、地图和书签。 |
 | [盖利德的托莉娜剑](数据检查/盖利德/荒废废墟/托莉娜剑) | 没有出发点也可以读地窖攻略。正式规划必须区分封印、石门和开箱。 |
 | [格密尔的单向落点](数据检查/格密尔/英雄墓地/单向落点) | 跨层必须有动作依据，折返时不能把跳落路段倒放。 |
@@ -59,7 +61,7 @@ python -I -B -X utf8 -m unittest discover -s scripts -p test_transaction.py -v
 python -I -B -X utf8 -m unittest discover -s scripts -p test_impact.py -v
 ```
 
-已安装的试装版本还可以用以下命令复核王城取雷电的五段路线。命令会核对路网、领取关系、地图位置和显示数据来自同一代，退出时再比对活动清单原文。
+下列命令先核对当前启用的路网、领取关系、地图位置和显示数据是否属于同一版本，再通过 `PROGRAM_HOME` 目录中已安装的玩家规划器复验王城取雷电的五段路线和灰城的受阻情形。程序结束前会比对活动清单原文，并列出已排除的地图位置。
 
 ```sh
 python -I -B -X utf8 scripts/check_live_route.py --root "$INSTALLED" --scenarios 数据检查/王城/黄金树大教堂/古兰桑克斯的雷电/灰城互斥.json

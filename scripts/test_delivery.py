@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from player_delivery import MAP_PREFIX, PLAYER_ASSETS, map_urls, player_files, verify_stage
+from player_delivery import MAP_PREFIX, map_urls, player_files, verify_stage
 from scripts.build_route_packs import Walk, assemble, groups
 from scripts.snapshot_reader import SCHEMA, sha256_file, snapshot_content_id
 
@@ -27,8 +27,6 @@ class DirectoryTests(unittest.TestCase):
         self.version = dict(snapshotId=version, activationSequence=7, rulesVersion="rules")
         self.write(".local-work/artifact-snapshots/active.json",
                    dict(self.version, schema=SCHEMA, files=files, generationPath=generation))
-        for name in PLAYER_ASSETS | {"index.html"}:
-            self.write(name, name)
         assets = {}
         for plane in ("M00", "M01", "M10"):
             image = f"{MAP_PREFIX}{plane}.webp"

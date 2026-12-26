@@ -1,17 +1,16 @@
-"""Plan a route on a real trial installation over an isolated loopback service.
-通过隔离的本机服务核验试装版本中的真实路线。
+"""Check the activated trial with the installed player planner.
+使用已安装的玩家规划器核对当前启用的试装版本。
 """
 
 import argparse
 import json
 from pathlib import Path
-from http.client import HTTPConnection
-import threading
+import runpy
 
-import server
 from data_maintenance.activation import POINTER
-from data_maintenance.release_records import baseline, require
-from scripts.snapshot_reader import load_active_artifact_manifest
+from data_maintenance.release_records import PROFILES, baseline, require
+from routing.runtime import RuntimeManager
+from scripts.snapshot_reader import active_artifact_path_from_manifest, load_active_artifact_manifest
 
 
 def run(root, scenarios):
@@ -19,59 +18,34 @@ def run(root, scenarios):
     require(pointer and pointer.get("scope") == "trial" and pointer["releaseAllowed"] is False,
             "A private trial installation is required")
     before = (root / POINTER).read_bytes()
-    server.ROOT = root
-    service = server.ThreadingHTTPServer(("127.0.0.1", 0), server.AppHandler)
-    thread = threading.Thread(target=service.serve_forever, daemon=True)
-    thread.start()
-
-    def request(route, body=None):
-        data = json.dumps(body).encode() if body else None
-        connection = HTTPConnection("127.0.0.1", service.server_port, timeout=45)
-        try:
-            connection.request("POST" if body else "GET", "/api/" + route, body=data,
-                               headers={"Content-Type": "application/json"})
-            with connection.getresponse() as response:
-                require(response.status == 200, f"{route} returned {response.status}")
-                return json.load(response)
-        finally:
-            connection.close()
-
-    try:
-        status = request("runtime/state")
-        require(status["ready"] and baseline(status) == baseline(pointer), "Wrong version loaded")
-        context = server.routing_runtime_manager().current()
-        require(context.graphVersionIdentity["matchesDeclaredVersion"], "Graph not verified")
-        require(context.acquisitionContextIdentity["matchesActiveVersion"], "Read model not verified")
-        require(context.mapAnchorContextIdentity["matchesActiveVersion"], "Map anchors not verified")
-        require(context.routeDisplayIdentity["matchesActiveVersion"], "Road display data not verified")
-        require(request("routes/options")["preferences"], "Route preferences missing")
-        nodes = request("routes/nodes?query=grace&limit=3")
-        require(nodes["total"] > 0, "Node search returned no matches")
-        case = json.loads(scenarios.read_bytes())["cases"][0]
-        result = request("routes/plan", {
-            "schema": "formal-route-request@1", "requestId": "trial-route",
-            "expectedSnapshotId": pointer["snapshotId"], "expectedRulesVersion": pointer["rulesVersion"],
-            "expectedActivationSequence": pointer["activationSequence"],
-            "originNodeId": case["origin"], "target": {"kind": "node", "nodeId": case["target"]},
-            "worldState": {"facts": {}, "phases": {}, "knownEntityIds": [],
-                           "legacyBaseConditionIds": case["conditions"]},
-            "travel": {"profileId": "physical_no_fast_travel", "activatedGraceIds": [], "simulateAllGraces": False},
-            "preferenceId": "balanced",
-        })
-        require(result["status"] == "ok" and baseline(result) == baseline(pointer), "Version mismatch")
-        path = result["navigation"]
-        edge_ids = [edge["edgeId"] for edge in path["edges"]]
-        require(path["state"] == "reachable" and edge_ids == case["edges"]
-                and path["steps"] == len(case["edges"]) and path["nodes"][0] == case["origin"]
-                and path["nodes"][-1] == case["target"], "Route does not match the expected journey")
-        return {**baseline(pointer), "case": case["name"], "edges": edge_ids, "matches": nodes["total"],
-                "relations": len(context.acquisition_relations), "nodes": len(context.graph.nodes)}
-    finally:
-        service.shutdown()
-        thread.join(timeout=5)
-        service.server_close()
-        server.stop_local_runtime_control()
-        require((root / POINTER).read_bytes() == before, "Trial changed the current version")
+    manager = RuntimeManager(root=root)
+    manager.load_active()
+    status = manager.state()
+    require(status["ready"] and baseline(status) == baseline(pointer), "Wrong version loaded")
+    context = manager.current()
+    require(context.graphVersionIdentity["matchesDeclaredVersion"], "Graph not verified")
+    require(context.acquisitionContextIdentity["matchesActiveVersion"], "Read model not verified")
+    require(context.mapAnchorContextIdentity["matchesActiveVersion"], "Map anchors not verified")
+    require(context.routeDisplayIdentity["matchesActiveVersion"], "Road display data not verified")
+    profile = json.loads(active_artifact_path_from_manifest(root, pointer, PROFILES).read_bytes())
+    history = runpy.run_path(str(Path(__file__).with_name("history.py")))
+    cases = json.loads(scenarios.read_bytes())["cases"]
+    require(len(cases) == 2, "Expected both capital states")
+    graph = context.graph
+    queries = [history["query"](graph, row["origin"], row["target"], row["conditions"],
+                                groups=profile["exclusiveConditionGroups"]) for row in cases]
+    routes = history["replay"](graph.nodes.values(), graph.edges, queries)
+    for case, route in zip(cases, routes, strict=True):
+        expected = case["edges"]
+        require(route["state"] == ("reachable" if expected else "unreachable")
+                and route["edges"] == expected and route["nodes"][0] == case["origin"]
+                and (not expected or route["nodes"][-1] == case["target"]), case["name"])
+        if "blocked" in case:
+            require(case["blocked"] in route["blockedEdges"], "Missing obstruction")
+    require((root / POINTER).read_bytes() == before, "Trial changed the current version")
+    return {**baseline(pointer), "cases": [case["name"] for case in cases],
+            "routes": [route["edges"] for route in routes], "relations": len(context.acquisition_relations),
+            "nodes": len(graph.nodes), "excluded": context.mapAnchorContextIdentity["excludedExactRouteNodeIds"]}
 
 
 if __name__ == "__main__":
