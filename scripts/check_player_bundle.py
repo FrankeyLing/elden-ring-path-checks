@@ -72,6 +72,9 @@ def audit_page(root: Path, edition, manifest: dict) -> list:
     runtime, metadata = browser_archive(local(root, edition["package"]), edition["packageSha256"])
     require(metadata["version"] == manifest["programVersion"], "package")
     expected = {p: b for p, b in source.items() if p in ("index.html", "LICENSE") or p.endswith((".js", ".css"))}
+    if "player/retired.html" in source:
+        for alias in ("workbench.html", "research.html"):
+            expected[alias] = source["player/retired.html"]
     compiled = {"core/" + p: b for p, b in runtime.items()
                 if p.startswith("dist/") and not p.startswith("dist/history/")
                 and p.endswith((".js", ".css"))}
@@ -220,6 +223,19 @@ def check_browser(qa, expected, manifest, sha):
             and pin["audience"] == manifest["audience"], "Different browser trial")
 
 
+def check_consequences(root, edition, projection):
+    if "consequenceTable" not in edition and "consequenceHash" not in edition:
+        require(not projection.get("consequenceHash"), "Missing quest review")
+        return
+    expected = edition["consequenceHash"]
+    require(projection.get("consequenceHash") == expected, "Different quest review")
+    review = read(local(root, edition["consequenceTable"]), expected)
+    entries = review["entries"]
+    require(review["schema"] == "quest-consequences@1" and projection["consequences"] == len(entries)
+            and projection["relatedItems"] == sum(len(row["related"]) for row in entries.values()),
+            "Incomplete quest review")
+
+
 def review_edition(root, edition, ledger, inventory, out, maps):
     evidence = local(root, edition["ledger"])
     manifest = read(local(root, edition["pack"]) / "manifest.json", edition["manifestSha256"])
@@ -236,6 +252,7 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     require(projection["categoryHash"] == edition["categoryHash"], "category table")
     checked(local(root, edition["categoryTable"]), edition["categoryHash"])
     selected["categories"] = projection["categories"]
+    check_consequences(root, edition, projection)
     require(projection["selected"] == projection["connections"] + projection["variants"] == receipt["verified"],
             "routes with or without junction proofs")
     require(projection["sources"] == selected["sources"] and projection["sites"] == selected["sites"], "sources")

@@ -14,6 +14,24 @@ try {
   page.setDefaultTimeout(15000);
   const action = key => page.locator('#page [data-action="' + key + '"]');
   const go = (item, place) => page.goto(site.url + '?page=guide&item=' + item + '&site=' + place);
+  async function scan() {
+    await action('nearby').first().click();
+    const done = page.locator('#page [data-action="more"]:enabled, #page [data-action="fallback"]').first();
+    await done.waitFor();
+    for (let n = 0; n < 6 && await action('more').count(); n++) {
+      const before = await action('more').elementHandle();
+      await action('more').click();
+      await before.waitForElementState('hidden');
+      await done.waitFor();
+    }
+  }
+  await go('item_root_resin', 'site-b61de7cb2181b7f117d1');
+  await scan();
+  const restart = await action('fallback').allTextContents();
+  assert.equal(restart.length, 1);
+  assert.match(restart[0], /人骨碎片/);
+  assert.match(await page.locator('#page').innerText(), /从原赐福重新出发/u);
+  await page.screenshot({path: join(out, 'restart.png'), animations: 'disabled'});
   // Add the longer trip first so that insertion order cannot satisfy the distance check.
   // 先登记更远的目标，防止误按登记顺序排列也能通过。
   for (const [item, place] of [['weapon_sword_of_st_trina', 'site-24b1ad210cc0d6442499'],
@@ -24,14 +42,10 @@ try {
   }
   await go('armor_gelmir_knight_helm', 'site-0249d004025ba588144a');
   await action('claim').first().click();
-  await action('nearby').first().click();
+  await scan();
   const danger = page.locator('[data-id="obstruction"][data-kind="danger"]');
   await danger.waitFor();
   assert.match(await page.locator('#page').innerText(), /单向落点.*9\.9 米/);
-  for (let n = 0; n < 3 && await action('more').count(); n++) {
-    await action('more').click();
-    await page.locator('#page [data-action="more"]:enabled, #page [data-action="fallback"]').first().waitFor();
-  }
   const options = action('fallback');
   const rows = await options.allTextContents();
   assert.equal(rows.length, 2);
@@ -47,7 +61,7 @@ try {
   assert.equal(params.get('site'), 'site-062f670605a773c622e9');
   assert.equal(params.get('from'), 'grace_limgrave_weeping_peninsula_ailing_village_outskirts');
   writeFileSync(join(out, 'results.json'), JSON.stringify({mode, pin: site.configuration.pin,
-    rows, destination: Object.fromEntries(params)}, null, 2));
+    restart, rows, destination: Object.fromEntries(params)}, null, 2));
   console.log(mode, rows);
 } finally {
   if (site) stop(site.player, site.resources);

@@ -45,6 +45,30 @@ function fixture(hash, changes = {}) {
   };
 }
 
+test('Check both map origins and the lower recall control independently', () => {
+  const original = structuredClone(source);
+  original.receipt.crossMap = true;
+  original.receipt.partMaps = ['m60_51_37_00', 'tower'];
+  original.receipt.gaps[0].mechanism = {kind: 'towerLift',
+    levers: [{entity: 34141511, point: [9, 88, 2]}, {entity: 34141512, point: [9, 1, 3]}]};
+  const current = structuredClone(walk);
+  current.receipt.crossMap = true;
+  current.receipt.gaps[0].mechanism = {kind: 'towerLift', recall: [9, 1, 3]};
+  current.parts[0].frame = {layer: 'M00', point: [-7168, 16640]};
+  current.parts[1].frame = {layer: 'M00', point: [60, 30]};
+  const evidence = new Map([['tower', [{panel: 'M00', pixel: [67, 24], position: [7, 3, 6]}]]]);
+  checkTrace(current, original, evidence);
+  for (const change of [
+    row => row.parts[1].frame.point[0]++,
+    row => row.parts[0].frame.layer = 'M01',
+    row => row.receipt.gaps[0].mechanism.recall = [9, 88, 2],
+  ]) {
+    const altered = structuredClone(current);
+    change(altered);
+    assert.throws(() => checkTrace(altered, original, evidence), /walk-ruins/);
+  }
+});
+
 test('Connections may only replace the digest with that of the current trace', async () => {
   const old = fixture('old');
   assert.equal(await checkConnections(fixture('new'), old, new Set()), 1);
@@ -107,5 +131,76 @@ test('Only a category supported by the same source snapshot may be added', () =>
     const [copy, altered] = structuredClone([current, table]);
     mutate(copy, altered);
     assert.throws(() => checkCategories(copy, old, altered), assert.AssertionError);
+  }
+});
+
+function consequenceFixture() {
+  const binding = {snapshotId: 'old', rulesVersion: 'one', inputs: {'player-sources': 'd'.repeat(64)}};
+  const sources = Array.from({length: 47}, (_, i) => ({
+    sourceId: 'src-' + i, action: '交出信物 ' + i, requirements: ['先到门口', '先交谈'],
+    details: {flags: ['交出后无法取回'], needs: []},
+  }));
+  sources[0].details.warning = '旧提示';
+  const entries = Object.fromEntries(sources.map(s => [s.sourceId, {fields: ['action'], related: []}]));
+  entries['src-0'] = {fields: ['requirements[1]', 'action', 'flags[0]'], related: ['ring', 'bell']};
+  const review = {schema: 'quest-consequences@1', sourceSha256: binding.inputs['player-sources'], entries};
+  const table = {schema: 'catalog-categories@1', binding: {schema: 'catalog-category-inputs@1', ...binding},
+    byItem: {ring: 'accessory', bell: null}};
+  sources.push({sourceId: 'src-exchange', action: '转换', details: {conversion: true, warning: '只能转换一次'}});
+  const old = {...binding, items: [{id: 'ring'}, {id: 'bell'}], sources};
+  const current = structuredClone(old);
+  current.items[0].category = 'accessory';
+  current.sources[0].details.warning = '先交谈\n交出信物 0\n交出后无法取回';
+  current.sources[0].details.related = ['ring', 'bell'];
+  for (let i = 1; i < 47; i++) current.sources[i].details.warning = '交出信物 ' + i;
+  return {current, old, table, review};
+}
+
+test('only reviewed warnings and ordered related items may change, including when a warning already exists', () => {
+  const {current, old, table, review} = consequenceFixture();
+  assert.equal(checkCategories(current, old, table, review).accessory, 1);
+  assert.throws(() => checkCategories(current, old, table), /catalog.sources/);
+  for (const mutate of [
+    rows => rows[0].details.warning = '交出信物 0\n先交谈\n交出后无法取回',
+    rows => rows[0].details.warning = rows[0].details.warning.replaceAll('\n', '\r\n'),
+    rows => rows[0].details.related.reverse(),
+    rows => delete rows[0].details.related,
+    rows => rows[1].details.related = [],
+    rows => rows[1].action = rows[1].details.warning = '另一个动作',
+    rows => rows[1].details.needs.push('bell'),
+    rows => rows.at(-1).details.warning = '可反复交换',
+    rows => rows.reverse(),
+  ]) {
+    const changed = structuredClone(current);
+    mutate(changed.sources);
+    assert.throws(() => checkCategories(changed, old, table, review), assert.AssertionError);
+  }
+});
+
+test('reject wrong sources, missing approvals, invalid references and forged item links', () => {
+  const {current, old, table, review} = consequenceFixture();
+  for (const mutate of [
+    r => r.schema = 'other',
+    r => r.sourceSha256 = 'e'.repeat(64),
+    r => delete r.entries['src-1'],
+    r => { r.entries.absent = r.entries['src-1']; delete r.entries['src-1']; },
+    (r, row, proposed, sources) => {
+      r.entries['src-exchange'] = r.entries['src-46'];
+      delete r.entries['src-46'];
+      delete sources[46].details.warning;
+      sources.at(-1).details.warning = '转换';
+    },
+    (r, row) => row.fields = [],
+    (r, row) => row.fields.push('action'),
+    (r, row) => row.fields[0] = 'flags[1]',
+    (r, row) => row.fields[0] = 'requirements[01]',
+    (r, row) => row.fields[0] = 'details.warning',
+    (r, row) => row.extra = true,
+    (r, row, proposed) => row.related = proposed.related = ['ring', 'ring'],
+    (r, row, proposed) => row.related = proposed.related = ['missing'],
+  ]) {
+    const [changed, altered] = structuredClone([current, review]);
+    mutate(altered, altered.entries['src-0'], changed.sources[0].details, changed.sources);
+    assert.throws(() => checkCategories(changed, old, table, altered), assert.AssertionError);
   }
 });

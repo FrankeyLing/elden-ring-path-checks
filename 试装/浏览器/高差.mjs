@@ -37,7 +37,41 @@ try {
     if (known.some(row => row[1] === place))
       await page.screenshot({path: join(out, place + '.png'), animations: 'disabled'});
   }
-  writeFileSync(join(out, 'results.json'), JSON.stringify({mode, pin: site.configuration.pin, results}, null, 2));
+  const [item, blade] = known[0];
+  const openStep = async (id, place, section) =>
+    page.goto(site.url + '?' + new URLSearchParams({page: 'guide', item: id, site: place, section}));
+  await openStep(item, blade, 3);
+  const graph = page.locator('#page .profile');
+  await page.locator('#page .profile[open]').waitFor();
+  const next = page.getByRole('button', {name: '下一步', exact: true});
+  await next.click();
+  const pins = {};
+  for (const [id, label] of [['step:4', '井口登梯处'], ['recall:4', '召回拉杆'], ['step:5', '侧门']]) {
+    const marker = page.locator('.erm-pin[data-id="' + id + '"]');
+    await marker.waitFor();
+    assert((await marker.getAttribute('aria-label')).includes(label), label);
+    pins[id] = await marker.getAttribute('style');
+  }
+  assert.equal(new Set(Object.values(pins)).size, 3);
+  assert.match(await graph.innerText(), /侧门/);
+  await page.screenshot({path: join(out, 'lift.png'), animations: 'disabled'});
+  await next.click();
+  await page.locator('#page .profile:not([open])').waitFor();
+  await graph.locator('summary').click();
+  await page.locator('#page .profile[open]').waitFor();
+  await openStep('item_dewkissed_herba', 'site-ac508e760154dcb509c8', 20);
+  const plane = layer => page.locator('.erm-map[data-plane="' + layer + '"]');
+  await plane('M00').locator('[data-id="step:20"]').waitFor();
+  await next.click();
+  await plane('M01').locator('[data-id="step:21"]').waitFor();
+  const active = await page.locator('.erm-pin[data-id="step:21"]').boundingBox();
+  assert(active && active.x > 0 && active.y > 0, 'The active underground point must appear on screen');
+  assert.equal(await page.locator('.erm-pin[data-id="step:20"]').count(), 0);
+  await page.screenshot({path: join(out, 'underground.png'), animations: 'disabled'});
+  await page.getByRole('button', {name: '上一步', exact: true}).click();
+  await plane('M00').locator('[data-id="step:20"]').waitFor();
+  writeFileSync(join(out, 'results.json'), JSON.stringify({mode, pin: site.configuration.pin, results,
+    pins, layers: ['M00', 'M01', 'M00']}, null, 2));
   console.log(mode, results.length);
 } finally {
   if (site) stop(site.player, site.resources);

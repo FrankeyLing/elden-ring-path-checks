@@ -1,5 +1,5 @@
-// Use the installed release reader and verified atlases. Overlay coordinates are artificial test inputs.
-// 使用已安装的版本读取器和经过校验的底图。覆盖层坐标是人工构造的测试输入。
+// Use the installed reader for the atlases and the independent return. Other overlays use test coordinates.
+// 用已安装的读取器打开底图和独立回程。其他覆盖层使用人工构造的坐标。
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
@@ -148,6 +148,78 @@ async function gaps(page) {
   await assert.rejects(page.evaluate(() => chart.setLines([{points: [[1,2],[NaN,1]]}])), /Invalid map point/);
 }
 
+async function returnSpans(page) {
+  const inspect = input => page.evaluate(async data => {
+    const {returnPlan, lines} = await import('./marks.js');
+    const plan = returnPlan(data);
+    return {...plan, repeated: lines(plan.lines)};
+  }, input);
+  const input = (kind, world, part = 0) => ({kind, world, part, routeId: 'test',
+    points: world.map(([x, , z]) => [x, z])});
+  const walk = input('walk', [[0,0,0],[5,0,0],[10,0,0],[15,0,0]]);
+  walk.first = 7;
+  const back = input('return', [[15,0,0],[12,0,2],[10,0,0],[8,0,0],[5,0,0],[0,0,2]]);
+  const split = await inspect([walk, back]);
+  assert.deepEqual(split.turn, [15,0]);
+  assert.deepEqual(split.forks, [[10,0],[5,0]]);
+  assert.deepEqual(split.lines.map(line => [line.kind, line.first, line.points]), [
+    ['walk',7,[[0,0],[5,0]]], ['both',8,[[5,0],[10,0]]], ['walk',9,[[10,0],[15,0]]],
+    ['return',0,[[15,0],[12,2],[10,0]]], ['return',4,[[5,0],[0,2]]],
+  ]);
+  assert.deepEqual(split.repeated, split.lines);
+
+  // A projection can hide stairs, backtracking, and the distance between two disconnected spans.
+  // 投影可能掩盖高度变化、局部折返和断口，所以要逐个核对这些反例。
+  const straight = input('walk', [[0,0,0],[10,0,0]]);
+  for (const legs of [
+    [[[0,0,0],[5,0,0],[10,0,0]]],
+    [[[10,0,0],[5,1,0],[0,0,0]]],
+    [[[10,0,0],[5,0,0.11],[0,0,0]]],
+    [[[10,0,0],[3,0,0],[6,0,0],[0,0,0]]],
+    [[[10,0,0],[6,0,0]],[[4,0,0],[0,0,0]]],
+    [[[10,8,0],[0,8,0]]],
+  ]) {
+    const trial = [straight, ...legs.map((leg, i) => input('return', leg, i))];
+    const plan = await inspect(trial);
+    assert.deepEqual(plan.lines.map(l => l.points), trial.map(l => l.points));
+    assert.deepEqual(plan.lines.map(l => l.kind), trial.map(l => l.kind));
+    assert.deepEqual(plan.repeated, plan.lines);
+    assert.deepEqual(plan.forks, []);
+    if (legs[0][0][1] === 8) assert.equal(plan.turn, null);
+  }
+  await assert.rejects(inspect([{...straight, world: [[0,0,0]]}]), /Invalid world points/);
+
+  // Keep independent expectations for the two short shared spans in the verified castle route.
+  // 城内路线有两小段去程与回程重叠。用独立登记的点位序号检查这两处。
+  const {guides: {exile}} = await edition.registry('featured');
+  const route = await edition.route(exile.routeId, exile.origin);
+  assert.deepEqual(route.parts.map(p => p.points.length), [3,8,7]);
+  assert.deepEqual(exile.return.map(p => p.length), [41,63,11]);
+  const outward = route.parts.map((p, i) => input('walk', p.points, i));
+  const homeward = exile.return.map((p, i) => input('return', p, i));
+  const actual = await inspect([...outward, ...homeward].map(p => ({...p, routeId: route.id})));
+  assert.deepEqual(actual.turn, outward[2].points[6]);
+  assert.deepEqual(actual.forks, [[0,2],[0,4],[1,46],[1,48]].map(([part, i]) => homeward[part].points[i]));
+  assert.deepEqual(actual.lines.map(l => [l.kind, l.part, l.first, l.points.length]), [
+    ['walk',0,0,3], ['walk',1,0,3], ['both',1,2,2], ['walk',1,3,5],
+    ['walk',2,0,5], ['both',2,4,2], ['walk',2,5,2],
+    ['return',0,0,3], ['return',0,4,37], ['return',1,0,47], ['return',1,48,15], ['return',2,0,11],
+  ]);
+  for (const l of actual.lines) {
+    assert.equal(l.routeId, route.id);
+    const original = (l.kind === 'return' ? homeward : outward)[l.part].points;
+    assert.deepEqual(l.points, original.slice(l.first, l.first + l.points.length));
+  }
+  assert.deepEqual(actual.repeated, actual.lines);
+  const tips = await page.evaluate(async () => {
+    const {drawLines} = await import('./marks.js');
+    const ctx = new OffscreenCanvas(52,40).getContext('2d');
+    drawLines(ctx, [{kind: 'both', points: [[14,20],[38,20]]}], p => p);
+    return [22,30].map(x => ctx.getImageData(x,15,1,1).data[0] > 180);
+  });
+  assert.deepEqual(tips, [true, true]);
+}
+
 async function controls(page) {
   await page.evaluate(() => {
     chart.setInsets({});
@@ -234,11 +306,12 @@ try {
   }
   await gestures(page);
   await gaps(page);
+  await returnSpans(page);
   await controls(page);
   await crowds(page);
   await planes(page);
   assert.deepEqual(errors, []);
-  console.log(browser.version(), '6 viewports, keyboard, mouse, touch, gaps, groups, layer replacement passed');
+  console.log(browser.version(), '6 viewports, keyboard, mouse, touch, gaps, groups, layer replacement, castle return passed');
 } finally {
   stop(server);
   await browser?.close();

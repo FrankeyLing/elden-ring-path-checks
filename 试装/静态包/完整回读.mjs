@@ -5,24 +5,33 @@ import {digest} from '@elden-ring-path/program/release';
 import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
-import {checkProjection, checkTrace} from './玩家内容.mjs';
+import {checkProjection, checkTrace, frameEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
 const [first, other, inventory, inventoryHash, manifestHash, catalogHash,
   option, reference, referenceHash, categoryOption, categoryFile, categoryHash,
-  reviewOption, before, after, reviewHash] = args;
+  reviewOption, before, after, reviewHash, consequenceOption, consequenceFile, consequenceHash] = args;
 const digests = [inventoryHash, manifestHash];
 if (catalogHash !== undefined) digests.push(catalogHash);
 if (reference !== undefined) digests.push(referenceHash);
 if (categoryFile !== undefined) digests.push(categoryHash);
 if (reviewHash !== undefined) digests.push(reviewHash);
+if (consequenceHash !== undefined) digests.push(consequenceHash);
+const compareReview = reviewOption === '--bell-review' &&
+  (args.length === 16 || (args.length === 19 && consequenceOption === '--consequences'));
 const compareCategories = categoryOption === '--categories' &&
-  (args.length === 12 || (args.length === 16 && reviewOption === '--bell-review'));
+  (args.length === 12 || compareReview);
 const compareArchive = option === '--against' && (args.length === 9 || compareCategories);
 assert(([5, 6].includes(args.length) || compareArchive)
   && args.every(value => value.length > 0)
   && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256 [--bell-review OLD_AUDIT NEW_AUDIT AUDIT_SHA256]]]]');
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256 [--bell-review OLD_AUDIT NEW_AUDIT AUDIT_SHA256 [--consequences FILE SHA256]]]]]');
+let consequences;
+if (consequenceFile !== undefined) {
+  const bytes = await readFile(consequenceFile);
+  assert.equal(await digest(bytes), consequenceHash, 'Consequence table digest');
+  consequences = JSON.parse(bytes);
+}
 const roots = other === '--single' ? [first] : [first, other];
 const inputs = reference ? [...roots, reference] : roots;
 const directories = new Set();
@@ -99,8 +108,8 @@ if (reference) {
     assert(table);
   }
   const review = reviewHash && {before, after, hash: reviewHash};
-  const counts = await checkProjection(candidate, baseline, table, review);
-  projection = {reference: baseline.edition.version, categoryHash, reviewHash, ...counts};
+  const counts = await checkProjection(candidate, baseline, table, review, consequences);
+  projection = {reference: baseline.edition.version, categoryHash, reviewHash, consequenceHash, ...counts};
   launchItems = counts.launchItems;
 } else {
   launchItems = await checkItems(await edition.registry('player-sources'));
@@ -122,6 +131,7 @@ for (const [name, ref] of Object.entries(resources)) {
     await edition.resource(name);
   }
 }
+const frames = baseline ? await frameEvidence(baseline.edition, edition) : undefined;
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;
@@ -152,7 +162,7 @@ for (const [key, rows] of packs) {
     assert.equal(row.unpacked, unpacked, row.id);
     assert.equal(row.pack.size, bytes.length, row.id);
     const walk = await edition.route(row.id, origin);
-    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin));
+    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), frames);
     position += row.size;
     if (++routes % 5000 === 0) console.error('Verified', routes);
   }

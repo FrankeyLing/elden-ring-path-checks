@@ -26,6 +26,22 @@ class PlayerBundle(unittest.TestCase):
         self.edition = {"manifestSha256": self.pin["sha256"], "web": "web", "pack": "pack",
                         "root": "../data/", "package": "package", "packageSha256": "1" * 64}
 
+    def test_quest_review_must_match_the_reader_and_delivery_plan(self):
+        raw = json.dumps({"schema": "quest-consequences@1", "entries": {"sign": {"related": ["ring"]}}}).encode()
+        path = self.root / "review.json"
+        path.write_bytes(raw)
+        plan = {"consequenceTable": path.name, "consequenceHash": audit.digest(raw)}
+        report = {"consequences": 1, "relatedItems": 1, "consequenceHash": audit.digest(raw)}
+        audit.check_consequences(self.root, plan, report)
+        for key, value in (("consequenceHash", "0" * 64), ("relatedItems", 0), ("consequences", 2)):
+            with self.assertRaises(ValueError):
+                audit.check_consequences(self.root, plan, {**report, key: value})
+        with self.assertRaises(ValueError):
+            audit.check_consequences(self.root, {}, report)
+        path.write_bytes(raw + b" ")
+        with self.assertRaises(ValueError):
+            audit.check_consequences(self.root, plan, report)
+
     def test_object_set_includes_unlisted_route_packs(self):
         def write(raw):
             name = audit.digest(raw) + ".bin"

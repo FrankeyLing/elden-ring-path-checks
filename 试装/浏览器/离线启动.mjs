@@ -163,7 +163,25 @@ try {
   assert.equal(new URL(page.url()).origin, origin);
   report.cases.push('restart-same-origin');
   const {pin: selected} = JSON.parse(await readFile(join(root, 'atlas/launch.json')));
-  if (!historical) report.parity = await recordParity({open, url, pin: selected});
+  if (!historical) {
+    report.parity = await recordParity({open, url, pin: selected});
+    const replay = await open({width: 1440, height: 960});
+    await replay.emulateMedia({reducedMotion: 'reduce'});
+    await replay.goto(url + 'research.html?to=item_glass_shard&progress=private');
+    const link = replay.getByRole('link', {name: '打开玩家地图'});
+    await replay.waitForFunction(() => document.querySelector('a')?.search === '?to=item_glass_shard');
+    await link.click();
+    await replay.locator('[data-action="preview"]').first().waitFor();
+    await replay.goto(url + '?review=exile');
+    await replay.getByRole('button', {name: '继续', exact: true}).waitFor();
+    await replay.getByRole('button', {name: '下一步', exact: true}).click();
+    for (const title of ['电脑版演示', '手机版演示']) {
+      await replay.frameLocator('iframe[title="' + title + '"]').getByText(/第 2 \/ 7 步/).first().waitFor();
+    }
+    await replay.screenshot({path: join(destination, 'paired.png')});
+    await replay.close();
+    report.cases.push('retired-link', 'paired-offline');
+  }
   if (alternate) {
     // Reopen the same bookmark after each swap, using a new document and one browser profile.
     // 每次切换版本都在同一浏览器配置里重新打开书签，避免沿用上一版已经加载的页面。

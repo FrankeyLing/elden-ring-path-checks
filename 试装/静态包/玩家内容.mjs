@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
+import {digest} from '@elden-ring-path/program/release';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
@@ -15,10 +16,42 @@ function fields(value, source, unchanged, label, nested = []) {
 function parallel(values, expected, label, check) {
   assert(Array.isArray(values) && Array.isArray(expected), label);
   assert.equal(values.length, expected.length, label);
-  values.forEach((row, i) => check(row, expected[i], label + '[' + i + ']'));
+  values.forEach((row, i) => check(row, expected[i], label + '[' + i + ']', i));
 }
 
-export function checkTrace(value, source) {
+// The full edition supplies independent pairs of map pixels and measured positions.
+// 完整包提供站位坐标和底图像素，用这些原始配对反查各段的投影。
+export async function frameEvidence(baseline, edition) {
+  if (edition.version.toolVersion !== '1.0.0-alpha.22') return;
+  const {sites} = await baseline.registry('player-sources');
+  const groups = new Map();
+  for (const site of Object.values(sites)) {
+    if (!site.map || !site.pixel || !site.position) continue;
+    if (!groups.has(site.map)) groups.set(site.map, []);
+    groups.get(site.map).push(site);
+  }
+  return groups;
+}
+
+function checkFrame(frame, tile, evidence, label) {
+  checkUniqueKeys(Object.keys(frame), ['layer', 'point'], label);
+  const [x, y] = frame.point;
+  assert.equal(frame.point.length, 2, label);
+  const grid = /^m(60|61)_\d\d_\d\d_\d\d$/.exec(tile);
+  if (grid) {
+    assert.equal(frame.layer, grid[1] === '60' ? 'M00' : 'M10', label);
+    assert.deepEqual(frame.point, [-7168, 16640], label);
+    return;
+  }
+  const known = evidence.get(tile);
+  assert(known?.length, label);
+  for (const {pixel, position, panel} of known) {
+    assert.equal(frame.layer, panel, label);
+    assert(Math.hypot(x + position[0] - pixel[0], y - position[2] - pixel[1]) < .003, label);
+  }
+}
+
+export function checkTrace(value, source, evidence) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
@@ -26,7 +59,11 @@ export function checkTrace(value, source) {
   if (source.retrace) nested.push('retrace');
   fields(value, source, ['schema', 'version', 'id', 'origin'], key, nested);
   for (const name of parts) {
-    parallel(value[name], source[name], key + '.' + name, (a, b, label) => fields(a, b, ['points'], label));
+    const cross = evidence && source.receipt.crossMap && name === 'parts';
+    parallel(value[name], source[name], key + '.' + name, (a, b, label, i) => {
+      fields(a, b, ['points'], label, cross ? ['frame'] : []);
+      if (cross) checkFrame(a.frame, source.receipt.partMaps[i], evidence, label);
+    });
   }
   fields(value.guide, source.guide, ['steps', 'labels', 'levels', 'length', 'relief'], key + '.guide');
   if (source.retrace) fields(value.retrace, source.retrace, ['steps', 'labels', 'length'], key + '.retrace');
@@ -37,7 +74,13 @@ export function checkTrace(value, source) {
   if (stop) fields(value.receipt.bridgeStop, stop, ['grace'], key + '.bridgeStop');
   parallel(value.receipt.gaps, receipt.gaps ?? [], key + '.gaps', (a, b, label) => {
     fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
-    if (b.mechanism) fields(a.mechanism, b.mechanism, ['kind', 'flag', 'stoneswordKeys'], label + '.mechanism');
+    if (!b.mechanism) return;
+    const lift = evidence && b.mechanism.kind === 'towerLift';
+    fields(a.mechanism, b.mechanism, ['kind', 'flag', 'stoneswordKeys'], label + '.mechanism', lift ? ['recall'] : []);
+    if (lift) {
+      const lever = b.mechanism.levers.find(row => row.entity === 34141512);
+      assert.deepEqual(a.mechanism.recall, lever.point, label + '.lowerLever');
+    }
   });
 }
 
@@ -105,7 +148,38 @@ function checkSources(current, old, catalog, routes) {
   return {sources: sources.size, sites: sites.size, aliases: aliases.size};
 }
 
-async function checkBookmarks(pack, baseline) {
+// Compare against the full edition before adding inter-grace links to the route set.
+// 在加入赐福之间的路线之前，先按完整包核对每个领取点的出发条件。
+async function checkDeparture(current, baseline, routes, sources) {
+  const index = await baseline.registry('walk-index');
+  const expected = Object.keys(index.notices).filter(id => routes.has(id));
+  fields(current.notices, index.notices, expected, 'departure');
+  const keys = ['notices'];
+  if (current.equipment === undefined && current.siteRequirements === undefined) return keys;
+  const ground = Object.entries(sources.sites).filter(([, s]) => s.role === 'destination' &&
+    s.map === 'm61_54_39_00' && /^c5590_90(?:2[1-9]|3[0-4])$/.test(s.part));
+  checkUniqueKeys(Object.keys(current.siteRequirements), ground.map(([id]) => id), 'ground actors');
+  for (const [id] of ground) assert.match(current.siteRequirements[id], /瑟涅桑克斯.*击败.*休息/u);
+  const rows = Object.keys(current.equipment).sort().map(id => {
+    assert(routes.has(id), id);
+    const held = index.doorKeys[id] ?? [];
+    const entries = current.equipment[id];
+    assert.deepEqual(entries.filter(e => !e.hint).map(e => e.itemId), held, id);
+    return [id, entries.map(e => {
+      const hold = held.includes(e.itemId);
+      checkUniqueKeys(Object.keys(e), hold ? ['itemId', 'quantity'] : ['itemId', 'quantity', 'hint'], id);
+      if (!hold) assert(typeof e.hint === 'string' && e.hint.trim(), id);
+      return [e.itemId, e.quantity];
+    })];
+  });
+  // The original navigation module produced this list of route, equipment and quantity triples.
+  // 摘要取自旧版导航模块逐条给出的路线、装备和数量，检查器不重写门禁规则。
+  assert.equal(await digest(Buffer.from(JSON.stringify(rows))),
+    'f44b81a71706c7f6906aa3d0e73965211942544c9d88ee2021e3995efdf7f7c2', 'equipment');
+  return [...keys, 'siteRequirements', 'equipment'];
+}
+
+async function checkBookmarks(pack, baseline, routes, sources) {
   const {guides} = await baseline.registry('featured');
   const retained = [];
   for (const [resource, group] of [['player-guide', 'guides'], ['player-trails', 'items']]) {
@@ -113,7 +187,12 @@ async function checkBookmarks(pack, baseline) {
     const old = await baseline.registry(resource);
     const keep = ['snapshotId', 'rulesVersion'];
     if (group === 'guides') keep.push('assets', 'graces', 'denied', 'travelPolicy');
-    fields(current, old, keep, resource, [group]);
+    const extra = [group];
+    if (group === 'guides' && ['1.0.0-alpha.18', '1.0.0-alpha.19', '1.0.0-alpha.22'].includes(pack.version.toolVersion)) {
+      extra.push(...await checkDeparture(current, baseline, routes, sources));
+      if (pack.version.toolVersion !== '1.0.0-alpha.18') assert(extra.includes('equipment'), 'missing equipment');
+    }
+    fields(current, old, keep, resource, extra);
     for (const [id, row] of Object.entries(current[group])) {
       fields(row, old[group][id], ['endpoint', 'entity', 'node', 'origin', 'relation'], id);
       retained.push(id);
@@ -123,9 +202,55 @@ async function checkBookmarks(pack, baseline) {
   return retained.length;
 }
 
+// Read only explicit references to the original text, never the candidate warning.
+// 按复核表逐项读取完整包里的原文，避免用待验包的警告文字反推预期。
+function originalText(source, field) {
+  const label = source.sourceId + ' ' + field;
+  assert.equal(typeof field, 'string', label);
+  if (field === 'action') return source.action;
+  const match = /^(flags|requirements)\[(0|[1-9]\d*)\]$/.exec(field);
+  assert(match, label);
+  const list = match[1] === 'flags' ? source.details.flags : source.requirements;
+  assert(Array.isArray(list) && Number(match[2]) < list.length, label);
+  return list[match[2]];
+}
+
+function checkConsequences(current, old, review) {
+  assert(review && review.schema === 'quest-consequences@1', 'Consequence schema');
+  checkUniqueKeys(Object.keys(review), ['schema', 'sourceSha256', 'entries'], 'consequence table');
+  assert.match(review.sourceSha256, /^[a-f0-9]{64}$/);
+  assert.equal(review.sourceSha256, old.inputs['player-sources'], 'Consequence sources');
+  assert(review.entries && typeof review.entries === 'object' && !Array.isArray(review.entries), 'Consequence entries');
+  const pending = new Map(Object.entries(review.entries));
+  assert.equal(pending.size, 47, 'Reviewed source count');
+  const items = new Set(old.items.map(row => row.id));
+  parallel(current.sources, old.sources, 'catalog.sources', (now, before) => {
+    const id = before.sourceId;
+    if (!pending.has(id)) return assert(isDeepStrictEqual(now, before), id);
+    assert(!Object.hasOwn(before.details, 'conversion'), id + ' conversion must stay unchanged');
+    const row = pending.get(id);
+    pending.delete(id);
+    assert(row && typeof row === 'object', id);
+    checkUniqueKeys(Object.keys(row), ['fields', 'related'], id);
+    assert(Array.isArray(row.fields) && row.fields.length && Array.isArray(row.related), id);
+    assert.equal(new Set(row.fields).size, row.fields.length, id + ' repeated field');
+    assert.equal(new Set(row.related).size, row.related.length, id + ' repeated item');
+    assert(row.related.every(item => items.has(item)), id + ' unknown item');
+    const text = row.fields.map(field => originalText(before, field));
+    assert(text.every(line => typeof line === 'string' && line.trim()), id + ' empty warning');
+    fields(now, before, Object.keys(before).filter(key => key !== 'details'), id, ['details']);
+    const changes = row.related.length ? ['warning', 'related'] : ['warning'];
+    fields(now.details, before.details, Object.keys(before.details).filter(key => key !== 'warning'),
+      id + '.details', changes);
+    assert.equal(now.details.warning, text.join('\n'), id + '.warning');
+    if (row.related.length) assert.deepEqual(now.details.related, row.related, id + '.related');
+  });
+  assert.equal(pending.size, 0, 'Unknown reviewed source: ' + pending.keys().next().value);
+}
+
 // The category table is an independent, pinned input. Classifying by item name here could hide a bad assignment.
 // 类别表独立锁定。若检查器自行按物品名分类，就可能漏掉类别错配。
-export function checkCategories(current, old, table) {
+export function checkCategories(current, old, table, consequences) {
   const {binding, byItem} = table;
   assert.equal(table.schema, 'catalog-categories@1');
   assert.equal(binding.schema, 'catalog-category-inputs@1');
@@ -133,7 +258,12 @@ export function checkCategories(current, old, table) {
   assert.equal(binding.rulesVersion, old.rulesVersion, 'Category rules');
   assert.equal(binding.inputs['player-sources'], old.inputs['player-sources'], 'Category sources');
   checkUniqueKeys(Object.keys(byItem), old.items.map(row => row.id), 'category row');
-  fields(current, old, Object.keys(old).filter(key => key !== 'items'), 'catalog', ['items']);
+  const nested = ['items'];
+  if (consequences !== undefined) {
+    checkConsequences(current, old, consequences);
+    nested.push('sources');
+  }
+  fields(current, old, Object.keys(old).filter(key => !nested.includes(key)), 'catalog', nested);
   const counts = {accessory: 0, spirit_ash: 0, sorcery: 0, incantation: 0};
   parallel(current.items, old.items, 'catalog.items', (item, before) => {
     const category = byItem[before.id];
@@ -146,7 +276,8 @@ export function checkCategories(current, old, table) {
   return counts;
 }
 
-export async function checkProjection(candidate, baseline, table, review) {
+export async function checkProjection(candidate, baseline, table, review, consequences) {
+  if (consequences !== undefined) assert(table && review, 'Consequences require category and bell reviews');
   const {edition, manifest} = candidate;
   const old = baseline.edition;
   assert.equal(manifest.projection, 'player');
@@ -165,11 +296,12 @@ export async function checkProjection(candidate, baseline, table, review) {
   const catalog = await old.registry('catalog');
   const sources = await old.registry('player-sources');
   const expected = review ? await withBellReview(catalog, sources, review) : catalog;
-  const categories = table ? checkCategories(await edition.registry('catalog'), expected, table) : undefined;
+  const categories = table ? checkCategories(await edition.registry('catalog'), expected, table, consequences) : undefined;
+  const reviewed = consequences && Object.values(consequences.entries);
   const launchItems = await checkKeys(catalog.items.map(row => row.id));
   const routes = new Map();
   const counts = checkSources(await edition.registry('player-sources'), sources, catalog, routes);
-  const bookmarks = await checkBookmarks(edition, old);
+  const bookmarks = await checkBookmarks(edition, old, routes, sources);
   const graces = await old.registry('grace-walks');
   const variants = checkGraces(routes, graces);
   checkUniqueKeys(candidate.entries.keys(), routes.keys(), 'selected route');
@@ -178,7 +310,9 @@ export async function checkProjection(candidate, baseline, table, review) {
     assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
-  return {launchItems, categories, selected: routes.size, omitted: baseline.entries.size - routes.size,
+  return {launchItems, categories, ...(reviewed && {consequences: reviewed.length,
+    relatedItems: reviewed.reduce((sum, row) => sum + row.related.length, 0)}),
+    selected: routes.size, omitted: baseline.entries.size - routes.size,
     bookmarks, graces: Object.keys(graces.routes).length, variants: variants.size, connections, ...counts};
 }
 
