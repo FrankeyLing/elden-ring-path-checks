@@ -47,8 +47,8 @@ function getPage(req, res) {
 }
 
 const byAction = (page, key) => page.locator('#page [data-action="' + key + '"]').first();
-async function open(viewport) {
-  const page = await browser.newPage({viewport});
+async function open(viewport, context) {
+  const page = context ? await context.newPage() : await browser.newPage({viewport});
   pages.push(page);
   page.on('pageerror', e => report.failures.push(e.message));
   page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0, 160)); });
@@ -340,6 +340,18 @@ async function shortcuts(url) {
   await members.last().and(page.locator('[aria-pressed="true"]')).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('site'), 'site-31c0f5fff7abe4ec2208');
   await capture(page, 'exile');
+  const hood = members.filter({hasText: '风帽'});
+  await hood.click();
+  await hood.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await byAction(page, 'claim').click();
+  await page.getByRole('heading', {name: /流刑士兵套装 · 1 \/ 4/}).waitFor();
+  assert.equal(await members.filter({hasText: '✓'}).count(), 1);
+  await members.last().click();
+  await byAction(page, 'claim').filter({hasText: '已拿到物品'}).waitFor();
+  await hood.click();
+  await byAction(page, 'claim').filter({hasText: '撤销领取'}).click();
+  await page.getByRole('heading', {name: /流刑士兵套装 · 0 \/ 4/}).waitFor();
+  report.cases.push('single-piece');
   await page.goto(url + '?guide=gelmir&item=weapon_twinblade');
   await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
   await page.goto(url + '?demo=walk-038b638fa5');
@@ -347,6 +359,73 @@ async function shortcuts(url) {
   assert.equal(new URL(page.url()).searchParams.get('item'), 'item_crafting_kit');
   report.cases.push('historical-pickup', 'separate-return', 'ambiguous-link');
   await page.close();
+}
+
+async function methods(url) {
+  const page = await open({width: 820, height: 1180});
+  const go = (item, site) => page.goto(url + '?page=guide&item=' + item + '&site=' + site);
+  await page.goto(url + '?page=classes');
+  const kit = page.locator('.equipment');
+  await kit.waitFor();
+  assert.deepEqual(await kit.locator('select').evaluateAll(rows => rows.map(el => el.value)), ['流浪骑士', '武士']);
+  for (const label of ['箭矢 × 20', '火箭 × 10', '长弓', '打刀']) assert((await kit.innerText()).includes(label), label);
+  await capture(page, 'kit');
+  await page.goto(url + '?page=guide&item=item_poison_grease');
+  const count = page.getByLabel('想制作的数量');
+  await count.fill('3');
+  await page.getByLabel('已有根脂').fill('1');
+  const summary = page.locator('.recipe summary', {hasText: '还缺根脂 2 份'});
+  await summary.click();
+  await byAction(page, 'ingredient').waitFor();
+  await capture(page, 'recipe');
+  await byAction(page, 'ingredient').click();
+  await page.getByRole('heading', {name: '根脂', exact: true}).waitFor();
+  await page.goBack();
+  await summary.waitFor();
+  assert.equal(await count.inputValue(), '3');
+  assert.equal(await page.getByLabel('已有根脂').inputValue(), '1');
+  await go('item_jol_n_and_anna', 'site-97a91e4b4b5fb3138487');
+  const warning = page.locator('.warn + .start-guide');
+  await warning.waitFor();
+  assert.match(await warning.evaluate(el => el.previousElementSibling.innerText), /转换会消耗这份骨灰/);
+  await warning.scrollIntoViewIfNeeded();
+  await capture(page, 'jolan');
+  await go('item_grave_keeper_s_brainpan', 'site-7cf52cfa860321658460');
+  await page.getByRole('heading', {name: '领取方式'}).waitFor();
+  assert.equal(await byAction(page, 'claim').count(), 0);
+  await go('armor_gelmir_knight_helm', 'site-0249d004025ba588144a');
+  await byAction(page, 'claim').click();
+  await page.getByRole('heading', {name: /格密尔骑士套装 · 4 \/ 4/}).waitFor();
+  await byAction(page, 'member').click();
+  await byAction(page, 'claim').filter({hasText: '撤销领取'}).click();
+  await page.getByRole('heading', {name: /格密尔骑士套装 · 0 \/ 4/}).waitFor();
+  report.cases.push('equipment', 'ingredients', 'conversion', 'renewable', 'group-receipt');
+  await page.close();
+}
+
+async function opportunities(url) {
+  const context = await browser.newContext({viewport: {width: 1180, height: 820}});
+  const a = await open(null, context);
+  const b = await open(null, context);
+  const openSite = (page, item, site) => page.goto(url + '?page=guide&item=item_remembrance_of_the_' + item + '&site=site-' + site);
+  await openSite(a, 'blasphemous', '77269cb95a2e00edb28d');
+  await byAction(a, 'duplicate').waitFor();
+  await openSite(b, 'twin_moon_knight', 'a6dd493895aba9157e06');
+  await byAction(b, 'duplicate').waitFor();
+  await Promise.all([a, b].map(page => byAction(page, 'duplicate').evaluate(el => el.click())));
+  const status = page => page.locator('p.warn').filter({hasText: '本周目已使用'});
+  for (const page of [a, b]) await status(page).waitFor();
+  assert.equal(await status(a).innerText(), await status(b).innerText());
+  const loser = await byAction(a, 'correct').count() ? a : b;
+  const winner = loser === a ? b : a;
+  assert.equal(await byAction(winner, 'correct').count(), 0);
+  await capture(loser, 'conflict');
+  await byAction(loser, 'correct').click();
+  await byAction(winner, 'correct').waitFor();
+  await byAction(loser, 'unused').click();
+  for (const page of [a, b]) await byAction(page, 'duplicate').waitFor();
+  report.cases.push('mausoleum-race');
+  await context.close();
 }
 
 async function filtered(url) {
@@ -492,7 +571,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  for (const check of [methods, opportunities, collect, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
