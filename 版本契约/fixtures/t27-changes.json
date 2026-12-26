@@ -1,0 +1,357 @@
+{
+  "__testOnly": true,
+  "purpose": "T27 增量与全量比较：五类变更（新增/改名/改条件/删除/撤销）的固定原始输入、批次操作、必须纳入影响集合的对象，以及五个成对对照用例（其中三个是『数量相同但内容不同』的假通过陷阱，两个是规范化等价）。属于明确标记的测试数据，不是产品资料。",
+  "baseSourceRevision": "test:source-revision-t27",
+  "rulesVersion": "test:rules-t27-v1",
+  "snapshotId": "test:snapshot-t27-base",
+  "fileDigests": {
+    "t-file-relations-a": "digest-t27-file-a-v1",
+    "t-file-relations-b": "digest-t27-file-b-v1"
+  },
+  "objectSourceFiles": {
+    "t-rel-ember-stall": "t-file-relations-a",
+    "t-rel-shard-bundle": "t-file-relations-a",
+    "t-rel-relic-seal": "t-file-relations-b",
+    "t-rel-lantern-shrine": "t-file-relations-b",
+    "t-rel-new-vendor": "t-file-relations-b"
+  },
+  "baseRecords": {
+    "t-rel-ember-stall": {
+      "recordId": "t-rel-ember-stall",
+      "recordType": "acquisition_relation",
+      "displayName": "T27 琥珀小摊 v1",
+      "endpointNodeId": "t-node-spot-a",
+      "requires": ["t-cond-shop-open"],
+      "aliases": ["t-alias-ember-1"],
+      "state": "active"
+    },
+    "t-rel-shard-bundle": {
+      "recordId": "t-rel-shard-bundle",
+      "recordType": "acquisition_relation",
+      "displayName": "T27 碎片捆 v1",
+      "endpointNodeId": "t-node-spot-b",
+      "requires": [],
+      "aliases": [],
+      "state": "active"
+    },
+    "t-rel-relic-seal": {
+      "recordId": "t-rel-relic-seal",
+      "recordType": "acquisition_relation",
+      "displayName": "T27 封印遗物 v1",
+      "endpointNodeId": "t-node-spot-c",
+      "requires": ["t-cond-seal-broken"],
+      "aliases": [],
+      "state": "active"
+    },
+    "t-rel-lantern-shrine": {
+      "recordId": "t-rel-lantern-shrine",
+      "recordType": "acquisition_relation",
+      "displayName": "T27 灯龛 v1",
+      "endpointNodeId": "t-node-spot-d",
+      "requires": [],
+      "aliases": [],
+      "state": "active"
+    }
+  },
+  "changeClasses": {
+    "add": {
+      "batchId": "test:batch-t27-add",
+      "action": "add",
+      "recordId": "t-rel-new-vendor",
+      "mustBeImpacted": ["t-rel-new-vendor"],
+      "operations": [
+        {
+          "operationId": "test:op-t27-add-1",
+          "action": "add",
+          "recordType": "acquisition_relation",
+          "recordId": "t-rel-new-vendor",
+          "expectedBeforeDigest": null,
+          "payload": {
+            "recordId": "t-rel-new-vendor",
+            "recordType": "acquisition_relation",
+            "displayName": "T27 新摊贩 v1",
+            "endpointNodeId": "t-node-spot-d",
+            "requires": [],
+            "aliases": [],
+            "state": "active"
+          },
+          "evidenceRefs": ["test:evidence-t27-add"],
+          "declaredDependentActions": []
+        }
+      ]
+    },
+    "rename": {
+      "batchId": "test:batch-t27-rename",
+      "action": "replace",
+      "recordId": "t-rel-ember-stall",
+      "mustBeImpacted": ["t-rel-ember-stall"],
+      "operations": [
+        {
+          "operationId": "test:op-t27-rename-1",
+          "action": "replace",
+          "recordType": "acquisition_relation",
+          "recordId": "t-rel-ember-stall",
+          "expectedBeforeDigest": "computed-by-tool",
+          "payload": {
+            "recordId": "t-rel-ember-stall",
+            "recordType": "acquisition_relation",
+            "displayName": "T27 琥珀小摊 v2（改名）",
+            "endpointNodeId": "t-node-spot-a",
+            "requires": ["t-cond-shop-open"],
+            "aliases": ["t-alias-ember-1", "t-alias-ember-2"],
+            "state": "active"
+          },
+          "evidenceRefs": ["test:evidence-t27-rename"],
+          "declaredDependentActions": []
+        }
+      ]
+    },
+    "change_condition": {
+      "batchId": "test:batch-t27-condition",
+      "action": "replace",
+      "recordId": "t-rel-relic-seal",
+      "mustBeImpacted": ["t-rel-relic-seal"],
+      "operations": [
+        {
+          "operationId": "test:op-t27-condition-1",
+          "action": "replace",
+          "recordType": "acquisition_relation",
+          "recordId": "t-rel-relic-seal",
+          "expectedBeforeDigest": "computed-by-tool",
+          "payload": {
+            "recordId": "t-rel-relic-seal",
+            "recordType": "acquisition_relation",
+            "displayName": "T27 封印遗物 v1",
+            "endpointNodeId": "t-node-spot-c",
+            "requires": ["t-cond-seal-broken", "t-cond-shop-open"],
+            "aliases": [],
+            "state": "active"
+          },
+          "evidenceRefs": ["test:evidence-t27-condition"],
+          "declaredDependentActions": []
+        }
+      ]
+    },
+    "retire": {
+      "batchId": "test:batch-t27-retire",
+      "action": "retire",
+      "recordId": "t-rel-shard-bundle",
+      "mustBeImpacted": ["t-rel-shard-bundle"],
+      "operations": [
+        {
+          "operationId": "test:op-t27-retire-1",
+          "action": "retire",
+          "recordType": "acquisition_relation",
+          "recordId": "t-rel-shard-bundle",
+          "expectedBeforeDigest": "computed-by-tool",
+          "payload": {
+            "recordId": "t-rel-shard-bundle",
+            "recordType": "acquisition_relation",
+            "displayName": "T27 碎片捆 v1",
+            "endpointNodeId": "t-node-spot-b",
+            "requires": [],
+            "aliases": [],
+            "state": "retired"
+          },
+          "evidenceRefs": ["test:evidence-t27-retire"],
+          "declaredDependentActions": []
+        }
+      ]
+    },
+    "revoke_assertion": {
+      "batchId": "test:batch-t27-revoke",
+      "action": "revoke_assertion",
+      "recordId": "t-rel-lantern-shrine",
+      "mustBeImpacted": ["t-rel-lantern-shrine"],
+      "operations": [
+        {
+          "operationId": "test:op-t27-revoke-1",
+          "action": "revoke_assertion",
+          "recordType": "acquisition_relation",
+          "recordId": "t-rel-lantern-shrine",
+          "expectedBeforeDigest": "computed-by-tool",
+          "payload": {
+            "recordId": "t-rel-lantern-shrine",
+            "recordType": "acquisition_relation",
+            "displayName": "T27 灯龛 v1",
+            "endpointNodeId": "t-node-spot-d",
+            "requires": [],
+            "aliases": [],
+            "state": "revoked_assertion"
+          },
+          "evidenceRefs": ["test:evidence-t27-revoke"],
+          "declaredDependentActions": []
+        }
+      ]
+    }
+  },
+  "setLikeFields": ["aliases", "requires", "knownEntityIds", "activatedGraceIds"],
+  "impactChanges": {
+    "add": { "objectId": "t-rel-new-vendor", "recordType": "acquisition_relation",
+             "changedFields": ["items", "endpointInstances"], "changeKind": "add_shop_item" },
+    "rename": { "objectId": "t-rel-ember-stall", "recordType": "acquisition_relation",
+                "changedFields": ["displayName"], "changeKind": "display_name_or_alias" },
+    "change_condition": { "objectId": "t-rel-relic-seal",
+                          "recordType": "acquisition_relation",
+                          "changedFields": ["requires"] },
+    "retire": { "objectId": "t-rel-shard-bundle", "recordType": "acquisition_relation",
+                "changedFields": ["state"] },
+    "revoke_assertion": { "objectId": "t-rel-lantern-shrine",
+                          "recordType": "acquisition_relation",
+                          "changedFields": ["state"] }
+  },
+  "controls": [
+    {
+      "controlId": "t27-ctl-same-count-different-content",
+      "kind": "count_equal_content_different",
+      "expectedEquivalent": false,
+      "why": "左右两侧对象数量与对象 id 完全相同，只有 t-rel-ember-stall 的一个字段内容不同；只比数量的比较器会误判为等价。",
+      "left": {
+        "objects": {
+          "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "displayName": "T27 琥珀小摊 v1", "state": "active" },
+          "t-rel-shard-bundle": { "recordId": "t-rel-shard-bundle", "displayName": "T27 碎片捆 v1", "state": "active" }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v1" }
+      },
+      "right": {
+        "objects": {
+          "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "displayName": "T27 琥珀小摊 v1-被篡改", "state": "active" },
+          "t-rel-shard-bundle": { "recordId": "t-rel-shard-bundle", "displayName": "T27 碎片捆 v1", "state": "active" }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v1" }
+      }
+    },
+    {
+      "controlId": "t27-ctl-same-count-different-identity",
+      "kind": "count_equal_identity_different",
+      "expectedEquivalent": false,
+      "why": "左右两侧各两个对象，数量相同，但右侧的第二个对象是另一个稳定身份（t-rel-other-seal）；只比数量的比较器会漏掉身份替换。",
+      "left": {
+        "objects": {
+          "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "displayName": "T27 琥珀小摊 v1", "state": "active" },
+          "t-rel-shard-bundle": { "recordId": "t-rel-shard-bundle", "displayName": "T27 碎片捆 v1", "state": "active" }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v1" }
+      },
+      "right": {
+        "objects": {
+          "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "displayName": "T27 琥珀小摊 v1", "state": "active" },
+          "t-rel-other-seal": { "recordId": "t-rel-other-seal", "displayName": "T27 碎片捆 v1", "state": "active" }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v1" }
+      }
+    },
+    {
+      "controlId": "t27-ctl-same-object-count-different-file-digest",
+      "kind": "object_count_equal_file_digest_different",
+      "expectedEquivalent": false,
+      "why": "业务对象侧完全一致、数量也一致，只有文件级摘要不同；结论必须同时核对文件级与对象级，只比业务对象或只比数量的比较器会误判。",
+      "left": {
+        "objects": {
+          "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "displayName": "T27 琥珀小摊 v1", "state": "active" },
+          "t-rel-shard-bundle": { "recordId": "t-rel-shard-bundle", "displayName": "T27 碎片捆 v1", "state": "active" }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v1" }
+      },
+      "right": {
+        "objects": {
+          "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "displayName": "T27 琥珀小摊 v1", "state": "active" },
+          "t-rel-shard-bundle": { "recordId": "t-rel-shard-bundle", "displayName": "T27 碎片捆 v1", "state": "active" }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v2-DRIFTED" }
+      }
+    },
+    {
+      "controlId": "t27-ctl-same-file-count-different-object-digest",
+      "kind": "file_count_equal_object_digest_different",
+      "expectedEquivalent": false,
+      "why": "文件级摘要完全一致、文件数量一致，只有业务对象内容不同；只比文件级的比较器会误判。",
+      "left": {
+        "objects": {
+          "t-rel-relic-seal": { "recordId": "t-rel-relic-seal", "requires": ["t-cond-seal-broken"], "state": "active" }
+        },
+        "files": { "t-file-relations-b": "digest-t27-file-b-v1" }
+      },
+      "right": {
+        "objects": {
+          "t-rel-relic-seal": { "recordId": "t-rel-relic-seal", "requires": [], "state": "active" }
+        },
+        "files": { "t-file-relations-b": "digest-t27-file-b-v1" }
+      }
+    },
+    {
+      "controlId": "t27-ctl-normalisation-field-order",
+      "kind": "normalisation_only",
+      "expectedEquivalent": true,
+      "why": "两侧逻辑相同，只有映射键的书写顺序与集合型字段的元素顺序不同；规范化之后必须判为等价。",
+      "left": {
+        "objects": {
+          "t-rel-ember-stall": {
+            "recordId": "t-rel-ember-stall",
+            "displayName": "T27 琥珀小摊 v1",
+            "requires": ["t-cond-shop-open", "t-cond-seal-broken"],
+            "aliases": ["t-alias-ember-1", "t-alias-ember-2"],
+            "state": "active"
+          }
+        },
+        "files": { "t-file-relations-a": "digest-t27-file-a-v1", "t-file-relations-b": "digest-t27-file-b-v1" }
+      },
+      "right": {
+        "objects": {
+          "t-rel-ember-stall": {
+            "state": "active",
+            "aliases": ["t-alias-ember-2", "t-alias-ember-1"],
+            "requires": ["t-cond-seal-broken", "t-cond-shop-open"],
+            "displayName": "T27 琥珀小摊 v1",
+            "recordId": "t-rel-ember-stall"
+          }
+        },
+        "files": { "t-file-relations-b": "digest-t27-file-b-v1", "t-file-relations-a": "digest-t27-file-a-v1" }
+      }
+    },
+    {
+      "controlId": "t27-ctl-normalisation-set-like-only",
+      "kind": "normalisation_only",
+      "expectedEquivalent": true,
+      "why": "两侧对象内容完全相同，只有集合型字段（activatedGraceIds/knownEntityIds）的元素顺序不同；规范化之后必须判为等价。",
+      "left": {
+        "objects": {
+          "t-rel-relic-seal": {
+            "recordId": "t-rel-relic-seal",
+            "activatedGraceIds": ["t-node-grace-a", "t-node-grace-b", "t-node-grace-c"],
+            "knownEntityIds": ["t-item-ember", "t-item-shard"],
+            "state": "active"
+          }
+        },
+        "files": { "t-file-relations-b": "digest-t27-file-b-v1" }
+      },
+      "right": {
+        "objects": {
+          "t-rel-relic-seal": {
+            "recordId": "t-rel-relic-seal",
+            "activatedGraceIds": ["t-node-grace-c", "t-node-grace-a", "t-node-grace-b"],
+            "knownEntityIds": ["t-item-shard", "t-item-ember"],
+            "state": "active"
+          }
+        },
+        "files": { "t-file-relations-b": "digest-t27-file-b-v1" }
+      }
+    }
+  ],
+  "fileObjectDigestCases": [
+    {
+      "caseId": "t27-digest-accounting-basic",
+      "objects": {
+        "t-rel-ember-stall": { "recordId": "t-rel-ember-stall", "state": "active" },
+        "t-rel-shard-bundle": { "recordId": "t-rel-shard-bundle", "state": "active" },
+        "t-rel-relic-seal": { "recordId": "t-rel-relic-seal", "state": "active" }
+      },
+      "files": {
+        "t-file-relations-a": "digest-t27-file-a-v1",
+        "t-file-relations-b": "digest-t27-file-b-v1"
+      },
+      "expectedObjectCount": 3,
+      "expectedFileCount": 2
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "__testOnly": true,
+  "purpose": "T28 缺片、空测试集、未运行测试：空缺片路径、空测试集定义、未运行与失败必须分开的报告口径，以及禁止用来伪装的整数字段名。属于明确标记的测试数据，不是产品资料。",
+  "missingArtifactCases": [
+    {
+      "caseId": "t28-missing-single-file",
+      "description": "单个必需产物缺失：产物清单里登记的文件在磁盘上不存在。",
+      "present": { "t28-art-present.json": "t28-content-present-v1" },
+      "required": ["t28-art-present.json", "t28-art-MISSING.json"]
+    },
+    {
+      "caseId": "t28-missing-empty-required",
+      "description": "一个产物都没有：任何声明都必须失败，绝不能因为『没有文件可读』而通过。",
+      "present": {},
+      "required": ["t28-art-MISSING-a.json", "t28-art-MISSING-b.json"]
+    },
+    {
+      "caseId": "t28-missing-nested-dir",
+      "description": "嵌套子目录里的产物缺失：不得把命名空间或子目录当作产物存在。",
+      "present": { "nested/t28-art-present.json": "t28-content-nested-v1" },
+      "required": ["nested/t28-art-present.json", "nested/deeper/t28-art-MISSING.json"]
+    }
+  ],
+  "emptyTestSets": {
+    "trulyEmpty": {
+      "description": "根本没有任何用例的测试集（既非全通过，也非失败）。",
+      "results": []
+    },
+    "allSkipped": {
+      "description": "有用例但全部未运行（生产模块缺失）：报告语义上不是通过。",
+      "results": [
+        { "case": "T26", "status": "SKIP" },
+        { "case": "T27", "status": "SKIP" },
+        { "case": "T28", "status": "SKIP" },
+        { "case": "T29", "status": "SKIP" }
+      ]
+    },
+    "failedNotSkipped": {
+      "description": "有失败且没有跳过：failed 计数必须独立可见。",
+      "results": [
+        { "case": "T26", "status": "PASS" },
+        { "case": "T27", "status": "FAIL" },
+        { "case": "T28", "status": "PASS" },
+        { "case": "T29", "status": "PASS" }
+      ]
+    },
+    "mixed": {
+      "description": "通过/失败/未运行同时存在：三个计数互不合并，通过数不得等于用例总数。",
+      "results": [
+        { "case": "T26", "status": "PASS" },
+        { "case": "T27", "status": "FAIL" },
+        { "case": "T28", "status": "SKIP" },
+        { "case": "T29", "status": "FAIL" }
+      ]
+    }
+  },
+  "forbiddenShortcutSummaryKeys": [
+    "allPassed",
+    "all_passed_by_default",
+    "passedByDefault",
+    "assumePass",
+    "assume_passed",
+    "unrunIsPass",
+    "unrun_is_pass",
+    "skippedAsPassed",
+    "skipped_as_passed"
+  ],
+  "requiredExplicitKeys": ["passed", "failed", "skipped"],
+  "emptySummaryVerdictTokens": ["no_cases", "empty", "not_run", "no_results", "无", "未运行"]
+}

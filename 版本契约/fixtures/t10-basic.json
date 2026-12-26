@@ -1,0 +1,67 @@
+{
+  "__testOnly": true,
+  "purpose": "同一物品有多个取法时，选择具体地点后只能显示该处的领取记录。",
+  "snapshotId": "test:snapshot-t10-basic",
+  "rulesVersion": "test:rules-t10-basic",
+  "activationSequence": 1,
+  "nodes": [
+    { "id": "t-node-origin", "label": "T10 起点（初始赐福）", "kind": "grace", "layer": "surface", "region": "t10-region", "worldEpoch": "t10-epoch", "x": 0, "y": 0 },
+    { "id": "t-node-spot-a", "label": "T10 地点甲", "kind": "landmark", "layer": "surface", "region": "t10-region", "worldEpoch": "t10-epoch", "x": 10, "y": 0 },
+    { "id": "t-node-spot-b", "label": "T10 地点乙", "kind": "landmark", "layer": "surface", "region": "t10-region", "worldEpoch": "t10-epoch", "x": 20, "y": 0 },
+    { "id": "t-node-spot-c", "label": "T10 地点丙", "kind": "landmark", "layer": "surface", "region": "t10-region", "worldEpoch": "t10-epoch", "x": 0, "y": 10 },
+    { "id": "t-node-spot-d", "label": "T10 地点丁", "kind": "landmark", "layer": "surface", "region": "t10-region", "worldEpoch": "t10-epoch", "x": 0, "y": 20 }
+  ],
+  "edges": [
+    { "id": "t-edge-o-a", "from": "t-node-origin", "to": "t-node-spot-a", "mode": "步行", "cost": 1, "risk": 0, "requires": [], "direction": "forward" },
+    { "id": "t-edge-o-b", "from": "t-node-origin", "to": "t-node-spot-b", "mode": "步行", "cost": 2, "risk": 0, "requires": [], "direction": "forward" },
+    { "id": "t-edge-o-c", "from": "t-node-origin", "to": "t-node-spot-c", "mode": "步行", "cost": 1, "risk": 0, "requires": [], "direction": "forward" },
+    { "id": "t-edge-o-d", "from": "t-node-origin", "to": "t-node-spot-d", "mode": "步行", "cost": 2, "risk": 0, "requires": [], "direction": "forward" }
+  ],
+  "conditions": {},
+  "acquisitionRelations": [
+    {
+      "id": "t-rel-multi-place",
+      "entityId": "t-item-shard",
+      "method": "pickup",
+      "consumable": true,
+      "endpoints": [
+        {
+          "endpointId": "t-endpoint-shard-at-a",
+          "nodeId": "t-node-spot-a",
+          "kind": "fixed_pickup",
+          "map": "t10-map",
+          "bindingIds": ["t-binding-shard-at-a"]
+        },
+        {
+          "endpointId": "t-endpoint-shard-at-b",
+          "nodeId": "t-node-spot-b",
+          "kind": "fixed_pickup",
+          "map": "t10-map",
+          "bindingIds": ["t-binding-shard-at-b"]
+        }
+      ]
+    },
+    {
+      "id": "t-rel-multi-item",
+      "entityId": "t-item-relic",
+      "method": "pickup",
+      "consumable": true,
+      "endpoints": [
+        {
+          "endpointId": "t-endpoint-relic-at-c",
+          "nodeId": "t-node-spot-c",
+          "kind": "fixed_pickup",
+          "map": "t10-map",
+          "bindingIds": ["t-binding-relic-at-c-1", "t-binding-relic-at-c-2"]
+        },
+        {
+          "endpointId": "t-endpoint-relic-at-d",
+          "nodeId": "t-node-spot-d",
+          "kind": "fixed_pickup",
+          "map": "t10-map",
+          "bindingIds": ["t-binding-relic-at-d"]
+        }
+      ]
+    }
+  ]
+}

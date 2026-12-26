@@ -1,0 +1,116 @@
+{
+  "__testOnly": true,
+  "purpose": "T29 从固定原始输入独立恢复：固定原始输入文件（写入 tempfile.mkdtemp() 的一次性目录）、由输入派生的生成记录、用于反向证明的输入字段，以及一个只允许存在于活动代缓存中的诱饵输入名。属于明确标记的测试数据，不是产品资料。",
+  "sourceFiles": [
+    {
+      "name": "t29-src-relations.json",
+      "content": {
+        "__testOnly": true,
+        "t-rel-ember": {
+          "recordId": "t-rel-ember",
+          "recordType": "acquisition_relation",
+          "displayName": "T29 琥珀小摊",
+          "endpointNodeId": "t-node-origin",
+          "requires": ["t-cond-shop-open"],
+          "state": "active"
+        },
+        "t-rel-shard": {
+          "recordId": "t-rel-shard",
+          "recordType": "acquisition_relation",
+          "displayName": "T29 碎片捆",
+          "endpointNodeId": "t-node-spot-a",
+          "requires": [],
+          "state": "active"
+        }
+      }
+    },
+    {
+      "name": "t29-src-graph.json",
+      "content": {
+        "__testOnly": true,
+        "t-node-origin": {
+          "nodeId": "t-node-origin",
+          "label": "T29 起点",
+          "kind": "grace",
+          "region": "t29-region"
+        },
+        "t-edge-origin-spot-a": {
+          "edgeId": "t-edge-origin-spot-a",
+          "fromNodeId": "t-node-origin",
+          "toNodeId": "t-node-spot-a",
+          "mode": "步行",
+          "cost": 1.5,
+          "risk": 0.25,
+          "direction": "forward"
+        }
+      }
+    },
+    {
+      "name": "t29-src-conditions.json",
+      "content": {
+        "__testOnly": true,
+        "t-cond-shop-open": {
+          "conditionId": "t-cond-shop-open",
+          "expression": { "op": "fact", "fact": "t-fact-shop-open" }
+        }
+      }
+    }
+  ],
+  "derivedRecords": [
+    {
+      "recordId": "t29-derived-ember-v1",
+      "recordType": "acquisition_relation",
+      "sources": [
+        { "file": "t29-src-relations.json", "field": "t-rel-ember" }
+      ]
+    },
+    {
+      "recordId": "t29-derived-shard-v1",
+      "recordType": "acquisition_relation",
+      "sources": [
+        { "file": "t29-src-relations.json", "field": "t-rel-shard" }
+      ]
+    },
+    {
+      "recordId": "t29-derived-origin-node-v1",
+      "recordType": "route_node",
+      "sources": [
+        { "file": "t29-src-graph.json", "field": "t-node-origin" }
+      ]
+    },
+    {
+      "recordId": "t29-derived-edge-v1",
+      "recordType": "route_edge",
+      "sources": [
+        { "file": "t29-src-graph.json", "field": "t-edge-origin-spot-a" }
+      ]
+    },
+    {
+      "recordId": "t29-derived-condition-v1",
+      "recordType": "condition_definition",
+      "sources": [
+        { "file": "t29-src-conditions.json", "field": "t-cond-shop-open" }
+      ]
+    }
+  ],
+  "reverseProof": {
+    "description": "改动固定输入的一个字节：把 t29-src-relations.json 中 t-rel-ember.displayName 追加一个标记；派生的 t29-derived-ember-v1 必须随之改变，而未被引用的记录不受影响。",
+    "file": "t29-src-relations.json",
+    "field": "t-rel-ember",
+    "mutateFieldPath": "displayName",
+    "mutateSuffix": "！被改",
+    "mustChangeRecordIds": ["t29-derived-ember-v1"],
+    "mustNotChangeRecordIds": ["t29-derived-shard-v1", "t29-derived-edge-v1"]
+  },
+  "cachedOnlyInputName": "t29-ACTIVE-GENERATION-CACHE.json",
+  "cachedOnlyInputContent": {
+    "__testOnly": true,
+    "note": "这个文件代表只能来自活动代缓存/活动指针的输入。它存在于工作目录中，但绝不能被登记为 sourceRevision 输入，也不得被重建读取。",
+    "poisonedDisplayName": "T29 琥珀小摊（缓存污染版）"
+  },
+  "untrackedExtraFileName": "t29-untracked-extra.json",
+  "untrackedExtraFileContent": {
+    "__testOnly": true,
+    "note": "登记目录里存在但未被 sourceRevision 登记的文件：不得改变重建结果。"
+  }
+}

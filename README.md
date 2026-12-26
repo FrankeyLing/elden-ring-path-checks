@@ -45,6 +45,21 @@ python -I -B -X utf8 -m unittest discover -s 版本契约 -v
 python -I -B -X utf8 scripts/check_historical_routes.py --root "$INSTALLED" --scenarios "$SCENARIOS" --reviews "$REVIEWS"
 ```
 
+## 维护命令与故障恢复
+
+请把 `RUINS` 设为上文使用的样例目录，把 `IMPACT_RULES` 设为受控数据中的 `data/maintenance/impact-rules.json`。执行以下命令前请将两项设置导出为环境变量。第一个测试会在临时目录中启动短时本机服务，核对版本切换期间的实际响应。
+
+```sh
+python -I -B -X utf8 -m unittest discover -s scripts -p test_transaction.py -v
+python -I -B -X utf8 -m unittest discover -s scripts -p test_impact.py -v
+```
+
+已安装的试装版本还可以用以下命令复核王城取雷电的五段路线。命令会核对路网、领取关系、地图位置和显示数据来自同一代，退出时再比对活动清单原文。
+
+```sh
+python -I -B -X utf8 scripts/check_live_route.py --root "$INSTALLED" --scenarios 数据检查/王城/黄金树大教堂/古兰桑克斯的雷电/灰城互斥.json
+```
+
 ## 真实数据与浏览器
 
 [实物试装说明](试装/README.md)列出每个命令的输入和失败定位方法。[测试迁移表](迁移.md)记录原始入口和新位置。[跨仓引用说明](scripts/README.md)介绍如何检查程序、工具与测试之间的调用方向。

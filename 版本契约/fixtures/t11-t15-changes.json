@@ -1,0 +1,312 @@
+{
+  "__testOnly": true,
+  "__note": "T11-T15 acceptance fixtures. Every object is a test-only construct (id prefixes t-node-/t-edge-/t-cond-/t-item-); nothing here is a claim about the real game. No test may write to data/v1 or .local-work/artifact-snapshots.",
+  "t11": {
+    "sharedMerchantId": "t-node-merchant-a",
+    "retireRelationId": "t-rel-shop-smithing-stone",
+    "untouchedRelationId": "t-rel-shop-arrow",
+    "records": {
+      "t-node-merchant-a": {
+        "id": "t-node-merchant-a",
+        "recordType": "physical_instance",
+        "instanceId": "t-node-merchant-a",
+        "kind": "merchant",
+        "layer": "surface",
+        "region": "t-region",
+        "state": "active",
+        "displayName": "测试商人实例A"
+      },
+      "t-rel-shop-smithing-stone": {
+        "id": "t-rel-shop-smithing-stone",
+        "recordType": "acquisition_relation",
+        "state": "active",
+        "itemId": "t-item-smithing-stone",
+        "merchantInstanceId": "t-node-merchant-a",
+        "acquisitionMethod": "purchase",
+        "endpoints": [
+          {
+            "endpointId": "t-endpoint-stone-at-merchant-a",
+            "physicalInstanceId": "t-node-merchant-a",
+            "bindings": ["t-binding-stone-a"]
+          }
+        ],
+        "evidenceRefs": ["t-evidence-price-list"]
+      },
+      "t-rel-shop-arrow": {
+        "id": "t-rel-shop-arrow",
+        "recordType": "acquisition_relation",
+        "state": "active",
+        "itemId": "t-item-arrow",
+        "merchantInstanceId": "t-node-merchant-a",
+        "acquisitionMethod": "purchase",
+        "endpoints": [
+          {
+            "endpointId": "t-endpoint-arrow-at-merchant-a",
+            "physicalInstanceId": "t-node-merchant-a",
+            "bindings": ["t-binding-arrow-a"]
+          }
+        ],
+        "evidenceRefs": ["t-evidence-price-list"]
+      },
+      "t-evidence-price-list": {
+        "id": "t-evidence-price-list",
+        "recordType": "source_block",
+        "state": "active",
+        "contentDigest": "t-digest-price-list",
+        "material": "测试用价目单一，不代表真实资料"
+      }
+    }
+  },
+  "t12": {
+    "originNodeId": "t-node-origin",
+    "targetNodeId": "t-node-target",
+    "removedRoadId": "t-edge-road-r1",
+    "alternateRoadId": "t-edge-road-r2",
+    "snapshotId": "test:snapshot-t12",
+    "rulesVersion": "test:rules-t12",
+    "activationSequence": 1,
+    "nodes": [
+      {
+        "id": "t-node-origin",
+        "label": "测试起点",
+        "kind": "grace",
+        "layer": "surface",
+        "region": "t-region",
+        "worldEpoch": "t-epoch",
+        "x": 0.0,
+        "y": 0.0
+      },
+      {
+        "id": "t-node-via-a",
+        "label": "测试中转A",
+        "kind": "landmark",
+        "layer": "surface",
+        "region": "t-region",
+        "worldEpoch": "t-epoch",
+        "x": 1.0,
+        "y": 0.0
+      },
+      {
+        "id": "t-node-via-b",
+        "label": "测试中转B",
+        "kind": "landmark",
+        "layer": "surface",
+        "region": "t-region",
+        "worldEpoch": "t-epoch",
+        "x": 0.0,
+        "y": 1.0
+      },
+      {
+        "id": "t-node-target",
+        "label": "测试终点",
+        "kind": "landmark",
+        "layer": "surface",
+        "region": "t-region",
+        "worldEpoch": "t-epoch",
+        "x": 2.0,
+        "y": 1.0
+      }
+    ],
+    "edges": [
+      {
+        "id": "t-edge-r1-out",
+        "roadId": "t-edge-road-r1",
+        "from": "t-node-origin",
+        "to": "t-node-via-a",
+        "mode": "t-mode-walk",
+        "cost": 1.0,
+        "risk": 0.0,
+        "requires": [],
+        "direction": "forward"
+      },
+      {
+        "id": "t-edge-r1-in",
+        "roadId": "t-edge-road-r1",
+        "from": "t-node-via-a",
+        "to": "t-node-target",
+        "mode": "t-mode-walk",
+        "cost": 1.0,
+        "risk": 0.0,
+        "requires": [],
+        "direction": "forward"
+      },
+      {
+        "id": "t-edge-r2-out",
+        "roadId": "t-edge-road-r2",
+        "from": "t-node-origin",
+        "to": "t-node-via-b",
+        "mode": "t-mode-walk",
+        "cost": 4.0,
+        "risk": 0.0,
+        "requires": [],
+        "direction": "forward"
+      },
+      {
+        "id": "t-edge-r2-in",
+        "roadId": "t-edge-road-r2",
+        "from": "t-node-via-b",
+        "to": "t-node-target",
+        "mode": "t-mode-walk",
+        "cost": 4.0,
+        "risk": 0.0,
+        "requires": [],
+        "direction": "forward"
+      }
+    ]
+  },
+  "t13": {
+    "soleEvidenceId": "t-evidence-sole-shrine",
+    "dependentClaimId": "t-cond-shrine-qualification",
+    "records": {
+      "t-evidence-sole-shrine": {
+        "id": "t-evidence-sole-shrine",
+        "recordType": "source_block",
+        "state": "active",
+        "contentDigest": "t-digest-sole-shrine",
+        "material": "测试用唯一依据正文，撤销后仍须保留供研究追溯",
+        "textPointer": "t-fixture://sole-shrine"
+      },
+      "t-cond-shrine-qualification": {
+        "id": "t-cond-shrine-qualification",
+        "recordType": "qualification_record",
+        "state": "active",
+        "claimId": "t-claim-shrine-entry",
+        "evidenceRefs": ["t-evidence-sole-shrine"],
+        "supports": ["t-edge-shrine-road"]
+      },
+      "t-edge-shrine-road": {
+        "id": "t-edge-shrine-road",
+        "recordType": "route_edge",
+        "state": "active",
+        "from": "t-node-shrine-gate",
+        "to": "t-node-shrine-inner",
+        "mode": "t-mode-walk",
+        "cost": 1.0,
+        "risk": 0.0,
+        "requires": [],
+        "direction": "forward"
+      }
+    }
+  },
+  "t14": {
+    "claimId": "t-cond-claim-two-sources",
+    "independentClaimId": "t-cond-claim-independent",
+    "evidenceIds": ["t-evidence-src-a", "t-evidence-src-b"],
+    "independentEvidenceId": "t-evidence-other-region",
+    "records": {
+      "t-cond-claim-two-sources": {
+        "id": "t-cond-claim-two-sources",
+        "recordType": "qualification_record",
+        "state": "active",
+        "claimId": "t-claim-two-sources",
+        "evidenceRefs": ["t-evidence-src-a", "t-evidence-src-b"],
+        "region": "t-region"
+      },
+      "t-evidence-src-a": {
+        "id": "t-evidence-src-a",
+        "recordType": "source_block",
+        "state": "active",
+        "contentDigest": "t-digest-src-a",
+        "material": "测试用来源A",
+        "supports": ["t-claim-two-sources"],
+        "region": "t-region"
+      },
+      "t-evidence-src-b": {
+        "id": "t-evidence-src-b",
+        "recordType": "source_block",
+        "state": "active",
+        "contentDigest": "t-digest-src-b",
+        "material": "测试用来源B，与来源A相互独立",
+        "supports": ["t-claim-two-sources"],
+        "region": "t-region"
+      },
+      "t-cond-claim-independent": {
+        "id": "t-cond-claim-independent",
+        "recordType": "qualification_record",
+        "state": "active",
+        "claimId": "t-claim-independent",
+        "evidenceRefs": ["t-evidence-other-region"],
+        "region": "t-region"
+      },
+      "t-evidence-other-region": {
+        "id": "t-evidence-other-region",
+        "recordType": "source_block",
+        "state": "active",
+        "contentDigest": "t-digest-other-region",
+        "material": "测试用同区域另一份独立成立的来源",
+        "supports": ["t-claim-independent"],
+        "region": "t-region"
+      }
+    }
+  },
+  "t15": {
+    "originNodeId": "t-node-origin",
+    "targetNodeId": "t-node-target",
+    "oldSnapshotId": "test:snapshot-t15-before",
+    "oldActivationSequence": 7,
+    "newSnapshotId": "test:snapshot-t15-after",
+    "newActivationSequence": 8,
+    "rulesVersion": "test:rules-t15",
+    "otherSnapshotId": "test:snapshot-t15-other",
+    "otherRulesVersion": "test:rules-t15-other",
+    "otherActivationSequence": 9,
+    "newConnectionChanges": [
+      {
+        "objectId": "t-edge-shortcut-bridge",
+        "recordType": "route_edge",
+        "changedFields": ["cost"],
+        "changeKind": "change_route_traversal"
+      }
+    ],
+    "impactChanges": [
+      {
+        "objectId": "t-edge-shortcut-bridge",
+        "recordType": "route_edge",
+        "changedFields": ["cost"],
+        "changeKind": "change_route_traversal"
+      }
+    ],
+    "expectedImpacted": ["t-edge-shortcut-bridge", "t-binding-shortcut-route"],
+    "unrelatedItemNameIndexId": "t-item-index-shard-name",
+    "dependencyBundle": {
+      "ruleVersion": "test:rules-deps-t15",
+      "records": {
+        "t-edge-shortcut-bridge": {
+          "recordType": "route_edge",
+          "fieldClasses": ["cost", "mode", "direction"],
+          "contentDigest": "t-digest-shortcut-bridge",
+          "directDeps": [],
+          "reverseDeps": []
+        },
+        "t-edge-road-r1": {
+          "recordType": "route_edge",
+          "fieldClasses": ["cost"],
+          "contentDigest": "t-digest-road-r1",
+          "directDeps": [],
+          "reverseDeps": []
+        },
+        "t-binding-shortcut-route": {
+          "recordType": "binding",
+          "fieldClasses": ["route"],
+          "contentDigest": "t-digest-binding-shortcut",
+          "directDeps": ["t-edge-shortcut-bridge"],
+          "reverseDeps": []
+        },
+        "t-item-index-shard-name": {
+          "recordType": "search_index_entry",
+          "fieldClasses": ["display_name"],
+          "contentDigest": "t-digest-shard-name-index",
+          "directDeps": [],
+          "reverseDeps": []
+        },
+        "t-node-origin": {
+          "recordType": "map_anchor",
+          "fieldClasses": ["position"],
+          "contentDigest": "t-digest-node-origin",
+          "directDeps": [],
+          "reverseDeps": []
+        }
+      }
+    }
+  }
+}

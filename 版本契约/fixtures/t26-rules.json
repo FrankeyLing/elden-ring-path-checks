@@ -1,0 +1,104 @@
+{
+  "__testOnly": true,
+  "purpose": "T26 规则代码改变但资料未改：规则版本 V1/V2、route_cache_key 字段、依赖记录对象清单（含 directDeps 引用了没有依赖记录的对象/文件）、全局规则变更描述、以及影响规则全局行的定位与红线提示。属于明确标记的测试数据，不是产品资料。",
+  "snapshotId": "test:snapshot-t26-fixed",
+  "rulesVersionV1": "test:rules-t26-v1",
+  "rulesVersionV2": "test:rules-t26-v2",
+  "activationSequence": 3,
+  "cacheKeyFields": {
+    "snapshot_id": "test:snapshot-t26-fixed",
+    "activation_sequence": 3,
+    "origin": "t-node-origin",
+    "resolved_target": {
+      "kind": "acquisition",
+      "entityId": "t-item-ember",
+      "relationId": "t-rel-ember-stall",
+      "endpointId": "t-endpoint-ember-at-a"
+    },
+    "facts": { "t-fact-map-unlocked": true, "t-fact-shop-open": false },
+    "phases": { "t-phase-group-shop": "t-phase-shop-open" },
+    "known_entity_ids": ["t-item-ember", "t-item-shard", "t-item-relic"],
+    "activated_grace_ids": ["t-node-grace-a", "t-node-grace-b", "t-node-grace-c"],
+    "preference_id": "balanced",
+    "simulated": false
+  },
+  "files": [
+    { "path": "t-file-relations-a", "digest": "t26-file-digest-a-v1" },
+    { "path": "t-file-relations-b", "digest": "t26-file-digest-b-v1" }
+  ],
+  "objects": [
+    {
+      "objectId": "t-rel-ember-stall",
+      "recordType": "acquisition_relation",
+      "fields": {
+        "displayName": "T26 琥珀小摊",
+        "endpointNodeId": "t-node-spot-a",
+        "requires": ["t-cond-shop-open"]
+      },
+      "fieldClasses": ["identity", "display", "endpoint", "condition"],
+      "directDeps": ["t-file-relations-a", "t-cond-shop-open"],
+      "reverseDeps": ["t-binding-ember-at-a"],
+      "fileDigests": { "t-file-relations-a": "t26-file-digest-a-v1" }
+    },
+    {
+      "objectId": "t-rel-shard-bundle",
+      "recordType": "acquisition_relation",
+      "fields": {
+        "displayName": "T26 碎片捆",
+        "endpointNodeId": "t-node-spot-b",
+        "requires": []
+      },
+      "fieldClasses": ["identity", "display", "endpoint"],
+      "directDeps": ["t-file-relations-a"],
+      "reverseDeps": [],
+      "fileDigests": { "t-file-relations-a": "t26-file-digest-a-v1" }
+    },
+    {
+      "objectId": "t-rel-relic-seal",
+      "recordType": "acquisition_relation",
+      "fields": {
+        "displayName": "T26 封印遗物",
+        "endpointNodeId": "t-node-spot-c",
+        "requires": ["t-cond-seal-broken"]
+      },
+      "fieldClasses": ["identity", "condition"],
+      "directDeps": ["t-file-relations-b", "t-cond-seal-broken"],
+      "reverseDeps": ["t-binding-relic-at-b"],
+      "fileDigests": { "t-file-relations-b": "t26-file-digest-b-v1" }
+    },
+    {
+      "objectId": "t-rel-lantern-shrine",
+      "recordType": "acquisition_relation",
+      "fields": {
+        "displayName": "T26 灯龛",
+        "endpointNodeId": "t-node-spot-d",
+        "requires": []
+      },
+      "fieldClasses": ["identity", "display"],
+      "directDeps": ["t-file-relations-b"],
+      "reverseDeps": [],
+      "fileDigests": { "t-file-relations-b": "t26-file-digest-b-v1" }
+    }
+  ],
+  "expectedFileDigestCount": 2,
+  "expectedObjectDigestCount": 4,
+  "globalChange": {
+    "objectId": "t-rel-ember-stall",
+    "recordType": "acquisition_relation",
+    "changedFields": ["*"],
+    "changeKind": "global_condition_rule_change"
+  },
+  "ruleVersionChange": {
+    "objectId": "t-rel-ember-stall",
+    "recordType": "acquisition_relation",
+    "changedFields": ["*"]
+  },
+  "globalRowHints": {
+    "scopeValue": "global",
+    "ruleId": "impact.global_condition_rule_change",
+    "matrixRowText": "全局条件解释规则改变",
+    "fullImpactTokens": ["all", "full", "全量", "全部"],
+    "forbiddenTruthyKeys": ["skip", "skipcheck", "skipchecks", "bypass",
+                            "reusecache", "cacheonly", "ignore", "skipped"]
+  }
+}

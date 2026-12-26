@@ -21,7 +21,7 @@ python -B -X utf8 scripts/check_repositories.py --program "$PROGRAM" --tools "$T
 
 ## 迁移记录
 
-本目录的 [迁移登记](migration.json) 保留已核对的新入口。登记中的 `migrated` 表示用例已经移入，`partial` 表示新入口只覆盖原文件的部分场景，`private-list` 对应私有数据仓的首发清单。其余文件按首次需要处理的问题归类。
+本目录的 [迁移登记](migration.json) 保留已核对的新入口。登记中的 `migrated` 表示用例已经移入，`partial` 表示新入口只覆盖原文件的部分场景，`private-list` 对应私有数据仓的首发清单。`retired-unused` 对应已核实没有调用方的旧输入，理由见[测试入口迁移表](../迁移.md)。其余文件按首次需要处理的问题归类。
 
 | 标记 | 处理方法 |
 |---|---|

@@ -16,7 +16,7 @@ CHECKER = Path(__file__).with_name("check_release_candidate.py").resolve()
 INTERRUPT = CHECKER.with_name("interrupt_switch.py")
 
 
-def invoke(*args, rejected=False, interrupt=None):
+def invoke(*args, rejected=False, interrupt=None, usage_error=False):
     if interrupt:
         require(args[:2] == ("-m", "scripts.data_change"), "Expected a maintenance command")
         args = (INTERRUPT, interrupt, *args[2:])
@@ -25,6 +25,9 @@ def invoke(*args, rejected=False, interrupt=None):
     if interrupt:
         require(result.returncode == 73, result.stderr or "No interruption at the requested boundary")
         return None
+    if usage_error:
+        require(result.returncode == 2, result.stderr or "Expected argument validation failure")
+        return result.stderr
     if rejected:
         require(result.returncode == 1, f"Unexpected exit code: {result.returncode}")
         return json.loads(result.stderr)
@@ -33,9 +36,9 @@ def invoke(*args, rejected=False, interrupt=None):
     return result.stdout.strip()
 
 
-def second_recipe(recipe, directory):
-    # Change only the synthetic marker. Both graphs must satisfy the same independent gameplay expectations.
-    # 第二份样例只换标记节点，两份路网必须满足同一套独立玩法预期。
+def variant_recipe(recipe, directory, marker):
+    # Every graph must satisfy the same independent gameplay expectations.
+    # 每份样例只换标记节点，并且必须满足同一套独立玩法预期。
     spec = read(recipe)
     directory.mkdir()
     for name in [POLICY, *spec["files"]]:
@@ -47,7 +50,7 @@ def second_recipe(recipe, directory):
     graph = read(graph_file)
     markers = [node for node in graph["nodes"] if node["id"] == "marker-1"]
     require(len(markers) == 1, "Expected the public ruins fixture")
-    markers[0]["id"] = "marker-2"
+    markers[0]["id"] = "marker-" + marker
     write(graph_file, graph)
     spec["files"][GRAPH] = sha256_file(graph_file)
     write(directory / "recipe.json", spec)
@@ -104,7 +107,7 @@ def exercise(out, recipe, config):
     initialize = ("initialize", "--prepared", first["prepared"])
     require(command(*initialize)["affectedTheLiveVersion"], "Initial installation did not switch")
     old = observed("initialize", first, 1)
-    second, baseline = prepare(second_recipe(recipe, out / "upgrade"), "ruins-second")
+    second, baseline = prepare(variant_recipe(recipe, out / "upgrade", "2"), "ruins-second")
     require(first["candidateDigest"] != second["candidateDigest"], "Identical test releases")
     upgrade = ("activate", "--prepared", second["prepared"], "--expected-active", baseline)
     command(*upgrade, interrupt="before")
