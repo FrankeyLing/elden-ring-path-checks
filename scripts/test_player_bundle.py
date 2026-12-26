@@ -57,6 +57,7 @@ class PlayerBundle(unittest.TestCase):
         report = {"sharedHash": plan["sharedHash"], "sharedGrants": counts, "consequenceHash": "1" * 64}
         current, old = "1.0.0-alpha.18", "1.0.0-alpha.17"
         audit.check_shared_grants(self.root, plan, report, current, inputs)
+        audit.check_shared_grants(self.root, plan, report, "1.0.0-alpha.19", inputs)
         audit.check_shared_grants(self.root, {}, {}, old, inputs)
         for args in ((plan, report, old, inputs), ({}, {}, current, inputs),
                      (plan, {**report, "sharedHash": "0" * 64}, current, inputs),
@@ -72,6 +73,48 @@ class PlayerBundle(unittest.TestCase):
         path.write_bytes(data + b" ")
         with self.assertRaisesRegex(ValueError, "Digest mismatch"):
             audit.check_shared_grants(self.root, plan, report, current, inputs)
+
+    def test_notes_match_their_edition_and_frozen_inputs(self):
+        current, old = "1.0.0-alpha.19", "1.0.0-alpha.18"
+        inputs = {"player-guide": "a" * 64, "player-sources": "b" * 64}
+        rows = [{"id": str(i), "layer": "M10" if i < 197 else None} for i in range(200)]
+        rows[0]["seeAlso"] = "gate"
+        rows[1]["landmark"] = "城门"
+        tables = {
+            "graceNotes": {"schema": "grace-notes@1", "guideSha256": inputs["player-guide"], "rows": rows},
+            "rewardNames": {"schema": "reward-names@1", "sourceSha256": inputs["player-sources"],
+                            "corrections": [{"param": 721100}]},
+        }
+        plan = {}
+        report = {"graceNotes": {"unplaced": 200, "layers": 197, "seeAlso": 1, "landmarks": 1},
+                  "rewardNames": {"menus": 90, "alternateNames": 62, "corrections": 1}}
+        for key, table in tables.items():
+            raw = json.dumps(table).encode()
+            path = self.root / (key + ".json")
+            path.write_bytes(raw)
+            plan[key + "Table"] = path.name
+            plan[key + "Hash"] = report[key + "Hash"] = audit.digest(raw)
+        self.assertEqual(audit.check_annotations(self.root, plan, report, current, inputs), report)
+        self.assertEqual(audit.check_annotations(self.root, {}, {}, old, inputs), {})
+        for args in ((plan, report, old, inputs), ({}, {}, current, inputs),
+                     (plan, report, current, {**inputs, "player-guide": "0" * 64}),
+                     (plan, report, current, {**inputs, "player-sources": "0" * 64})):
+            with self.assertRaises(ValueError):
+                audit.check_annotations(self.root, *args)
+        for key in tables:
+            changed = {**report, key + "Hash": "0" * 64}
+            with self.assertRaises(ValueError):
+                audit.check_annotations(self.root, plan, changed, current, inputs)
+            for field in report[key]:
+                changed = {**report, key: {**report[key], field: 0}}
+                with self.subTest(key=key, field=field), self.assertRaises(ValueError):
+                    audit.check_annotations(self.root, plan, changed, current, inputs)
+            path = self.root / plan[key + "Table"]
+            raw = path.read_bytes()
+            path.write_bytes(raw + b" ")
+            with self.assertRaisesRegex(ValueError, "Digest mismatch"):
+                audit.check_annotations(self.root, plan, report, current, inputs)
+            path.write_bytes(raw)
 
     def test_object_set_includes_unlisted_route_packs(self):
         def write(raw):

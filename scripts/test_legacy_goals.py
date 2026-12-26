@@ -1,5 +1,5 @@
-"""Check the original hundred destinations and multi-endpoint identities.
-复核原有的一百个目的地和多地点取法的身份。
+"""Check historical journeys, distinct grace anchors and multi-site identities.
+复核历史行程、独立赐福样本与多地点取法的身份。
 """
 
 from collections import Counter
@@ -9,6 +9,7 @@ from itertools import permutations
 import json
 import os
 from pathlib import Path
+from random import Random
 import unittest
 
 from data_maintenance import identity
@@ -61,9 +62,32 @@ class HistoricalGoals(unittest.TestCase):
                     self.assertGreater(row["receipt"]["price"], 0, key)
 
     def test_directed_pairs(self):
-        graph = self.data.graph
         sites = [row["origin"] for row in (self.guide["guides"] | self.trails["items"]).values()]
         self.assertEqual((len(sites), len(set(sites))), (100, 74))
+        self.check_directed_pairs(sites)
+
+    def test_distinct_graces(self):
+        # Preserve the original four starts and the seeded draw from test-player-graces.py.
+        # 沿用旧测试的四个固定起点和随机种子，按赐福名称去重。
+        graces = self.guide["graces"]
+        sites = [self.guide["guides"][k]["origin"] for k in ("twinblade", "nokstella", "gelmir", "exile")]
+        names = {graces[k][0] for k in sites}
+        pool = sorted(k for k, row in graces.items() if row[3])
+        Random(20261212).shuffle(pool)
+        for key in pool:
+            name = graces[key][0]
+            if name not in names:
+                names.add(name)
+                sites.append(key)
+            if len(sites) == 100:
+                break
+        self.assertEqual((len(sites), len(names)), (100, 100))
+        self.assertEqual(sha256("\n".join(sites).encode()).hexdigest(),
+                         "670b47a4ffb1c3f2f587e599114d68de973fe2f092bd51c3dc4390df8cb146d8")
+        self.check_directed_pairs(sites)
+
+    def check_directed_pairs(self, sites):
+        graph = self.data.graph
         self.assertTrue(set(sites) <= graph.grace_ids)
         allowed = {edge["id"]: edge for edge in graph.edges if graph.edge_is_available(
             edge, active_condition_ids=frozenset(), facts={}, phases={})}

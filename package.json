@@ -13,6 +13,6 @@
     "audit:browser": "node 试装/浏览器/双源试装.mjs",
     "audit:progress": "node 试装/浏览器/本周目.mjs"
   },
-  "peerDependencies": {"@elden-ring-path/program": "1.0.0-alpha.13 || 1.0.0-alpha.14 || 1.0.0-alpha.15 || 1.0.0-alpha.16 || 1.0.0-alpha.17 || 1.0.0-alpha.18"},
+  "peerDependencies": {"@elden-ring-path/program": "1.0.0-alpha.13 || 1.0.0-alpha.14 || 1.0.0-alpha.15 || 1.0.0-alpha.16 || 1.0.0-alpha.17 || 1.0.0-alpha.18 || 1.0.0-alpha.19"},
   "devDependencies": {"playwright-core": "1.66.1"}
 }

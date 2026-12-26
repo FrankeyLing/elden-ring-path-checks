@@ -1,4 +1,7 @@
 {
+  "scripts/test-item-search.cjs": {"entry": "试装/浏览器/开局装备.mjs", "coverage": "partial"},
+  "scripts/test-player-graces.py": {"entry": "scripts/test_legacy_goals.py", "coverage": "partial"},
+  "scripts/test-starting-kit.cjs": {"entry": "试装/浏览器/开局装备.mjs", "coverage": "partial"},
   "scripts/test-ancient-ruins-eastern-utility-pickups-http.py": {"entry": "scripts/test_historical_pickups.py", "coverage": "partial"},
   "scripts/test-divine-bird-warrior-ornis-temple-town-http.py": {"entry": "scripts/test_historical_pickups.py", "coverage": "partial"},
   "scripts/test-ghost-glovewort-7-sunken-chapel-http.py": {"entry": "scripts/test_historical_pickups.py", "coverage": "partial"},

@@ -8,28 +8,31 @@ import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
 import {checkProjection, checkTrace, frameEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
-const [first, other, inventory, inventoryHash, manifestHash, catalogHash,
-  option, reference, referenceHash, categoryOption, categoryFile, categoryHash,
-  reviewOption, before, after, reviewHash, consequenceOption, consequenceFile, consequenceHash,
-  grantsOption, grantsFile, grantsHash] = args;
-const digests = [inventoryHash, manifestHash];
-if (catalogHash !== undefined) digests.push(catalogHash);
-if (reference !== undefined) digests.push(referenceHash);
-if (categoryFile !== undefined) digests.push(categoryHash);
-if (reviewHash !== undefined) digests.push(reviewHash);
-if (consequenceFile !== undefined) digests.push(consequenceHash);
-if (grantsFile !== undefined) digests.push(grantsHash);
-const compareConsequences = consequenceOption === '--consequences' &&
-  (args.length === 19 || (args.length === 22 && grantsOption === '--shared-grants'));
-const compareReview = reviewOption === '--bell-review' &&
-  (args.length === 16 || compareConsequences);
-const compareCategories = categoryOption === '--categories' &&
-  (args.length === 12 || compareReview);
-const compareArchive = option === '--against' && (args.length === 9 || compareCategories);
-assert(([5, 6].includes(args.length) || compareArchive)
-  && args.every(value => value.length > 0)
-  && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256 [--bell-review OLD_AUDIT NEW_AUDIT AUDIT_SHA256 [--consequences FILE SHA256 [--shared-grants FILE SHA256]]]]]]');
+assert(args.length >= 5 && args.every(Boolean),
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 ...]');
+const [first, other, inventory, inventoryHash, manifestHash, catalogHash, ...pending] = args;
+const checksum = /^[a-f0-9]{64}$/;
+for (const hash of args.slice(3, 6)) assert.match(hash, checksum);
+
+// Each version adds a complete review to the preceding command. Reject gaps or incomplete pairs.
+// 新版在上一版命令末尾追加整项复核。跳过中间步骤或漏掉摘要都会报错。
+function take(option, files = 1) {
+  if (!pending.length) return [];
+  assert.equal(pending.shift(), option, 'Expected ' + option);
+  const values = pending.splice(0, files + 1);
+  assert.equal(values.length, files + 1, option + ' requires files and a digest');
+  assert.match(values.at(-1), checksum, option);
+  return values;
+}
+const [reference, referenceHash] = take('--against');
+const [categoryFile, categoryHash] = take('--categories');
+const [before, after, reviewHash] = take('--bell-review', 2);
+const [consequenceFile, consequenceHash] = take('--consequences');
+const [grantsFile, grantsHash] = take('--shared-grants');
+const [graceFile, graceNotesHash] = take('--grace-notes');
+const [rewardFile, rewardNamesHash] = take('--reward-names');
+assert.equal(pending.length, 0, 'Unexpected review arguments');
+assert.equal(Boolean(graceFile), Boolean(rewardFile), 'Supply both --grace-notes and --reward-names');
 
 async function readTable(file, hash, label) {
   if (file === undefined) return;
@@ -41,6 +44,8 @@ async function readTable(file, hash, label) {
 }
 const consequences = await readTable(consequenceFile, consequenceHash, 'Consequence');
 const grants = await readTable(grantsFile, grantsHash, 'Shared grants');
+const graceNotes = await readTable(graceFile, graceNotesHash, 'Grace notes');
+const rewardNames = await readTable(rewardFile, rewardNamesHash, 'Reward names');
 const roots = other === '--single' ? [first] : [first, other];
 const inputs = reference ? [...roots, reference] : roots;
 const directories = new Set();
@@ -111,8 +116,9 @@ if (reference) {
   baseline = await openPack(reference, referenceHash, await readFile(join(reference, 'manifest.json')), false);
   const table = await readTable(categoryFile, categoryHash, 'Category');
   const review = reviewHash && {before, after, hash: reviewHash};
-  const counts = await checkProjection(candidate, baseline, table, review, consequences, grants);
-  projection = {reference: baseline.edition.version, categoryHash, reviewHash, consequenceHash, sharedHash: grantsHash, ...counts};
+  const counts = await checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames);
+  projection = {reference: baseline.edition.version, categoryHash, reviewHash, consequenceHash,
+    sharedHash: grantsHash, graceNotesHash, rewardNamesHash, ...counts};
   launchItems = counts.launchItems;
 } else {
   launchItems = await checkItems(await edition.registry('player-sources'));

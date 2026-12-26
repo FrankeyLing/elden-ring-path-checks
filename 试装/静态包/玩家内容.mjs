@@ -4,6 +4,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
+import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
@@ -277,10 +278,13 @@ export function checkCategories(current, old, table, consequences) {
   return counts;
 }
 
-export async function checkProjection(candidate, baseline, table, review, consequences, grants) {
+export async function checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames) {
   if (consequences !== undefined) assert(table && review, 'Consequences require category and bell reviews');
   const {edition, manifest} = candidate;
-  assert.equal(Boolean(grants), manifest.programVersion === '1.0.0-alpha.18', 'Unexpected or missing --shared-grants');
+  const annotated = manifest.programVersion === '1.0.0-alpha.19';
+  assert.equal(Boolean(grants), annotated || manifest.programVersion === '1.0.0-alpha.18', 'Unexpected or missing --shared-grants');
+  assert.equal(Boolean(graceNotes), annotated, 'Unexpected or missing --grace-notes');
+  assert.equal(Boolean(rewardNames), annotated, 'Unexpected or missing --reward-names');
   if (grants) assert(consequences, 'Shared grants require the quest review');
   const old = baseline.edition;
   assert.equal(manifest.projection, 'player');
@@ -303,7 +307,18 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     ? withGrantReview(approved, sources, grants) : {catalog: approved};
   if (grants) assert.deepEqual(sharedGrants, {sources: 33, claims: 28, aliases: 35, split: 3,
     previousClaims: 38, sequences: 6}, 'Shared grant coverage');
-  const categories = table ? checkCategories(await edition.registry('catalog'), expected, table, consequences) : undefined;
+  let current = table && await edition.registry('catalog');
+  const annotations = {};
+  if (annotated) {
+    const notes = checkGraceNotes(current, expected, graceNotes);
+    const names = checkRewardNames(current, expected, sources, rewardNames);
+    assert.deepEqual(notes.counts, {unplaced: 200, layers: 197, seeAlso: 48, landmarks: 9}, 'Grace notes');
+    assert.deepEqual(names.counts, {menus: 90, alternateNames: 62, corrections: 1}, 'Reward names');
+    current = {...current, graces: notes.graces, sources: names.sources};
+    annotations.graceNotes = notes.counts;
+    annotations.rewardNames = names.counts;
+  }
+  const categories = table ? checkCategories(current, expected, table, consequences) : undefined;
   const reviewed = consequences && Object.values(consequences.entries);
   const launchItems = await checkKeys(catalog.items.map(row => row.id));
   const routes = new Map();
@@ -317,7 +332,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
-  return {launchItems, categories, sharedGrants, ...(reviewed && {consequences: reviewed.length,
+  return {launchItems, categories, sharedGrants, ...annotations, ...(reviewed && {consequences: reviewed.length,
     relatedItems: reviewed.reduce((sum, row) => sum + row.related.length, 0)}),
     selected: routes.size, omitted: baseline.entries.size - routes.size,
     bookmarks, graces: Object.keys(graces.routes).length, variants: variants.size, connections, ...counts};

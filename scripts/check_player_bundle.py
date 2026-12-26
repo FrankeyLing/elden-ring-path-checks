@@ -237,7 +237,7 @@ def check_consequences(root, edition, projection):
 
 
 def check_shared_grants(root, edition, projection, version, inputs):
-    if version != "1.0.0-alpha.18":
+    if version not in {"1.0.0-alpha.18", "1.0.0-alpha.19"}:
         require(not {"sharedTable", "sharedHash"}.intersection(edition)
                 and not {"sharedHash", "sharedGrants"}.intersection(projection), "Unexpected shared grants")
         return
@@ -256,6 +256,42 @@ def check_shared_grants(root, edition, projection, version, inputs):
               "aliases": len(aliases), "split": len(table["split"]),
               "previousClaims": len(aliases.union(table["split"])), "sequences": 6}
     require(projection.get("sharedGrants") == counts, "Incomplete shared grant review")
+
+
+def check_annotations(root, edition, projection, version, inputs):
+    tables = ("graceNotes", "rewardNames")
+    if version != "1.0.0-alpha.19":
+        for key in tables:
+            require(not {key + "Table", key + "Hash"}.intersection(edition)
+                    and not {key, key + "Hash"}.intersection(projection), "Unexpected " + key)
+        return {}
+
+    recorded = {}
+
+    def table(key):
+        name, pin = edition.get(key + "Table"), edition.get(key + "Hash")
+        require(name and pin and projection.get(key + "Hash") == pin, "Missing or different " + key)
+        recorded[key + "Hash"] = pin
+        return read(local(root, name), pin)
+
+    notes = table("graceNotes")
+    require(notes["schema"] == "grace-notes@1" and notes["guideSha256"] == inputs["player-guide"],
+            "Different grace guide")
+    rows = notes["rows"]
+    require(len({row["id"] for row in rows}) == len(rows) == 200, "Incomplete or repeated grace")
+    recorded["graceNotes"] = {"unplaced": len(rows), "layers": sum(row["layer"] is not None for row in rows),
+                              "seeAlso": sum("seeAlso" in row for row in rows),
+                              "landmarks": sum("landmark" in row for row in rows)}
+    names = table("rewardNames")
+    require(names["schema"] == "reward-names@1" and names["sourceSha256"] == inputs["player-sources"]
+            and len(names["corrections"]) == 1,
+            "Different reward sources")
+    # The full reader counts the starting slots and translated variants against the unfiltered sources.
+    # 完整回读时按未筛选的来源表统计起始栏位和异名奖励。
+    recorded["rewardNames"] = {"menus": 90, "alternateNames": 62, "corrections": len(names["corrections"])}
+    for key in tables:
+        require(dump(projection.get(key)) == dump(recorded[key]), "Incomplete " + key)
+    return recorded
 
 
 def review_edition(root, edition, ledger, inventory, out, maps):
@@ -277,6 +313,7 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     check_consequences(root, edition, projection)
     inputs = read(evidence / "summary.json", edition["ledgerSha256"])["inputs"]
     check_shared_grants(root, edition, projection, manifest["programVersion"], inputs)
+    selected.update(check_annotations(root, edition, projection, manifest["programVersion"], inputs))
     if "sharedGrants" in projection:
         selected.update(sharedHash=projection["sharedHash"], sharedGrants=projection["sharedGrants"])
     require(projection["selected"] == projection["connections"] + projection["variants"] == receipt["verified"],

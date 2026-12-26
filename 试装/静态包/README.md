@@ -20,10 +20,33 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 ## 多处领取与大卢恩
 
-程序版本 `1.0.0-alpha.18` 的完整回读命令必须在上述参数末尾追加 `--shared-grants "$SHARED_TABLE" "$SHARED_HASH"`。文件应指向交接时保存的 `shared-grants.json`，摘要应取自独立核准的记录。更早的版本沿用原命令。检查器会复核完整包中玩家来源的摘要，并比对铃珠复核材料中原始奖励表的摘要。
+程序版本 `1.0.0-alpha.18` 和 `1.0.0-alpha.19` 的完整回读命令必须在上述参数末尾追加 `--shared-grants "$SHARED_TABLE" "$SHARED_HASH"`。文件应指向交接时保存的 `shared-grants.json`，摘要应取自独立核准的记录。更早的版本沿用原命令。检查器会复核完整包中玩家来源的摘要，并比对铃珠复核材料中原始奖励表的摘要。
 
 [共享领取检查](共享领取.mjs)会从旧版目录逐地点读取原有的领取编号。例如，玩家可以在两处找到同一只集物虫。玩家第一次交谈能获得制作笔记，再次交谈才能获得影轮草。如果旧存档把这两份奖励记在一起，程序就要列出两个可选编号供玩家确认，以免把没领过的奖励也填成已领。检查器会逐项核对 `previousClaims` 中的 35 条直接映射和 3 条待确认记录。每个地点和原有路线都必须保留。
 
 六件大卢恩的领取顺序取自完整包的 `player-sources.items`。检查器会逐件核对击败首领和前往神授塔这两个步骤的来源、动作原文及顺序。玩家目录只能保留步骤中的 `source` 和 `action` 字段。
 
 [成品检查](../../scripts/check_player_bundle.py)会用试装配置中的 `sharedTable`、`sharedHash` 核对完整回读报告中的 `projection.sharedHash` 和 `projection.sharedGrants`。报告按 33 条来源统计出 28 份奖励。同一个旧编号即使在多条来源中出现，也只计一次。
+
+## 赐福说明、起始装备与奖励名称
+
+程序版本 `1.0.0-alpha.19` 需要交接目录中的 `grace-notes.json` 和 `reward-names.json`。完整命令如下，两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
+
+```sh
+npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIFEST_HASH" "$CATALOG_HASH" \
+  --against "$FULL" "$FULL_HASH" --categories "$TABLE" "$TABLE_HASH" \
+  --bell-review "$BEFORE" "$AFTER" "$AUDIT_HASH" --consequences "$FILE" "$HASH" \
+  --shared-grants "$SHARED_TABLE" "$SHARED_HASH" \
+  --grace-notes "$GRACE_NOTES" "$GRACE_NOTES_HASH" --reward-names "$REWARD_NAMES" "$REWARD_NAMES_HASH"
+```
+
+[赐福与装备检查](赐福与装备.mjs)从完整包读取地点、物品及原始奖励。检查器先核实新增字段，再逐项比对原有目录。即使两份成品有相同的改动，未经复核的字段也会触发错误。
+
+| 复核内容 | 试装配置中的路径和摘要 | 完整回读报告中 `projection` 下的字段 |
+|---|---|---|
+| 赐福说明 | `graceNotesTable`、`graceNotesHash` | `graceNotesHash`、`graceNotes` |
+| 装备与奖励名称 | `rewardNamesTable`、`rewardNamesHash` | `rewardNamesHash`、`rewardNames` |
+
+原目录中缺少坐标的 200 处赐福各有一条说明。其中 197 处写明图层，48 处附有同名赐福链接，9 处注明地标。链接必须指向同一区域、同一图层中已有坐标的同名赐福。检查器会核对原始坐标，因此给缺少坐标的赐福直接套用同名位置也会报错。
+
+起始装备的 90 个栏位按原菜单编号、物品及数量逐项核对。另有 62 条奖励使用了与目录名称不同的物品名，所以要保留相应的英文名。贝纳尔的掉落表第 112903 行对应参数 721100，奖励为聚兽铠甲（轻装）。[反例测试](赐福与装备.test.mjs)覆盖了菜单错位、错误的同名链接和领取提示漏写轻装等情况。

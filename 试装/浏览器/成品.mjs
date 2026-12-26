@@ -6,6 +6,7 @@ import {recordParity} from './同序.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
 import {verifyComparison} from './走法.mjs';
+import {checkLoadout, checkHeadband} from './开局装备.mjs';
 
 const [webRoot, packRoot, out, mode = 'local', evidence, evidenceHash] = process.argv.slice(2);
 assert(out && ['local', 'dual'].includes(mode));
@@ -193,6 +194,9 @@ async function candidates(url) {
   await page.locator('.erm-map[data-plane="M00"]').waitFor();
   await search(page, '熏火教堂');
   await page.locator('#page .row').filter({hasText: '仅供登记'}).waitFor();
+  const other = page.locator('#page .row').filter({hasText: '仅供登记'});
+  assert.match(await other.innerText(), /地表.*旧目录.*「腐败旁露台」西北侧.*仅供登记/u);
+  await capture(page, 'smoldering-church');
   assert.match(await page.locator('#page').innerText(), /地表.*「.+」.*侧.*18 组来源/u);
   assert.equal(await page.locator('#page .row').count(), 2);
   assert.equal(await page.evaluate(() => document.activeElement.dataset.action), 'item');
@@ -469,6 +473,8 @@ async function methods(url) {
   assert.deepEqual(await kit.locator('select').evaluateAll(rows => rows.map(el => el.value)), ['流浪骑士', '武士']);
   for (const label of ['箭矢 × 20', '火箭 × 10', '长弓', '打刀']) assert((await kit.innerText()).includes(label), label);
   await capture(page, 'kit');
+  await checkLoadout(page, url, capture);
+  await checkHeadband(page, url);
   await page.goto(url + '?page=guide&item=item_poison_grease');
   const count = page.getByLabel('想制作的数量');
   await count.fill('3');
