@@ -5,7 +5,7 @@ const favor = {name: '黄金树的恩惠', item: 'accessory_erdtree_s_favor',
 const seal = {name: '龙飨印记', item: 'weapon_dragon_communion_seal',
   source: 'src-04600aca86f7ecb73fab', site: 'site-6c017832a1ed4cdb248e'};
 
-export async function checkSharedSeal(page, url, capture) {
+export async function checkSharedSeal(page, url, capture, toolVersion) {
   const guide = page.locator('#page');
   const gate = guide.locator('[data-action="gate"]');
   const keys = guide.locator('.key-count');
@@ -65,6 +65,29 @@ export async function checkSharedSeal(page, url, capture) {
   assert.equal(await keys.count(), 0);
   await confirm(1045390570, false);
   assert.deepEqual(await keys.allInnerTexts(), ['准备 1 把石剑钥匙']);
+
+  // Two nearby statues in Wyndham open different doors.
+  // 威达姆地下墓地与废墟的雕像各控制一扇门。
+  if (toolVersion === '1.0.0-alpha.23') {
+    const charm = {name: '雷对蝎', item: 'accessory_lightning_scorpion_charm',
+      source: 'src-afd5e2c591e1535dca51', site: 'site-a039f39e45876fb44829'};
+    await visit(charm);
+    assert.equal(await gate.count(), 1);
+    assert.deepEqual(await keys.allInnerTexts(), ['准备 1 把石剑钥匙']);
+    await confirm(30070570, true);
+    assert.equal(await keys.count(), 0);
+    await visit({name: '太阳城盾', item: 'weapon_sun_realm_shield',
+      source: 'src-e59bd863dac834803445', site: 'site-c319d18d8dce887f254e'});
+    await toggle(1038520570).filter({hasText: '本周目已打开'}).waitFor();
+    assert.deepEqual(await keys.allInnerTexts(), ['准备 1 把石剑钥匙']);
+    await visit(charm);
+    await toggle(30070570).filter({hasText: '撤销开门记录'}).waitFor();
+    assert.equal(await keys.count(), 0);
+    await confirm(30070570, false);
+    assert.deepEqual(await keys.allInnerTexts(), ['准备 1 把石剑钥匙']);
+    await gate.scrollIntoViewIfNeeded();
+    await capture(page, 'wyndham');
+  }
 
   await visit({name: '玉露', item: 'item_dewgem', source: 'src-c6916fc58a2daf9e7dd9',
     site: 'site-8dd56e39b2d58ac17cd1'});

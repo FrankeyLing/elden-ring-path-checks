@@ -171,7 +171,7 @@ for (const [key, rows] of packs) {
     assert.equal(row.unpacked, unpacked, row.id);
     assert.equal(row.pack.size, bytes.length, row.id);
     const walk = await edition.route(row.id, origin);
-    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), frames);
+    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), frames, edition.version.toolVersion);
     position += row.size;
     if (++routes % 5000 === 0) console.error('Verified', routes);
   }

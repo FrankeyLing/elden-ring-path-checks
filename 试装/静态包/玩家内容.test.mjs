@@ -36,6 +36,35 @@ test('Keep both directions, the fog seal and its exact cost', () => {
   }
 });
 
+test('Check both Wyndham Catacombs actors without granting the nearby ruins', () => {
+  const original = structuredClone(walk);
+  original.id = 'walk-60c5cd005a7a20';
+  const events = '2bb4ce1602386096611920c2b407cac09e08d39b75ab5681e2cf5666ea2f9fa6';
+  original.receipt.gaps = [{}, {},
+    {mechanism: {kind: 'wyndhamStatue', entity: 30071570, stage: 'statue', events, stoneswordKeys: 1}},
+    {mechanism: {kind: 'wyndhamSeal', entity: 30071573, stage: 'seal', events}}];
+  const historical = structuredClone(original);
+  historical.receipt.gaps[2].mechanism = {kind: 'wyndhamStatue', stoneswordKeys: 1};
+  historical.receipt.gaps[3].mechanism = {kind: 'wyndhamSeal'};
+  checkTrace(historical, original, undefined, '1.0.0-alpha.22');
+  const current = structuredClone(historical);
+  for (const gap of current.receipt.gaps.slice(2)) gap.mechanism.flag = 30070570;
+  const verify = (candidate, reference = original) => checkTrace(candidate, reference, undefined, '1.0.0-alpha.23');
+  verify(current);
+  assert.throws(() => verify(historical));
+  for (const change of [
+    gaps => gaps[2].mechanism.flag = 1038520570,
+    gaps => delete gaps[3].mechanism.flag,
+    gaps => gaps[3].mechanism.stoneswordKeys = 1,
+  ]) {
+    const copy = structuredClone(current);
+    change(copy.receipt.gaps);
+    assert.throws(() => verify(copy));
+  }
+  original.receipt.gaps[3].mechanism.events = 'wrong';
+  assert.throws(() => verify(current));
+});
+
 function fixture(hash, changes = {}) {
   const proof = {routeId: id, digest: hash, canDepart: false, links: [], ...changes};
   return {

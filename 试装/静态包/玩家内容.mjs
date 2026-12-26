@@ -25,7 +25,7 @@ function parallel(values, expected, label, check) {
 // The full edition supplies independent pairs of map pixels and measured positions.
 // 完整包提供站位坐标和底图像素，用这些原始配对反查各段的投影。
 export async function frameEvidence(baseline, edition) {
-  if (edition.version.toolVersion !== '1.0.0-alpha.22') return;
+  if (!['1.0.0-alpha.22', '1.0.0-alpha.23'].includes(edition.version.toolVersion)) return;
   const {sites} = await baseline.registry('player-sources');
   const groups = new Map();
   for (const site of Object.values(sites)) {
@@ -54,7 +54,23 @@ function checkFrame(frame, tile, evidence, label) {
   }
 }
 
-export function checkTrace(value, source, evidence) {
+// In the full reference, map instructions 26 and 27 bind the two actors to the same flag.
+// 完整资料中，地图初始化指令 26 和 27 将雕像与雾门绑定到同一标记。
+function catacombGaps(gaps) {
+  const statue = gaps[2].mechanism, fog = gaps[3].mechanism;
+  assert.deepEqual([statue.entity, statue.stage, statue.kind, statue.stoneswordKeys],
+    [30071570, 'statue', 'wyndhamStatue', 1]);
+  assert.deepEqual([fog.entity, fog.stage, fog.kind, fog.stoneswordKeys],
+    [30071573, 'seal', 'wyndhamSeal', undefined]);
+  for (const actor of [statue, fog]) {
+    assert.equal(actor.events, '2bb4ce1602386096611920c2b407cac09e08d39b75ab5681e2cf5666ea2f9fa6');
+    if (Object.hasOwn(actor, 'flag')) assert.equal(actor.flag, 30070570);
+  }
+  return gaps.map((gap, i) => i === 2 || i === 3 ?
+    {...gap, mechanism: {...gap.mechanism, flag: 30070570}} : gap);
+}
+
+export function checkTrace(value, source, evidence, toolVersion) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
@@ -75,7 +91,9 @@ export function checkTrace(value, source, evidence) {
   const stop = receipt.bridgeStop;
   fields(value.receipt, receipt, ['start', 'end', 'crossMap'], key + '.receipt', stop ? ['gaps', 'bridgeStop'] : ['gaps']);
   if (stop) fields(value.receipt.bridgeStop, stop, ['grace'], key + '.bridgeStop');
-  parallel(value.receipt.gaps, receipt.gaps ?? [], key + '.gaps', (a, b, label) => {
+  const gaps = toolVersion === '1.0.0-alpha.23' && key === 'walk-60c5cd005a7a20' ?
+    catacombGaps(receipt.gaps) : receipt.gaps ?? [];
+  parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label) => {
     fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
     if (!b.mechanism) return;
     const lift = evidence && b.mechanism.kind === 'towerLift';
@@ -191,7 +209,7 @@ async function checkBookmarks(pack, baseline, routes, sources) {
     const keep = ['snapshotId', 'rulesVersion'];
     if (group === 'guides') keep.push('assets', 'graces', 'denied', 'travelPolicy');
     const extra = [group];
-    if (group === 'guides' && ['1.0.0-alpha.18', '1.0.0-alpha.19', '1.0.0-alpha.22'].includes(pack.version.toolVersion)) {
+    if (group === 'guides' && ['1.0.0-alpha.18', '1.0.0-alpha.19', '1.0.0-alpha.22', '1.0.0-alpha.23'].includes(pack.version.toolVersion)) {
       extra.push(...await checkDeparture(current, baseline, routes, sources));
       if (pack.version.toolVersion !== '1.0.0-alpha.18') assert(extra.includes('equipment'), 'missing equipment');
     }

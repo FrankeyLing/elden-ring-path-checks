@@ -480,7 +480,7 @@ async function methods(url) {
   await capture(page, 'kit');
   await checkLoadout(page, url, capture);
   await checkHeadband(page, url);
-  await checkSharedSeal(page, url, capture);
+  await checkSharedSeal(page, url, capture, manifest.toolVersion);
   await page.goto(url + '?page=guide&item=item_poison_grease');
   const count = page.getByLabel('想制作的数量');
   await count.fill('3');
