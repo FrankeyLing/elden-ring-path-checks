@@ -184,6 +184,62 @@ async function candidates(url) {
   await page.close();
 }
 
+async function graces(url) {
+  const page = await open({width: 1440, height: 960});
+  await page.goto(url);
+  await byAction(page, 'graces').click();
+  await page.getByText(/共 610 处，已点亮 0 处/).waitFor();
+  const filter = page.getByRole('searchbox', {name: '按名称查找赐福'});
+  const status = page.locator('#page [role="status"]');
+  const area = page.getByRole('combobox', {name: '赐福地区'});
+  const expectMarks = async (total, lit) =>
+    status.filter({hasText: '共 ' + total + ' 处，已点亮 ' + lit + ' 处'}).waitFor();
+  await filter.fill('熏火教堂');
+  await expectMarks(2, 0);
+  await page.locator('[data-action="lit"][data-id="grace_smoldering_church"]').click();
+  await expectMarks(2, 1);
+  await byAction(page, 'invert').click();
+  await expectMarks(2, 1);
+  const active = page.locator('#page [aria-checked="true"]');
+  await active.and(page.locator('[data-id="grace_caelid_main_smoldering_church"]')).waitFor();
+  await area.selectOption('宁姆格福');
+  await expectMarks(0, 0);
+  await byAction(page, 'undo-graces').click();
+  await page.locator('#page [data-action="undo-graces"]:disabled').waitFor();
+  await area.selectOption('');
+  await expectMarks(2, 1);
+  assert.equal(await active.getAttribute('data-id'), 'grace_smoldering_church');
+  assert.equal(await page.locator('#page [aria-checked="mixed"]').count(), 1);
+  await filter.fill('');
+  await expectMarks(610, 1);
+  await byAction(page, 'select').click();
+  await expectMarks(610, 610);
+  await page.reload();
+  await expectMarks(610, 610);
+  await byAction(page, 'clear').click();
+  await expectMarks(610, 0);
+  await byAction(page, 'undo-graces').click();
+  await expectMarks(610, 610);
+  await capture(page, 'grace-batch');
+  report.cases.push('grace-scope', 'grace-invert-undo');
+  await filter.fill('关卡前方');
+  await page.locator('[data-action="depart"][data-id="grace_gatefront"]').click();
+  await page.locator('[data-action="destination"][data-id="grace_caelem_ruins"]').click();
+  await page.getByRole('heading', {name: '奇列姆废墟', exact: true}).waitFor();
+  await byAction(page, 'step').waitFor();
+  assert.match(await page.locator('#page').innerText(), /2287 米/);
+  await byAction(page, 'step').click();
+  await byAction(page, 'all').waitFor();
+  await capture(page, 'march');
+  await page.goto(url + '?walk=grace-0021d0e56940eb');
+  await page.getByRole('button', {name: /陨石坑已出现/}).click();
+  await byAction(page, 'step').waitFor();
+  assert.match(await page.locator('#page').innerText(), /3654 米/);
+  await capture(page, 'crater');
+  report.cases.push('directed-walk', 'crater-bookmark');
+  await page.close();
+}
+
 async function warning(url) {
   const page = await open({width: 320, height: 568});
   await page.goto(url);
@@ -228,7 +284,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, interruption, warning, candidates]) await check(url);
+  for (const check of [collect, interruption, warning, candidates, graces]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
