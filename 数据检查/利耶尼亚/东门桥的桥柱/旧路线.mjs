@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {digest} from '@elden-ring-path/program/release';
 import {openTrial} from '../../../辅助/试装.mjs';
+import {checkTrace} from '../../../试装/静态包/玩家内容.mjs';
 
-const [root, manifest, cases, checksum] = process.argv.slice(2);
-assert(process.argv.length === 6, 'Expected PACK MANIFEST_SHA256 CASES CASES_SHA256');
+const [root, manifest, cases, checksum, option, full, fullHash] = process.argv.slice(2);
+assert(process.argv.length === 6 || (process.argv.length === 9 && option === '--against' && full && fullHash),
+  'Expected PACK MANIFEST_SHA256 CASES CASES_SHA256 [--against FULL_PACK FULL_SHA256]');
 const raw = await readFile(cases);
 assert.equal(await digest(raw), checksum);
 const input = JSON.parse(raw);
@@ -17,7 +19,9 @@ assert.equal(selection.size, 1256);
 assert.equal(links.size, 71);
 
 const edition = await openTrial(root, manifest);
-const [walk, book] = await Promise.all([edition.registry('walk-index'), edition.registry('player-sources')]);
+const reference = full ? await openTrial(full, fullHash, {reference: true}) : edition;
+for (const field of ['snapshotId', 'rulesVersion']) assert.equal(edition.version[field], reference.version[field]);
+const [walk, book] = await Promise.all([reference.registry('walk-index'), reference.registry('player-sources')]);
 const routes = {...walk.routes, ...walk.partialRoutes};
 const sites = {...walk.sites, ...walk.partialSites};
 assert.equal(Object.keys(routes).length, Object.keys(walk.routes).length + Object.keys(walk.partialRoutes).length);
@@ -41,18 +45,53 @@ assert.equal(walk.transfer['walk-bad6903a2bd555'], 'recorded');
 const absent = [...selection].filter(id => !routes[id]).sort();
 assert.deepEqual(absent, ['walk-0abc7c844e69ac', 'walk-299af23e4a0e7e', 'walk-31ed36c637e952']);
 
+// These three partial walks are excluded by the approved acquisition ledger.
+// 逐件证据排除了调香师的隐藏洞窟、宁姆格福神授塔和瑟利亚结晶坑道的三个未完整核实地点。
+const withheld = new Set(['walk-495c678af6e32f', 'walk-b9d96e2e0d72ea', 'walk-feea1228faab10']);
+// Different shop stages and conversations can lead to the same physical position.
+// 不同商店阶段或对话可以共用一条路线，必须保留各自的地点与来源。
+const visible = new Set();
+const offers = new Map();
+if (full) {
+  const catalog = await edition.registry('catalog');
+  for (const {sourceId, sites: locations} of catalog.sources) {
+    for (const {siteId, access} of locations) {
+      if (!selection.has(access.routeId)) continue;
+      assert.equal(sites[siteId], access.routeId, siteId);
+      assert(book.sources[sourceId].sites.includes(siteId), siteId);
+      assert.equal(routes[access.routeId][0], access.origin, siteId);
+      visible.add(access.routeId);
+      assert(!offers.has(siteId), siteId);
+      offers.set(siteId, sourceId);
+    }
+  }
+  for (const id of withheld) assert(walk.partialRoutes[id], id);
+  checkUniqueKeys(visible.keys(), [...selection].filter(id => routes[id] && !withheld.has(id)), 'visible walks');
+}
+
 for (const link of links) {
   const [id, site, source] = JSON.parse(link);
   assert(selection.has(id), id);
   assert(book.sources[source].sites.includes(site), link);
   if (absent.includes(id)) assert.equal(walk.archivedPlacements[site].source, source);
-  else assert.equal(sites[site], id, link);
+  else {
+    assert.equal(sites[site], id, link);
+    if (full) assert.equal(offers.get(site), source, link);
+  }
 }
 
 const ordered = [...selection].filter(id => routes[id]).sort((a, b) => routes[a][0].localeCompare(routes[b][0]));
-let steps = 0;
+let steps = 0, playerSteps = 0;
 for (const id of ordered) {
-  const route = await edition.route(id, routes[id][0]);
+  const origin = routes[id][0];
+  const route = await reference.route(id, origin);
+  if (full && withheld.has(id)) {
+    await assert.rejects(edition.route(id, origin), {code: 'missing', message: id});
+  } else if (full) {
+    const current = await edition.route(id, origin);
+    checkTrace(current, route);
+    playerSteps += current.guide.steps.length;
+  }
   assert(route.guide.steps.length > 0, id);
   for (const [section, point, , label] of route.guide.steps) {
     assert(route.parts[section]?.points[point], id);
@@ -63,4 +102,6 @@ for (const id of ordered) {
 const covered = input.cases.filter(row => row.routes.length).map(row => row.path);
 console.log(JSON.stringify({schema: 'walk-replay@1', version: edition.version, selectors: checksum,
   inventory: input.inventory, tests: input.cases.length, checked: covered.length, verified: ordered.length,
+  projection: full ? {reference: reference.version, walks: visible.size, locations: offers.size,
+    steps: playerSteps, withheld: [...withheld]} : undefined,
   steps, links: links.size, absent, covered}, null, 2));

@@ -211,15 +211,29 @@ def walk_coverage(inventory_digest, selectors, receipt):
     cases = json.loads(selectors)
     covered = sorted(row["path"] for row in cases["cases"] if row["routes"])
     complete = {row["path"] for row in cases["cases"]}
+    routes = {key for row in cases["cases"] for key in row["routes"]}
+    retired = set(receipt["absent"])
     if not (
         cases["schema"] == "walk-selectors@1" and receipt["schema"] == "walk-replay@1"
         and inventory_digest == cases["inventory"] == receipt["inventory"]
         and sha256(selectors).hexdigest() == receipt["selectors"]
         and len(complete) == len(cases["cases"]) == receipt["tests"]
         and len(covered) == receipt["checked"] and covered == sorted(receipt["covered"])
-        and receipt["verified"] > 0 and receipt["steps"] > 0
+        and len(retired) == len(receipt["absent"]) and retired < routes
+        and receipt["verified"] == len(routes - retired) <= receipt["steps"]
     ):
         raise ValueError("Mismatched walk test reports")
+    if "projection" in receipt:
+        player = receipt["projection"]
+        withheld = set(player["withheld"])
+        if not (
+            withheld < routes - retired and len(withheld) == len(player["withheld"])
+            and player["walks"] == len(routes - retired - withheld) <= player["locations"]
+            and player["walks"] <= player["steps"] <= receipt["steps"]
+            and player["reference"]["manifest"] != receipt["version"]["manifest"]
+            and all(player["reference"][key] == receipt["version"][key] for key in ("snapshotId", "rulesVersion"))
+        ):
+            raise ValueError("Mismatched player walk reports")
     return covered
 
 

@@ -79,11 +79,28 @@ class Boundaries(unittest.TestCase):
             {"path": "steps", "routes": ["walk-1"]}, {"path": "native", "routes": []},
         ]}).encode()
         report = {"schema": "walk-replay@1", "inventory": "frozen", "selectors": sha256(selectors).hexdigest(),
-                  "tests": 2, "checked": 1, "covered": ["steps"], "verified": 1, "steps": 3}
+                  "tests": 2, "checked": 1, "covered": ["steps"], "absent": [], "verified": 1, "steps": 3}
         self.assertEqual(walk_coverage("frozen", selectors, report), ["steps"])
-        for change in ({"covered": ["native"]}, {"inventory": "old"}, {"selectors": "stale"}, {"steps": 0}):
+        for change in ({"covered": ["native"]}, {"inventory": "old"}, {"selectors": "stale"}, {"steps": 0},
+                       {"verified": 2}, {"absent": ["walk-1"]}, {"absent": ["unknown"]}):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Mismatched"):
                 walk_coverage("frozen", selectors, {**report, **change})
+
+    def test_projection_cannot_withdraw_a_retired_walk_twice(self):
+        selectors = json.dumps({"schema": "walk-selectors@1", "inventory": "frozen", "cases": [
+            {"path": "steps", "routes": ["archived", "partial", "full"]}]}).encode()
+        current = {"manifest": "new", "snapshotId": "same", "rulesVersion": "rules"}
+        report = {"schema": "walk-replay@1", "inventory": "frozen", "selectors": sha256(selectors).hexdigest(),
+                  "version": current, "tests": 1, "checked": 1, "covered": ["steps"],
+                  "verified": 2, "steps": 5, "absent": ["archived"]}
+        player = {"reference": {**current, "manifest": "old"}, "walks": 1, "steps": 3,
+                  "locations": 2, "withheld": ["partial"]}
+        self.assertEqual(walk_coverage("frozen", selectors, {**report, "projection": player}), ["steps"])
+        for change in ({"withheld": ["archived"]}, {"withheld": ["partial"] * 2}, {"locations": 0},
+                       {"walks": 2}, {"steps": 6}, {"reference": current},
+                       {"reference": {**player["reference"], "snapshotId": "different"}}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Mismatched"):
+                walk_coverage("frozen", selectors, {**report, "projection": {**player, **change}})
 
     def test_cloned_body_with_a_new_name_and_docstring(self):
         first = Project(["first.py"])

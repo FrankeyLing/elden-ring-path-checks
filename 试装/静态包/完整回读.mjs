@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile, readdir, realpath, lstat} from 'node:fs/promises';
 import {join} from 'node:path';
-import {digest, openEdition} from '@elden-ring-path/program/release';
-import {programVersion} from '../../辅助/程序包.mjs';
+import {digest} from '@elden-ring-path/program/release';
+import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
 import {checkProjection, checkTrace} from './玩家内容.mjs';
@@ -59,16 +59,10 @@ async function compare(path) {
 // Both editions go through the installed reader. Cache only uncompressed index bytes.
 // 两种版本都调用已安装的读取器。磁盘适配器只缓存未压缩的索引字节。
 async function openPack(root, hash, bytes, projected) {
-  assert.equal(await digest(bytes), hash, 'Untrusted manifest');
+  const indexes = new Map();
+  const edition = await openTrial(root, hash, {reference: root === reference, bytes, indexes});
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
-  const indexes = new Map();
-  const version = root === reference ? manifest.programVersion : programVersion;
-  const edition = await openEdition(async (path, limit) => {
-    const value = indexes.get(path) ?? await readFile(join(root, path));
-    assert.equal(value.length, limit, path);
-    return value;
-  }, {manifest: {sha256: hash, size: bytes.length}, programVersion: version, audience: 'internal'});
   const entries = new Map();
   for (const [name, ref] of Object.entries(manifest.resources)) {
     if (!name.startsWith('routes/')) continue;
