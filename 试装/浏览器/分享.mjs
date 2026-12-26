@@ -195,11 +195,41 @@ async function exercise(sender, visitor) {
   assert.equal(await action(visitor, 'claim').count(), 0);
   await action(visitor, 'replan').click();
   await notice(visitor, '已重新规划 · 返回原路线');
-  assert.equal(new URL(visitor.url()).searchParams.get('site'), target.siteId);
+  const updated = new URL(visitor.url()).searchParams;
+  assert.equal(updated.get('site'), target.siteId);
+  assert.equal(updated.get('from'), graces[0]);
+  assert.match(await mode(visitor, 'walk').innerText(), /290 米/);
+  await checkDrawing(visitor, true);
+
+  await visitor.goto(amend({manifest: 'a'.repeat(64), origin: 'grace_retired'}));
+  await action(visitor, 'replan').click();
+  await notice(visitor, '已重新规划 · 返回原路线');
+  assert.equal(new URL(visitor.url()).searchParams.has('from'), false);
+  await checkDrawing(visitor, false);
+
   await visitor.goto(amend({target: {...target, siteId: 'old_box'}}));
   await visitor.locator('#page').getByText(/原来的领取点已撤回/).waitFor();
   assert.equal(await action(visitor, 'replan').count(), 0);
-  await action(visitor, 'item').waitFor();
+  await action(visitor, 'alternatives').click();
+  await action(visitor, 'preview').waitFor();
+  await visitor.reload();
+  await action(visitor, 'preview').waitFor();
+  assert.equal(await action(visitor, 'preview').count(), 1);
+  assert.equal(await action(visitor, 'claim').count(), 0);
+  assert.equal(new URL(visitor.url()).searchParams.get('site'), 'old_box');
+  await action(visitor, 'preview').click();
+  await action(visitor, 'choose').click();
+  await action(visitor, 'claim').waitFor();
+  const replacement = new URL(visitor.url()).searchParams;
+  assert.equal(replacement.get('site'), target.siteId);
+  assert.equal(replacement.get('from'), graces[0]);
+  await checkDrawing(visitor, false);
+  await mode(visitor, 'walk').click();
+  await checkDrawing(visitor, true);
+
+  await visitor.goto(amend({target: {...target, itemId: 'retired_star'}}));
+  await visitor.locator('#page').getByText(/原来的领取点已撤回/).waitFor();
+  assert.equal(await action(visitor, 'alternatives').count(), 0);
   for (const patch of [{revision: 'private'}, {refs: [...walk.share.refs].reverse()}]) {
     await visitor.goto(amend(patch));
     await notice(visitor, '链接中的路线信息有误。');
@@ -246,7 +276,7 @@ try {
     throw error;
   }
   console.log(JSON.stringify({fixture: 'paper', manifest: sample.pin.manifest.sha256, contexts: 4, landingFaultDetected: true, restricted: restricted.length,
-    sharing: ['walk', 'travel', 'preview', 'replan', 'back', 'reload', 'expired', 'withdrawn', 'invalid', 'privacy']}));
+    sharing: ['walk', 'travel', 'preview', 'replan', 'back', 'reload', 'expired', 'retired-origin', 'withdrawn', 'choose-only-alternative', 'unknown-item', 'invalid', 'privacy']}));
 } finally {
   await browser.close();
 }
