@@ -240,6 +240,54 @@ async function graces(url) {
   await page.close();
 }
 
+async function shortcuts(url) {
+  const page = await open({width: 1180, height: 820});
+  await page.goto(url);
+  await page.locator('#page summary').filter({hasText: '精选路线'}).click();
+  const choices = page.locator('#page [data-action="featured"]');
+  assert.equal(await choices.count(), 4);
+  await choices.first().click();
+  await byAction(page, 'claim').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('site'), 'site-73bea1e4cbc2edc25ff5');
+  assert.match(await page.locator('#page').innerText(), /傍海古遗迹/);
+  await page.goto(url + '?guide=exile');
+  await byAction(page, 'member').waitFor();
+  const members = page.locator('#page [data-action="member"]');
+  assert.equal(await members.count(), 4);
+  assert.match(await page.locator('#page').innerText(), /回程分 3 段/);
+  await members.last().click();
+  await members.last().and(page.locator('[aria-pressed="true"]')).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('site'), 'site-31c0f5fff7abe4ec2208');
+  await capture(page, 'exile');
+  await page.goto(url + '?guide=gelmir&item=weapon_twinblade');
+  await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
+  await page.goto(url + '?demo=walk-038b638fa5');
+  await byAction(page, 'claim').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('item'), 'item_crafting_kit');
+  report.cases.push('historical-pickup', 'separate-return', 'ambiguous-link');
+  await page.close();
+}
+
+async function filtered(url) {
+  const page = await open({width: 1180, height: 820});
+  await page.goto(url + '?page=guide&item=item_golden_seed&from=grace_caelem_ruins');
+  await byAction(page, 'preview').waitFor();
+  const filter = id => page.locator('#page [data-action="filter"][data-id="' + id + '"]');
+  await filter('unclaimed').click();
+  await filter('guided').click();
+  await filter('origins').click();
+  await page.getByRole('button', {name: /取消“仅从此处出发”可找回/}).click();
+  await byAction(page, 'preview').waitFor();
+  for (const key of ['unclaimed', 'guided']) assert.equal(await filter(key).getAttribute('aria-pressed'), 'true');
+  const rows = await page.locator('#page [data-action="preview"] .line i').allTextContents();
+  const distances = rows.map(s => Number.parseInt(s, 10));
+  assert(distances.length > 1 && distances.every(Number.isFinite));
+  assert.deepEqual(distances, distances.toSorted((a, b) => a - b));
+  await capture(page, 'filters');
+  report.cases.push('filter-recovery', 'distance-from-origin');
+  await page.close();
+}
+
 async function track(url) {
   const page = await open({width: 820, height: 1180});
   await page.goto(url + '?page=guide&item=weapon_sword_of_st_trina');
@@ -363,7 +411,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, interruption, warning, candidates, graces, compare, track]) await check(url);
+  for (const check of [collect, interruption, warning, candidates, graces, compare, track, shortcuts, filtered]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
