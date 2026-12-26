@@ -186,7 +186,7 @@ async function exercise(sender, visitor) {
 
 const restricted = [
   ['https://localhost:4333/atlas/'], ['https://127.0.0.1/atlas/'], ['https://[::1]/atlas/'],
-  ['https://192.168.8.2/atlas/'], ['https://paper.local/atlas/'], ['https://paper/atlas/'],
+  ['https://[fd00::1234]/atlas/'], ['https://paper.local/atlas/'], ['https://paper/atlas/'],
   [base, 'https://other.example.org/atlas/'], [base, base + 'other/'], [base, null],
 ];
 
