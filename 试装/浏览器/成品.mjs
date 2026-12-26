@@ -109,6 +109,41 @@ async function collect(url) {
   await page.close();
 }
 
+async function slowMap(url) {
+  const page = await open({width: 820, height: 1180});
+  const [surface] = Object.entries(manifest.resources).filter(([name]) => name.includes('/M00/'));
+  let resume, started, count = 0;
+  const wait = new Promise(done => { resume = done; });
+  const request = new Promise(done => { started = done; });
+  await page.context().route('**/' + surface[1].sha256 + '.bin', async route => {
+    count++;
+    started();
+    await wait;
+    return route.abort();
+  });
+  try {
+    await page.goto(url);
+    await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
+    await Promise.race([request, page.waitForTimeout(2500)]);
+    await search(page, '锻造石(4)');
+    await search(page, '托莉娜剑');
+    assert.equal(count, 1);
+    assert.equal(await page.locator('.erm-map[data-plane]').count(), 0);
+  } finally {
+    resume();
+  }
+  await page.getByText(/底图未能载入/).waitFor();
+  assert.match(await byAction(page, 'item').innerText(), /托莉娜剑/);
+  await page.context().unroute('**/' + surface[1].sha256 + '.bin');
+  const surfaceButton = page.locator('#layers [data-id="M00"]');
+  if (await surfaceButton.isVisible()) await surfaceButton.click();
+  else await page.locator('#layerSelect').selectOption('M00');
+  await page.locator('.erm-map[data-plane="M00"]').waitFor();
+  assert.match(await byAction(page, 'item').innerText(), /托莉娜剑/);
+  report.cases.push('search-before-map', 'map-only-retry');
+  await page.close();
+}
+
 async function interruption(url) {
   const page = await open({width: 820, height: 1180});
   await page.goto(url);
@@ -674,7 +709,7 @@ try {
   site = await stageSite(web, pack, mode, calls);
   browser = await launch();
   const {url, configuration} = site;
-  for (const check of [collect, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   await verifyLayout(open, url, report, capture);
   report.parity = await recordParity({url, open, pin: configuration.pin});
   assert.deepEqual(report.failures, []);

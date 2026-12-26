@@ -140,6 +140,24 @@ async function twoTabs(browser) {
   await context.close();
 }
 
+async function simultaneousEdits(browser) {
+  const page = await browser.newPage();
+  await open(page);
+  const results = await page.evaluate(async ([a, b]) => {
+    const refresh = store.refresh();
+    const changes = Promise.all([edit(a), edit(b)]);
+    await refresh;
+    return {states: await changes, busy: store.state.busy};
+  }, [seed, gate]);
+  assert.deepEqual(results, {states: ['saved', 'stale'], busy: false});
+  await open(page);
+  assert.deepEqual(await page.evaluate(marks => marks.map(read), [seed, gate]), [true, null]);
+  assert.equal(await page.evaluate(mark => edit(mark), gate), 'saved');
+  await open(page);
+  assert.deepEqual(await page.evaluate(marks => marks.map(read), [seed, gate]), [true, true]);
+  await page.close();
+}
+
 async function isolation(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -173,7 +191,7 @@ const server = await listen(req => {
 let browser;
 try {
   browser = await launch();
-  for (const scenario of [failedSave, twoTabs, isolation]) {
+  for (const scenario of [failedSave, twoTabs, simultaneousEdits, isolation]) {
     await scenario(browser);
     console.log(browser.version(), programVersion, scenario.name, 'passed');
   }
