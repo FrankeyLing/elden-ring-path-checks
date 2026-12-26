@@ -233,7 +233,13 @@ async function graces(url) {
     status.filter({hasText: '共 ' + total + ' 处，已点亮 ' + lit + ' 处'}).waitFor();
   await filter.fill('熏火教堂');
   await expectMarks(2, 0);
-  await page.locator('[data-action="lit"][data-id="grace_smoldering_church"]').click();
+  const church = page.locator('[data-action="lit"][data-id="grace_smoldering_church"]');
+  await church.click();
+  await expectMarks(2, 1);
+  await byAction(page, 'undo-graces').click();
+  await expectMarks(2, 0);
+  assert.equal(await page.locator('#page [aria-checked="mixed"]').count(), 2);
+  await church.click();
   await expectMarks(2, 1);
   await byAction(page, 'invert').click();
   await expectMarks(2, 1);
@@ -383,12 +389,28 @@ async function shortcuts(url) {
   await byAction(page, 'claim').click();
   await page.getByRole('heading', {name: /流刑士兵套装 · 1 \/ 4/}).waitFor();
   assert.equal(await members.filter({hasText: '✓'}).count(), 1);
-  await members.last().click();
-  await byAction(page, 'claim').filter({hasText: '已拿到物品'}).waitFor();
+  const other = members.last();
+  await other.click();
+  const markOwned = byAction(page, 'claim').filter({hasText: '已拿到物品'});
+  await markOwned.click();
+  await page.getByRole('heading', {name: '流刑士兵套装 · 2 / 4'}).waitFor();
+  const rest = members.filter({hasNotText: '✓'});
+  assert.equal(await rest.count(), 2);
+  for (const piece of [rest.first(), rest.last(), rest.first()]) {
+    await piece.click();
+    await piece.and(page.locator('[aria-pressed="true"]')).waitFor();
+    await markOwned.waitFor();
+    assert.equal(await page.getByText('本轮没掉').count(), 0);
+    assert.equal(await rest.count(), 2);
+  }
+  await capture(page, 'exile-two');
+  await other.click();
+  await byAction(page, 'claim').filter({hasText: '撤销领取'}).click();
+  await page.getByRole('heading', {name: '流刑士兵套装 · 1 / 4'}).waitFor();
   await hood.click();
   await byAction(page, 'claim').filter({hasText: '撤销领取'}).click();
   await page.getByRole('heading', {name: /流刑士兵套装 · 0 \/ 4/}).waitFor();
-  report.cases.push('single-piece');
+  report.cases.push('single-piece', 'two-pieces', 'repeat-farming');
   await page.goto(url + '?share=%7B%7D');
   await page.getByRole('heading', {name: '原路线暂不可用'}).waitFor();
   assert.equal(await byAction(page, 'replan').count(), 0);
@@ -455,9 +477,12 @@ async function methods(url) {
   await page.getByRole('button', {name: '查看最后一步'}).click();
   await page.getByRole('heading', {name: '领取方式'}).waitFor();
   assert.match(await page.locator('#page .warn').last().innerText(), /转换会消耗这份骨灰/);
-  await go('item_grave_keeper_s_brainpan', 'site-7cf52cfa860321658460');
-  await page.getByRole('heading', {name: '领取方式'}).waitFor();
-  assert.equal(await byAction(page, 'claim').count(), 0);
+  for (let visit = 0; visit < 2; visit++) {
+    await go('item_grave_keeper_s_brainpan', 'site-7cf52cfa860321658460');
+    await page.getByRole('heading', {name: '领取方式'}).waitFor();
+    assert.equal(await page.locator('#page [data-action="claim"], #page input[type="date"]').count(), 0);
+    assert.doesNotMatch(await page.locator('#page').innerText(), /上次采集|采集时间/u);
+  }
   await go('armor_gelmir_knight_helm', 'site-0249d004025ba588144a');
   await byAction(page, 'claim').click();
   await page.getByRole('heading', {name: /格密尔骑士套装 · 4 \/ 4/}).waitFor();
@@ -612,7 +637,10 @@ async function filtered(url) {
   await filter('unclaimed').click();
   await filter('guided').click();
   await filter('origins').click();
-  await page.getByRole('button', {name: /取消“仅从此处出发”可找回/}).click();
+  const recover = page.getByRole('button', {name: /取消“仅从此处出发”可找回/});
+  const [, count] = /可找回 (\d+) 处/u.exec(await recover.innerText());
+  await recover.click();
+  await page.getByRole('heading', {name: '选择领取地点 · ' + count, exact: true}).waitFor();
   await byAction(page, 'preview').waitFor();
   for (const key of ['unclaimed', 'guided']) assert.equal(await filter(key).getAttribute('aria-pressed'), 'true');
   const rows = await page.locator('#page [data-action="preview"] .line i').allTextContents();
@@ -627,11 +655,24 @@ async function filtered(url) {
 async function track(url) {
   const page = await open({width: 820, height: 1180});
   await page.goto(url + '?page=guide&item=weapon_sword_of_st_trina');
-  const segment = page.locator('.landmarks .turns').first();
-  await segment.locator('summary').click();
-  await segment.locator('[data-action="step"]').last().waitFor();
-  assert.equal(await segment.locator('[data-action="step"]').count(), 8);
-  await segment.locator('summary').click();
+  const overview = page.locator('.landmarks');
+  await overview.waitFor();
+  const listed = [];
+  for (const child of await overview.locator(':scope > [data-action="step"]').all()) {
+    const id = Number(await child.getAttribute('data-id'));
+    const segment = child.locator('xpath=following-sibling::*[1][self::details]');
+    if (await segment.count()) {
+      await segment.locator('summary').click();
+      const rows = segment.locator('[data-action="step"]');
+      await rows.last().waitFor();
+      listed.push(...await rows.evaluateAll(nodes => nodes.map(node => Number(node.dataset.id))));
+      assert.equal(listed.at(-1), id);
+      await segment.locator('summary').click();
+    } else listed.push(id);
+  }
+  assert.deepEqual(listed, Array.from({length: 15}, (_, i) => i));
+  assert.match(await overview.innerText(), /宝箱/u);
+  report.cases.push('landmark-steps');
   await page.getByText('开始引导', {exact: true}).click();
   await page.getByRole('button', {name: '按关键地标'}).click();
   const body = page.locator('#page');
