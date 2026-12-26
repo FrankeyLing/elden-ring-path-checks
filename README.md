@@ -36,6 +36,15 @@ python -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --con
 
 若中途失败，可先查看 `install/ruins-first` 和 `install/ruins-second` 中的计划、验收报告和签收凭据，再对照 `install/.local-work/data-maintenance/transactions` 中的切换记录。
 
+## 路线请求、通行条件与历史端点
+
+安装上述两个发行包后，第一条命令可直接运行。第二条命令会检验一个已启用的历史版本，具体输入见[测试迁移表](迁移.md)。
+
+```sh
+python -I -B -X utf8 -m unittest discover -s 版本契约 -v
+python -I -B -X utf8 scripts/check_historical_routes.py --root "$INSTALLED" --scenarios "$SCENARIOS" --reviews "$REVIEWS"
+```
+
 ## 真实数据与浏览器
 
 [实物试装说明](试装/README.md)列出每个命令的输入和失败定位方法。[测试迁移表](迁移.md)记录原始入口和新位置。[跨仓引用说明](scripts/README.md)介绍如何检查程序、工具与测试之间的调用方向。

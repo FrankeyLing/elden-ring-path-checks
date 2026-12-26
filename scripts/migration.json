@@ -1,4 +1,9 @@
 {
+  "scripts/test-t00-contract.py": {"entry": "版本契约/test_contract.py", "coverage": "migrated"},
+  "scripts/test-t00-graph.py": {"entry": "版本契约/test_graph.py", "coverage": "migrated"},
+  "scripts/test-condition-contract.py": {"entry": "版本契约/test_conditions.py", "coverage": "migrated"},
+  "scripts/condition-contract-fixtures.json": {"entry": "版本契约/conditions.json", "coverage": "migrated"},
+  "scripts/run-acquisition-consumer-scenarios.py": {"entry": "scripts/check_historical_routes.py", "coverage": "partial"},
   "scripts/audit-packed-routes.mjs": {"entry": "试装/静态包/完整回读.mjs", "coverage": "migrated"},
   "scripts/packed-browser.mjs": {"entry": "试装/浏览器/本机服务.mjs", "coverage": "migrated"},
   "scripts/test-packed-browser.mjs": {"entry": "试装/浏览器/双源试装.mjs", "coverage": "migrated"},
