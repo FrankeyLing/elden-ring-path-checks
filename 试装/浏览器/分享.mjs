@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, realpathSync} from 'node:fs';
 import {join, extname} from 'node:path';
 import {installed} from '../../辅助/程序包.mjs';
+import {assumeLanding} from './故障样例.mjs';
 import {launch} from './本机服务.mjs';
 import {example, graces, target} from './分享样例.mjs';
 
@@ -53,7 +54,9 @@ async function device(browser, sample, site = base, publicUrl = site) {
   await context.route('**/*', async route => {
     try {
       const url = route.request().url();
-      const body = asset(url, sample, site, publicUrl);
+      const original = asset(url, sample, site, publicUrl);
+      const body = sample.missingCheck && url.endsWith('/player/platform/places.js')
+        ? assumeLanding(original, graces[1]) : original;
       const contentType = mime[extname(new URL(url).pathname) || '.html'] ?? 'application/octet-stream';
       await route.fulfill({body, contentType});
     } catch (error) {
@@ -123,6 +126,28 @@ async function checkDrawing(page, bridge) {
   }, bridge);
 }
 
+// Return from replanning with the game condition satisfied. The landing alone is unlit.
+// 重新规划时确认游戏允许传送，回到原路后，唯一缺少的条件是落点未点亮。
+async function checkLanding(browser, sample, url) {
+  for (const missingCheck of [false, true]) {
+    const page = await device(browser, {...sample, missingCheck});
+    try {
+      await mark(page, graces.slice(0, 1));
+      await page.goto(url);
+      await notice(page, '原路线 · 仅供预览');
+      await action(page, 'replan').click();
+      await action(page, 'availability').click();
+      await action(page, 'availability').and(page.locator('[aria-pressed="true"]')).waitFor();
+      await page.goBack();
+      await notice(page, missingCheck ? '朋友分享的原路线' : '原路线 · 仅供预览');
+      assert.equal(await action(page, 'claim').count(), Number(missingCheck));
+      assert.equal((await page.locator('#page').innerText()).includes('请核对传送条件'), !missingCheck);
+    } finally {
+      await page.context().close();
+    }
+  }
+}
+
 async function exercise(sender, visitor) {
   await mark(sender, graces);
   await mark(visitor, graces.slice(0, 1));
@@ -166,13 +191,13 @@ async function exercise(sender, visitor) {
 
   const amend = patch => base + '?' + new URLSearchParams({share: JSON.stringify({...walk.share, ...patch})});
   await visitor.goto(amend({manifest: 'a'.repeat(64)}));
-  await visitor.getByText(/原路线已无法还原/).waitFor();
+  await visitor.locator('#page').getByText(/原路线已无法还原/).waitFor();
   assert.equal(await action(visitor, 'claim').count(), 0);
   await action(visitor, 'replan').click();
   await notice(visitor, '已重新规划 · 返回原路线');
   assert.equal(new URL(visitor.url()).searchParams.get('site'), target.siteId);
   await visitor.goto(amend({target: {...target, siteId: 'old_box'}}));
-  await visitor.getByText(/原来的领取点已撤回/).waitFor();
+  await visitor.locator('#page').getByText(/原来的领取点已撤回/).waitFor();
   assert.equal(await action(visitor, 'replan').count(), 0);
   await action(visitor, 'item').waitFor();
   for (const patch of [{revision: 'private'}, {refs: [...walk.share.refs].reverse()}]) {
@@ -182,6 +207,7 @@ async function exercise(sender, visitor) {
   }
   assert.equal(await backup(visitor), other);
   assert.equal(await backup(sender), before);
+  return transfer.url;
 }
 
 const restricted = [
@@ -210,7 +236,8 @@ try {
   const sender = await device(browser, sample);
   const visitor = await device(browser, sample);
   try {
-    await exercise(sender, visitor);
+    const url = await exercise(sender, visitor);
+    await checkLanding(browser, sample, url);
     await checkRestricted(browser, sample);
     assert.deepEqual(failures, []);
   } catch (error) {
@@ -218,7 +245,7 @@ try {
     console.error(failures);
     throw error;
   }
-  console.log(JSON.stringify({fixture: 'paper', manifest: sample.pin.manifest.sha256, contexts: 2, restricted: restricted.length,
+  console.log(JSON.stringify({fixture: 'paper', manifest: sample.pin.manifest.sha256, contexts: 4, landingFaultDetected: true, restricted: restricted.length,
     sharing: ['walk', 'travel', 'preview', 'replan', 'back', 'reload', 'expired', 'withdrawn', 'invalid', 'privacy']}));
 } finally {
   await browser.close();

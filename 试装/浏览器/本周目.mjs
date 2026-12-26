@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {launch, listen, stop} from './本机服务.mjs';
+import {dropCancellations, substitute} from './故障样例.mjs';
 import {installed, programVersion} from '../../辅助/程序包.mjs';
 
 const [adapter] = process.argv.slice(2);
@@ -158,6 +159,33 @@ async function simultaneousEdits(browser) {
   await page.close();
 }
 
+async function cancellation(browser) {
+  for (const broken of [false, true]) {
+    const context = await browser.newContext();
+    try {
+      if (broken) await substitute(context, '**/progress/file.js', dropCancellations);
+      const page = await context.newPage();
+      await open(page);
+      assert.equal(await page.evaluate(mark => edit(mark), seed), 'saved');
+      const old = await page.evaluate(() => store.exportText());
+      assert.equal(await page.evaluate(mark => edit(mark), {...seed, value: false}), 'saved');
+      assert.equal(await page.evaluate(mark => edit(mark), gate), 'saved');
+      await open(page);
+      assert.equal(await page.evaluate(mark => read(mark), gate), true);
+      const result = await page.evaluate(async ({old, seed}) => {
+        const before = read(seed);
+        const {status} = await store.save(merge(old));
+        return {before, status, after: read(seed)};
+      }, {old, seed});
+      assert.deepEqual(result, broken ? {before: null, status: 'saved', after: true} :
+        {before: false, status: 'unchanged', after: false});
+      console.log(JSON.stringify({broken, ...result}));
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 async function isolation(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -191,7 +219,7 @@ const server = await listen(req => {
 let browser;
 try {
   browser = await launch();
-  for (const scenario of [failedSave, twoTabs, simultaneousEdits, isolation]) {
+  for (const scenario of [failedSave, twoTabs, simultaneousEdits, isolation, cancellation]) {
     await scenario(browser);
     console.log(browser.version(), programVersion, scenario.name, 'passed');
   }
