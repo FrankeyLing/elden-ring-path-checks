@@ -427,6 +427,68 @@ async function methods(url) {
   await page.close();
 }
 
+async function continuation(url) {
+  const page = await open({width: 1180, height: 850});
+  const flame = 'spell_the_flame_of_frenzy';
+  const shield = 'weapon_flame_crest_wooden_shield';
+  const target = 'site-062f670605a773c622e9';
+  const start = 'site-21193476b30879473988';
+  const at = (item, site) => url + '?page=guide&item=' + item + '&site=' + site;
+  const check = (name, text) => byAction(page, name).filter({hasText: text}).waitFor();
+  await page.goto(at(flame, target));
+  await byAction(page, 'todo').click();
+  await check('todo', '移出待办');
+  await page.goto(at(shield, start));
+  await byAction(page, 'claim').click();
+  await check('claim', '撤销领取');
+  await byAction(page, 'nearby').click();
+  const candidates = page.locator('[data-action="junction"]');
+  const top = candidates.first();
+  await top.waitFor();
+  const first = await top.innerText();
+  for (const text of ['211 米', '癫火', '待办', '64 米', '第 3 个标记', '54 米']) assert(first.includes(text), text);
+  assert.match(await candidates.nth(1).innerText(), /23 米 · 蘑菇/);
+  const glass = await candidates.filter({hasText: '玻璃碎片'}).allInnerTexts();
+  assert.equal(glass.length, 2);
+  assert.notEqual(glass[0], glass[1]);
+  await top.click();
+  await byAction(page, 'follow').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('item'), shield);
+  await capture(page, 'junction');
+  const stand = id => page.locator('[data-action="standing"][data-id="' + id + '"]');
+  await stand('grace').click();
+  await check('junction', '173 米');
+  assert.doesNotMatch(await top.innerText(), /折返|节省/);
+  await stand('here').click();
+  await stand('grace').click();
+  await check('junction', '173 米');
+  await stand('here').click();
+  await check('junction', '211 米');
+  await byAction(page, 'more').click();
+  await page.locator('#page .secondary').filter({hasText: '已查 42 /'}).waitFor();
+  await top.click();
+  await byAction(page, 'follow').click();
+  await page.getByRole('heading', {name: '在岔口接上金色线'}).waitFor();
+  const address = new URL(page.url()).searchParams;
+  assert.equal(address.get('via'), start);
+  assert.equal(address.get('site'), target);
+  assert.equal(address.get('item'), flame);
+  await capture(page, 'continuation');
+  await byAction(page, 'claim').click();
+  await check('claim', '撤销领取');
+  await page.reload();
+  await check('claim', '撤销领取');
+  await page.goto(at(shield, start));
+  await byAction(page, 'nearby').click();
+  await top.waitFor();
+  assert.equal(await candidates.filter({hasText: '癫火'}).count(), 0);
+  await page.locator('nav [data-action="cycle"]').click();
+  await page.locator('.todo [data-action="item"]').filter({hasText: '癫火'}).click();
+  await check('todo', '移出待办');
+  report.cases.push('todo-before-nearest', 'grace-recalculation', 'junction-preview', 'verified-turn', 'claim-exclusion');
+  await page.close();
+}
+
 async function opportunities(url) {
   const context = await browser.newContext({viewport: {width: 1180, height: 820}});
   const a = await open(null, context);
@@ -595,7 +657,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  for (const check of [collect, continuation, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
