@@ -5,10 +5,13 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+from runpy import run_path
 import unittest
 
 from data_maintenance import changes, contract, dependencies, identity
-from test_service import context, route
+from routing.graph import RouteGraph
+
+route = run_path(str(Path(__file__).resolve().parents[1] / "scripts/history.py"))["route"]
 
 
 def batch(key, *operations):
@@ -51,10 +54,10 @@ class Changes(unittest.TestCase):
         edges = {edge["id"]: edge for edge in case["edges"]}
 
         def taken(available):
-            state = context(case["nodes"], available)
+            state = RouteGraph(case["nodes"], available, {})
             result = route(state, case["originNodeId"], case["targetNodeId"])
-            self.assertEqual(result["navigation"]["state"], "reachable")
-            return [edge["edgeId"] for edge in result["navigation"]["edges"]]
+            self.assertEqual(result["state"], "reachable")
+            return result["edges"]
 
         primary = [key for key, edge in edges.items() if edge["roadId"] == case["removedRoadId"]]
         alternate = [key for key, edge in edges.items() if edge["roadId"] == case["alternateRoadId"]]

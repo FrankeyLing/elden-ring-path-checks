@@ -6,15 +6,18 @@ import argparse
 from pathlib import Path
 import platform
 from importlib.metadata import distribution
+from runpy import run_path
+from types import SimpleNamespace
 
 from data_maintenance.release_records import (
     GRAPH, PROFILES, checked_candidate, digest, identity, read, report_path, require, verify_report, write,
 )
 from routing.graph import RouteGraph
-from routing.planner import plan_route
 from scripts.snapshot_reader import sha256_file, within
 
 REFERENCES = "data/v1/entities/route-map-anchor-bindings.json"
+ADAPTER = Path(__file__).with_name("history.py")
+history = SimpleNamespace(**run_path(str(ADAPTER)))
 
 
 CASES = {
@@ -35,10 +38,17 @@ def installed_digest(name, version):
 
 
 def revisions(candidate, case_file):
+    package = history.program_package()
+    sources = [package / "package.json", *sorted((package / "dist").rglob("*.js"))]
+    require(len(sources) > 1, "No installed program modules")
     return {
-        "program": installed_digest("elden-ring-path-runtime", candidate["programVersion"]),
+        "program": digest({
+            "runtime": installed_digest("elden-ring-path-runtime", candidate["programVersion"]),
+            "planner": {p.relative_to(package).as_posix(): sha256_file(p) for p in sources},
+        }),
         "tools": installed_digest("elden-ring-path-tools", candidate["toolVersion"]),
-        "tests": digest({"script": sha256_file(Path(__file__)), "cases": sha256_file(case_file)}),
+        "tests": digest({"script": sha256_file(Path(__file__)), "cases": sha256_file(case_file),
+                         "adapter": sha256_file(ADAPTER)}),
         "data": candidate["snapshotId"],
     }
 
@@ -73,9 +83,11 @@ def check(root, candidate, config, plan, scope):
     case_file = CHECKS / CASES[scope]
     scenarios = read(case_file)["cases"]
     require(len(scenarios) == (4 if scope == "fixture" else 2), "Incomplete expectation set")
-    for case in scenarios:
-        result = plan_route(graph, origin=case["origin"], target_node=case["target"],
-                            active_condition_ids=case["conditions"], exclusive_groups=profiles["exclusiveConditionGroups"])
+    inputs = [history.query(graph, case["origin"], case["target"], case["conditions"],
+                            groups=profiles["exclusiveConditionGroups"], keys=int("key" in case["conditions"]))
+              for case in scenarios]
+    replies = history.replay(graph.nodes.values(), graph.edges, inputs)
+    for case, result in zip(scenarios, replies, strict=True):
         state = "reachable" if case["edges"] else "unreachable"
         actual = {key: result[key] for key in ("state", "edges", "blockedEdges")}
         ok = actual["state"] == state and actual["edges"] == case["edges"]

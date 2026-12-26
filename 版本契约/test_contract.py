@@ -1,4 +1,6 @@
-"""Check route requests and their response states. 核对行程请求与返回状态。"""
+"""Read archived route envelopes without invoking a retired service.
+使用兼容读取器核对存档中的路线请求与返回状态。
+"""
 
 import json
 import unittest
@@ -202,6 +204,12 @@ class RouteRequests(unittest.TestCase):
             {"id": "t-cond-badref", "expression": "t-cond-undefined"}, definitions={})
         self.assertEqual(missing.get("state"), cc.UNKNOWN)
         self.assertEqual(missing.get("reason"), "condition_bad_reference")
+
+    def test_archived_acquisition_and_navigation_states(self):
+        self.assertEqual(rc.STATUS_MAPPING["unreachable", None], "unreachable")
+        for state, status in (("satisfied", "ok"), ("unsatisfied", "acquisition_blocked"),
+                              ("unknown", "acquisition_unknown"), ("consumed", "acquisition_consumed")):
+            self.assertEqual(rc.STATUS_MAPPING["reachable", state], status)
 
     def test_response_states(self):
         ok_envelope = {

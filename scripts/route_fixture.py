@@ -5,8 +5,7 @@ from pathlib import Path
 
 from scripts.snapshot_reader import active_artifact_path_from_manifest, load_active_artifact_manifest
 from routing.graph import RouteGraph
-from routing.runtime import RuntimeContext
-from routing.service import plan
+from history import route
 
 
 def parse_records(lines):
@@ -93,19 +92,8 @@ class RouteFixture:
         graph = json.loads(self.artifact("data/v1/graph-v1.json").read_bytes())
         profiles = json.loads(self.artifact("data/v1/route-profiles.json").read_bytes())
         self.groups = profiles["exclusiveConditionGroups"]
-        self.context = RuntimeContext(
-            graph=RouteGraph.from_mapping(graph),
-            scenario=graph,
-            conditions=graph["conditions"],
-            snapshot_id=manifest["snapshotId"],
-            rules_version=manifest["rulesVersion"],
-            activation_sequence=manifest["activationSequence"],
-        )
-        self.version = {
-            "expectedSnapshotId": manifest["snapshotId"],
-            "expectedRulesVersion": manifest["rulesVersion"],
-            "expectedActivationSequence": manifest["activationSequence"],
-        }
+        self.graph = RouteGraph.from_mapping(graph)
+        self.scenario = graph
         packages = json.loads(self.artifact("data/v1/packages/manifest.json").read_bytes())["packages"]
         if len({p["id"] for p in packages}) != 13 or len(packages) != 13:
             raise ValueError("Expected thirteen distinct packages")
@@ -118,15 +106,7 @@ class RouteFixture:
             self.packages[entry["id"]] = records
         self.owners = verify_packages(graph, self.packages)
 
-    def request(self, start, target, conditions):
-        request = {
-            "schema": "formal-route-request@1",
-            "requestId": "regression:published-route",
-            **self.version,
-            "originNodeId": start,
-            "target": {"kind": "node", "nodeId": target},
-            "worldState": {"facts": {}, "phases": {}, "knownEntityIds": [], "legacyBaseConditionIds": conditions},
-            "travel": {"profileId": "physical_no_fast_travel", "activatedGraceIds": [], "simulateAllGraces": False},
-            "preferenceId": "balanced",
-        }
-        return plan(request, self.context, exclusive_groups=self.groups)
+    def request(self, start, target, conditions, *, graph=None):
+        if graph is None:
+            graph = self.graph
+        return route(graph, start, target, conditions, groups=self.groups)

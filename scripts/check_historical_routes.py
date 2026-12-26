@@ -6,6 +6,8 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+from runpy import run_path
+from types import SimpleNamespace
 
 from routing.graph import RouteGraph
 from scripts.diagnose_evidence import Evidence
@@ -132,9 +134,11 @@ def verify(root: Path, scenarios_path: Path, reviews_path: Path):
         return json.loads(path.read_bytes())
 
     graph = check_graph(read("graph-v1.json"))
+    history = SimpleNamespace(**run_path(str(Path(__file__).with_name("history.py"))))
     connected = {edge[field] for edge in graph.edges for field in ("from", "to")}
     routes = read("entities/formal-composable-acquisition-routes-v5.json")
     withdrawn = {}
+    isolated = {}
     for scenario in scenarios:
         key = scenario["scenarioId"]
         if key not in ROUTES:
@@ -147,8 +151,17 @@ def verify(root: Path, scenarios_path: Path, reviews_path: Path):
         else:
             _require(graph.has_node(old[0]), f"{key}: isolated endpoint missing")
             proof = _review(scenario, reviews)
+            state = scenario["state"]
+            isolated[key] = history.query(graph, scenario["origin"]["nodeId"], old[0],
+                                          state["activeConditionIds"], world={"facts": state["knownFacts"]})
         withdrawn[key] = {"original": old[0], "evidence": proof}
     assert_equal(set(withdrawn), set(ROUTES), "withdrawal cases")
+    assert_equal(len(isolated), 2, "Patches before and after opening his shop")
+    answers = history.replay(graph.nodes.values(), graph.edges, list(isolated.values()))
+    for key, answer in zip(isolated, answers, strict=True):
+        assert_equal(answer["state"], "unreachable", key)
+        assert_equal(answer["edges"], [], key)
+        withdrawn[key]["replay"] = answer["state"]
     return {
         "schema": "historical-routes@1",
         "snapshotId": evidence.manifest["snapshotId"],

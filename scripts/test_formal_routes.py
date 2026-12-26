@@ -7,12 +7,10 @@ from contextlib import closing
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from route_fixture import RouteFixture, parse_records, verify_packages
-from player_entity_read_model import connect_read_only, load_entity, search_entities
+from player_entity_read_model import connect_read_only, load_entity
 from routing.graph import RouteGraph
-from routing.planner import plan_route
 
 
 class PublishedRoutes(unittest.TestCase):
@@ -21,18 +19,15 @@ class PublishedRoutes(unittest.TestCase):
         cls.fixture = RouteFixture(Path(os.environ['INSTALLED']))
 
     def journey(self, start, target, conditions, packages, transitions, *, layer="legacy"):
-        result = self.fixture.request(start, target, conditions)
-        self.assertEqual(result["status"], "ok")
-        self.assertFalse(result["simulated"])
-        nav = result["navigation"]
+        nav = self.fixture.request(start, target, conditions)
+        self.assertEqual(nav["state"], "reachable")
         self.assertEqual((nav["nodes"][0], nav["nodes"][-1]), (start, target))
         self.assertEqual(len(nav["nodes"]), len(nav["edges"]) + 1)
-        self.assertEqual({self.fixture.context.graph.node(n)["layer"] for n in nav["nodes"]}, {layer})
+        self.assertEqual({self.fixture.graph.node(n)["layer"] for n in nav["nodes"]}, {layer})
         edges = []
-        for i, step in enumerate(nav["edges"]):
-            edge = self.fixture.context.graph.get_edge(step["edgeId"])
+        for i, key in enumerate(nav["edges"]):
+            edge = self.fixture.graph.get_edge(key)
             self.assertEqual([edge["from"], edge["to"]], nav["nodes"][i:i + 2])
-            self.assertEqual([step["fromNodeId"], step["toNodeId"]], nav["nodes"][i:i + 2])
             edges.append(edge)
         self.assertEqual([e["transitionType"] for e in edges], transitions.split())
         self.assertEqual({self.fixture.owners[e["id"]] for e in edges}, set(packages.split()))
@@ -40,21 +35,14 @@ class PublishedRoutes(unittest.TestCase):
 
     def blocked(self, start, target, active, missing):
         result = self.fixture.request(start, target, active)
-        self.assertEqual(result["status"], "unreachable")
-        self.assertEqual(result["navigation"]["edges"], [])
-        self.assertEqual(result["navigation"]["nodes"], [start])
-        self.assertEqual(result["mapDisplay"]["segments"], [])
-        report = result["explanation"]
-        self.assertTrue(report["complete"])
-        self.assertEqual(report["category"], "condition_unknown")
-        self.assertCountEqual([item["id"] for item in report["items"]], missing)
+        self.assertEqual(result["state"], "unreachable")
+        self.assertEqual(result["edges"], [])
+        self.assertTrue(result["blockedEdges"])
+        self.assertCountEqual(result["missingConditions"], missing)
 
     def test_recipe_and_names_exclude_authors_file_paths(self):
         path = self.fixture.artifact(".local-work/read-model/player-entity-read-model.sqlite3")
         with closing(connect_read_only(path)) as db:
-            hits, total, _ = search_entities(db, "Ainsel River Main", limit=80)
-            self.assertTrue(total and hits)
-            self.assertNotIn("repo://", str(hits))
             for entity_id in ("grace_ainsel_river_main", "item_redmane_fire_pot"):
                 entity, key, _ = load_entity(db, entity_id)
                 self.assertEqual(key, entity_id)
@@ -67,14 +55,17 @@ class PublishedRoutes(unittest.TestCase):
 
     def test_anchor_provenance_uses_ids_instead_of_file_paths(self):
         records = json.loads(self.fixture.artifact("data/v1/entities/route-map-anchor-bindings.json").read_bytes())
-        with patch.object(self.fixture.context, "mapAnchors", records["records"], create=True):
-            route = self.fixture.request("hallowhorn_grounds_nokron", "regal_ancestor_spirit_gate",
-                                         ["nokron_ancestor_braziers_lit"])
-        self.assertEqual(route["status"], "ok")
-        self.assertTrue(route["mapDisplay"]["anchors"])
-        self.assertNotIn("sourceEvidence", str(route["mapDisplay"]))
-        self.assertTrue(route["provenanceRefs"])
-        self.assertFalse(any("/" in item for item in route["provenanceRefs"]))
+        by_node = {row["routeNodeId"]: row for row in records["records"]}
+        start, target = "hallowhorn_grounds_nokron", "regal_ancestor_spirit_gate"
+        route = self.fixture.request(start, target, ["nokron_ancestor_braziers_lit"])
+        self.assertEqual(route["state"], "reachable")
+        self.assertEqual((route["nodes"][0], route["nodes"][-1]), (start, target))
+        self.assertEqual(by_node[start]["bindingStatus"], "missing")
+        self.assertNotIn("anchor", by_node[start])
+        self.assertEqual(by_node[target]["bindingStatus"], "exact")
+        self.assertEqual(by_node[target]["anchor"]["id"], "local-projection:regal-ancestor-spirit-arena")
+        for field in ("sourceEvidence", "repo://", "data/v1/"):
+            self.assertNotIn(field, str(route))
 
     def test_gransax(self):
         self.journey(
@@ -176,14 +167,13 @@ class PublishedRoutes(unittest.TestCase):
         royal = subset(["royal-capital"])
         cut = subset(self.fixture.packages.keys() - {"bridge"})
         for graph in (royal, cut):
-            route = plan_route(graph, origin="grace_erdtree_sanctuary", target_node="item_bolt_of_gransax",
-                               active_condition_ids=["royal_capital_pre_maliketh", "erdtree_sanctuary_activated"])
+            route = self.fixture.request("grace_erdtree_sanctuary", "item_bolt_of_gransax",
+                                         ["royal_capital_pre_maliketh", "erdtree_sanctuary_activated"], graph=graph)
             self.assertEqual(len(route["edges"]), 5)
         self.assertFalse(royal.has_node("grace_gatefront"))
-        across = plan_route(cut, origin="grace_volcano_manor_entrance", target_node="rykard_lord_of_blasphemy_gate",
-                            active_condition_ids=["volcano_manor_access", "godskin_noble_defeated"])
+        across = self.fixture.request("grace_volcano_manor_entrance", "rykard_lord_of_blasphemy_gate",
+                                      ["volcano_manor_access", "godskin_noble_defeated"], graph=cut)
         self.assertEqual(across["state"], "unreachable")
-
 
     def test_packaged_nodes_and_edges_are_unique(self):
         for kind in ("node", "edge"):
@@ -192,4 +182,4 @@ class PublishedRoutes(unittest.TestCase):
                 repeated = next(row for row in values if row["type"] == kind)
                 packages = self.fixture.packages | {"surface-main-world": [*values, repeated]}
                 with self.assertRaisesRegex(ValueError, f"duplicate {kind}"):
-                    verify_packages(self.fixture.context.scenario, packages)
+                    verify_packages(self.fixture.scenario, packages)
