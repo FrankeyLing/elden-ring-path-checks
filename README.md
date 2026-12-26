@@ -4,10 +4,10 @@
 
 ## 最小场景
 
-请准备 Node.js 22.18 或更新版本，并从程序发行物取得与测试目标匹配的安装包。请按发行记录核对安装包摘要。运行以下命令时，`PROGRAM_ARCHIVE` 指向该安装包的绝对路径。
+请准备 Node.js 22.18 或更新版本，并从程序发行物取得与测试目标匹配的安装包。请按发行记录核对安装包摘要。以下命令中的 `PROGRAM_ARCHIVE` 指向该安装包的绝对路径。请将 `NEW_CACHE` 指向独立的空目录，避免命中同版号的旧安装包。
 
 ```sh
-npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false "$PROGRAM_ARCHIVE"
+npm install --cache "$NEW_CACHE" --no-save --ignore-scripts --no-audit --no-fund --package-lock=false "$PROGRAM_ARCHIVE"
 npm test
 ```
 
@@ -23,11 +23,14 @@ npm test
 
 ## 本地版本切换
 
-本机要使用 Python 3.12 或更新版本，并在独立环境中从本地发行目录安装运行包与工具包。安装器会按本仓的版本和摘要清单核验两份文件。`RUINS` 是从工具发行物单独取出的 `examples/forsaken-ruins` 目录，包含制作配方、规则、路网及试装配置。`NEW_OUTPUT` 必须指向尚不存在的目录，因为测试会在这里启动两个中断演练。
+请用 Python 3.12 或更新版本创建空环境，装入本地发行目录 `WHEELS` 里的运行包和工具包。命令中的 `CHECK_PYTHON` 指向新环境的解释器，`PROGRAM_DIGEST` 来自受信的程序发行记录。安装器在环境外运行，这样检查程序就能拒绝环境内的任何额外脚本。`RUINS` 是从工具发行物单独取出的 `examples/forsaken-ruins` 目录，包含制作配方、规则、路网及试装配置。`NEW_OUTPUT` 必须指向尚不存在的目录，因为测试会在这里启动两个中断演练。
 
 ```sh
-python -I -B -m pip install --no-index --find-links "$WHEELS" --require-hashes -r requirements.txt
-python -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --config "$RUINS/config.json" --out "$NEW_OUTPUT"
+python -I -B -m venv --without-pip "$NEW_ENV"
+python -I -B -m pip --python "$CHECK_PYTHON" install --no-cache-dir --no-compile --no-index --find-links "$WHEELS" --require-hashes -r requirements.txt
+"$CHECK_PYTHON" -I -B -X utf8 scripts/check_packages.py --wheels "$WHEELS" --lock requirements.txt --app . --archive "$PROGRAM_ARCHIVE" --sha256 "$PROGRAM_DIGEST"
+"$CHECK_PYTHON" -I -B -X utf8 -m unittest discover -s scripts -p test_packages.py
+"$CHECK_PYTHON" -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --config "$RUINS/config.json" --out "$NEW_OUTPUT"
 ```
 
 脚本先按外部配方生成封印样例，再用[独立预期](数据检查/盖利德/荒废废墟/托莉娜剑/封印与石门.json)核对耗钥匙和受阻位置。第二次制作只更换一个标记，便于核对版本和撤回范围。每代都必须拒绝有一项未通过的验收记录。
@@ -36,9 +39,11 @@ python -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --con
 
 若中途失败，可先查看 `install/ruins-first` 和 `install/ruins-second` 中的计划、验收报告和签收凭据，再对照 `install/.local-work/data-maintenance/transactions` 中的切换记录。
 
+包校验失败时必须停止签收。[校验器](scripts/check_packages.py)会逐字节比较安装目录、解包结果和两份文件清单，并核对每个模块实际解析到的路径。同一命名空间下可以有不同文件，但每个文件只能由一份安装包提供。安装后应始终使用 `-B` 运行，防止字节码缓存混入核验目录。
+
 ## 路线请求、通行条件与历史端点
 
-安装上述两个发行包后，第一条命令可直接运行。第二条命令会检验一个已启用的历史版本，具体输入见[测试迁移表](迁移.md)。
+请激活上一步创建的独立环境，再运行以下命令。第二条命令会检验一个已启用的历史版本，具体输入见[测试迁移表](迁移.md)。
 
 ```sh
 python -I -B -X utf8 -m unittest discover -s 版本契约 -v
