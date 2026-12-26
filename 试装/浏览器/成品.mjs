@@ -486,9 +486,15 @@ async function continuation(url) {
   const first = await top.innerText();
   for (const text of ['211 米', '癫火', '待办', '64 米', '第 3 个标记', '54 米']) assert(first.includes(text), text);
   assert.match(await candidates.nth(1).innerText(), /23 米 · 蘑菇/);
-  const glass = await candidates.filter({hasText: '玻璃碎片'}).allInnerTexts();
-  assert.equal(glass.length, 2);
-  assert.notEqual(glass[0], glass[1]);
+  const glass = candidates.filter({hasText: '玻璃碎片'});
+  const glassRows = await glass.evaluateAll(rows => rows.map(row => [
+    row.dataset.id, row.querySelector('strong').innerText, row.querySelector('small').innerText.split(' · ')[0],
+  ]));
+  assert.deepEqual(glassRows, [
+    ['site-016f89621d1d5ab6d522/item_glass_shard', '约 40 米 · 玻璃碎片', '「病村外」西南侧'],
+    ['site-4420eaab6bfa016edaca/item_glass_shard', '约 40 米 · 玻璃碎片', '「病村外」南侧'],
+    ['site-c29040e754178439bd54/item_glass_shard', '约 49 米 · 玻璃碎片', '「病村外」西南侧'],
+  ]);
   await top.click();
   await byAction(page, 'follow').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('item'), shield);
