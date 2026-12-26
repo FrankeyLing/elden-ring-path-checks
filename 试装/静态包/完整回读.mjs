@@ -9,17 +9,20 @@ import {checkProjection, checkTrace} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
 const [first, other, inventory, inventoryHash, manifestHash, catalogHash,
-  option, reference, referenceHash, categoryOption, categoryFile, categoryHash] = args;
+  option, reference, referenceHash, categoryOption, categoryFile, categoryHash,
+  reviewOption, before, after, reviewHash] = args;
 const digests = [inventoryHash, manifestHash];
 if (catalogHash !== undefined) digests.push(catalogHash);
 if (reference !== undefined) digests.push(referenceHash);
 if (categoryFile !== undefined) digests.push(categoryHash);
-const compareArchive = option === '--against'
-  && (args.length === 9 || (args.length === 12 && categoryOption === '--categories'));
+if (reviewHash !== undefined) digests.push(reviewHash);
+const compareCategories = categoryOption === '--categories' &&
+  (args.length === 12 || (args.length === 16 && reviewOption === '--bell-review'));
+const compareArchive = option === '--against' && (args.length === 9 || compareCategories);
 assert(([5, 6].includes(args.length) || compareArchive)
   && args.every(value => value.length > 0)
   && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256]]]');
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256 [--bell-review OLD_AUDIT NEW_AUDIT AUDIT_SHA256]]]]');
 const roots = other === '--single' ? [first] : [first, other];
 const inputs = reference ? [...roots, reference] : roots;
 const directories = new Set();
@@ -101,8 +104,9 @@ if (reference) {
     table = JSON.parse(bytes);
     assert(table);
   }
-  const counts = await checkProjection(candidate, baseline, table);
-  projection = {reference: baseline.edition.version, categoryHash, ...counts};
+  const review = reviewHash && {before, after, hash: reviewHash};
+  const counts = await checkProjection(candidate, baseline, table, review);
+  projection = {reference: baseline.edition.version, categoryHash, reviewHash, ...counts};
   launchItems = counts.launchItems;
 } else {
   launchItems = await checkItems(await edition.registry('player-sources'));

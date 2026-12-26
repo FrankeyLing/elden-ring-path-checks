@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
+import {withBellReview} from './孪生老妪.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
@@ -145,7 +146,7 @@ export function checkCategories(current, old, table) {
   return counts;
 }
 
-export async function checkProjection(candidate, baseline, table) {
+export async function checkProjection(candidate, baseline, table, review) {
   const {edition, manifest} = candidate;
   const old = baseline.edition;
   assert.equal(manifest.projection, 'player');
@@ -162,10 +163,12 @@ export async function checkProjection(candidate, baseline, table) {
     }
   }
   const catalog = await old.registry('catalog');
-  const categories = table ? checkCategories(await edition.registry('catalog'), catalog, table) : undefined;
+  const sources = await old.registry('player-sources');
+  const expected = review ? await withBellReview(catalog, sources, review) : catalog;
+  const categories = table ? checkCategories(await edition.registry('catalog'), expected, table) : undefined;
   const launchItems = await checkKeys(catalog.items.map(row => row.id));
   const routes = new Map();
-  const counts = checkSources(await edition.registry('player-sources'), await old.registry('player-sources'), catalog, routes);
+  const counts = checkSources(await edition.registry('player-sources'), sources, catalog, routes);
   const bookmarks = await checkBookmarks(edition, old);
   const graces = await old.registry('grace-walks');
   const variants = checkGraces(routes, graces);
