@@ -158,7 +158,7 @@ try {
   await page.goto(saved);
   await page.getByRole('button', {name: '撤销领取'}).waitFor();
   await page.locator('nav [data-action="cycle"]').click();
-  await page.getByText('已领取 1 组奖励').waitFor();
+  await page.locator('#page').getByText('已领取 1 组奖励').waitFor();
   await page.screenshot({path: join(destination, 'restored.png')});
   assert.equal(new URL(page.url()).origin, origin);
   report.cases.push('restart-same-origin');
