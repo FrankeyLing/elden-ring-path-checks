@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {openTrial} from '../../辅助/试装.mjs';
 import {performance} from 'node:perf_hooks';
+import {verifyGrants} from './领取关系.mjs';
 import {createCatalog, openCatalog} from '@elden-ring-path/program/catalog';
 import {digest} from '@elden-ring-path/program/release';
 import {programVersion} from '../../辅助/程序包.mjs';
@@ -69,16 +70,16 @@ function verify(data, directory) {
   }
   let bookmarks = 0, noMap = 0, tasks = 0, withdrawn = 0;
   const started = performance.now();
+  const grants = verifyGrants(data, directory);
+  // Test the three published order groups independently of the route distances.
+  // 不同取法分组后再比较距离，单独核对三组的先后次序。
+  const rank = method => grants ? ({'复制追忆': 1, '初始装备': 2}[method] ?? 0) : 0;
   const byItem = new Map(data.items.map(item => [item.id, []]));
   for (const source of data.sources) {
     for (const item of source.items) byItem.get(item).push(source);
-    if (source.taskClaimId) {
-      assert(directory.hasClaim(source.taskClaimId));
-      tasks++;
-    }
+    if (source.taskClaimId) tasks++;
     for (const site of source.sites) {
-      assert.deepEqual(directory.itemsAt(site.siteId), source.items, site.siteId);
-      assert(directory.hasClaim(site.claimId), site.claimId);
+      assert.deepEqual(directory.itemsAt(site.siteId), site.eligibleItems ?? source.items, site.siteId);
     }
   }
   for (const item of data.items) {
@@ -91,12 +92,14 @@ function verify(data, directory) {
     if (!found) missing.push(item.id);
     else assert.deepEqual(directory.named(item.id), found.entry, item.id);
 
-    const sources = byItem.get(item.id);
+    const sources = byItem.get(item.id).sort((a, b) => rank(a.method) - rank(b.method));
     if (!sources.length) missingSources.push(item.id);
     assert.deepEqual(directory.sources(item.id).map(row => row.sourceId), sources.map(row => row.sourceId), item.id);
     const expected = new Map();
     for (const row of sources) {
-      for (const site of row.sites) expected.set(site.siteId, {site, sourceId: row.sourceId});
+      for (const site of row.sites) {
+        if (!site.eligibleItems || site.eligibleItems.includes(item.id)) expected.set(site.siteId, {site, sourceId: row.sourceId});
+      }
     }
     const choices = directory.choices(item.id);
     if (!choices.length) noMap++;
@@ -110,8 +113,8 @@ function verify(data, directory) {
         indexes.pages++;
       }
     }
-    let last = 0;
-    for (const {target, site} of choices) {
+    let last = 0, group = 0;
+    for (const {target, site, source, recordId} of choices) {
       const row = expected.get(site.siteId);
       assert(row, site.siteId);
       expected.delete(site.siteId);
@@ -122,11 +125,15 @@ function verify(data, directory) {
         assert.deepEqual(directory.getBySite(item.id, site.siteId)?.target, target);
         indexes.sites++;
       }
-      assert(site.access.meters >= last, site.siteId);
+      const next = grants ? rank(source.method) : 0;
+      if (grants) assert.equal(recordId, directory.getBySite(item.id, site.siteId).recordId);
+      assert(next >= group && (next > group || site.access.meters >= last), site.siteId);
+      group = next;
       last = site.access.meters;
       const saved = directory.bookmark([target.sourceId, target.siteId, target.itemId].join('~'));
       assert.equal(saved.state, 'resolved', target.siteId);
       assert.deepEqual(saved.value.target, target);
+      assert.equal(saved.value.recordId, recordId);
       assert.deepEqual(saved.value.site.position, row.site.position);
       if (++bookmarks % 10000 === 0) console.error('Verified bookmarks', bookmarks);
     }
@@ -145,7 +152,7 @@ function verify(data, directory) {
   durations.sort((a, b) => a - b);
   return {searched: durations.length, missing, missingSources, limitMs, overdue, indexes,
     p95Ms: durations[Math.ceil(durations.length * .95) - 1], maxMs: durations.at(-1),
-    bookmarks, taskSources: tasks, itemsWithoutMapChoices: noMap, withdrawn,
+    grants, bookmarks, taskSources: tasks, itemsWithoutMapChoices: noMap, withdrawn,
     elapsedMs: Math.round(performance.now() - started)};
 }
 

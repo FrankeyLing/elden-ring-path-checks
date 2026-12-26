@@ -1,3 +1,4 @@
+import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import assert from 'node:assert/strict';
 import { readFile, readdir, realpath, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -87,7 +88,7 @@ assert.equal(statistics.packs, packs.size);
 for (const root of roots) {
   assert.deepEqual((await readdir(root)).sort(), ['manifest.json', 'objects']);
   assert((await lstat(join(root, 'objects'))).isDirectory(), 'Linked object directory');
-  assert.deepEqual(new Set(await readdir(join(root, 'objects'))), expected);
+  checkUniqueKeys(await readdir(join(root, 'objects')), expected, 'asset');
 }
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;

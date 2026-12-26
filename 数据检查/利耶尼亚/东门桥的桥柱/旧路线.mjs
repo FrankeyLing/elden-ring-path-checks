@@ -1,3 +1,4 @@
+import {checkUniqueKeys} from '../../../辅助/逐项核对.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {digest} from '@elden-ring-path/program/release';
@@ -21,7 +22,7 @@ const routes = {...walk.routes, ...walk.partialRoutes};
 const sites = {...walk.sites, ...walk.partialSites};
 assert.equal(Object.keys(routes).length, Object.keys(walk.routes).length + Object.keys(walk.partialRoutes).length);
 assert.equal(Object.keys(sites).length, Object.keys(walk.sites).length + Object.keys(walk.partialSites).length);
-assert.deepEqual(new Set(Object.keys(routes)), new Set(Object.values(sites)));
+checkUniqueKeys(Object.keys(routes), Object.values(sites), 'route');
 
 // Two blocked placements and a replaced start occur explicitly in the original tests.
 // 旧测试明确保留了两处受阻地点及一条已经换过起点的路线。
