@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
+import {join, extname, resolve} from 'node:path';
+import {launch, listen, stop} from './本机服务.mjs';
+
+const [webRoot, packRoot, out, mode = 'local'] = process.argv.slice(2);
+assert(out && ['local', 'dual'].includes(mode));
+const web = realpathSync(webRoot);
+const pack = realpathSync(packRoot);
+const report = {mode, cases: [], failures: [], bytes: 0};
+mkdirSync(out, {recursive: true});
+const mime = {'.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css'};
+const calls = [];
+function serve(base, key) {
+  const path = join(base, key);
+  assert.equal(realpathSync(path), path);
+  return {key, body: readFileSync(path), mime: mime[extname(key)] ?? 'application/octet-stream'};
+}
+
+let player, resources, browser;
+const pages = [];
+const prefix = '/atlas/';
+const configuration = JSON.parse(readFileSync(join(web, 'launch.json')));
+const manifest = JSON.parse(readFileSync(join(pack, 'manifest.json')));
+const routeKey = 'walk-716a2cb91ce4d9';
+function getAsset(req, res) {
+  if (!/^\/data\/(?:manifest\.json|objects\/[a-f0-9]{64}\.bin)$/.test(req.url)) return;
+  if (mode === 'dual') {
+    const origin = 'http://' + player.host;
+    if (req.headers.origin !== origin) return;
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+  return serve(pack, req.url.slice(6));
+}
+
+function getPage(req, res) {
+  const path = new URL(req.url, 'http://' + player.host).pathname;
+  if (mode === 'local' && path.startsWith('/data/')) return getAsset(req, res);
+  if (!path.startsWith(prefix)) return;
+  const key = path.slice(prefix.length) || 'index.html';
+  if (key === 'launch.json' && mode === 'dual') {
+    const body = Buffer.from(JSON.stringify({...configuration, root: 'http://' + resources.host + '/data/'}));
+    return {key, body, mime: mime['.json']};
+  }
+  if (!/^(?:index\.html|launch\.json|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
+  return serve(web, key);
+}
+
+const byAction = (page, key) => page.locator('#page [data-action="' + key + '"]').first();
+async function open(viewport) {
+  const page = await browser.newPage({viewport});
+  pages.push(page);
+  page.on('pageerror', e => report.failures.push(e.message));
+  page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0, 160)); });
+  page.setDefaultTimeout(14000);
+  return page;
+}
+async function capture(page, name) {
+  await page.screenshot({path: join(out, name + '.png'), animations: 'disabled'});
+}
+async function search(page, text) {
+  await page.locator('#search').fill(text);
+  await page.locator('#search').press('Enter');
+  await page.getByRole('heading', {name: text, exact: true}).waitFor();
+  await byAction(page, 'item').waitFor();
+}
+
+async function collect(url) {
+  const page = await open({width: 1440, height: 960});
+  const t = performance.now();
+  await page.goto(url);
+  await page.locator('.erm-map[data-plane="M00"]').waitFor();
+  await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
+  report.mapReadyMs = Math.round(performance.now() - t);
+  report.startBytes = calls.reduce((sum, c) => sum + c.bytes, 0);
+  await capture(page, 'explore');
+  const query = performance.now();
+  await search(page, '锻造石(4)');
+  report.firstQueryMs = Math.round(performance.now() - query);
+  assert.deepEqual(await page.locator('#page .line strong').allTextContents(), ['锻造石【４】', '失色锻造石【４】']);
+  await search(page, '托莉娜剑');
+  await byAction(page, 'item').click();
+  await byAction(page, 'claim').waitFor();
+  await capture(page, 'local');
+  await byAction(page, 'step').nth(0).click();
+  await byAction(page, 'all').waitFor();
+  await page.getByRole('button', {name: '查看石剑钥匙的取法'}).click();
+  await byAction(page, 'preview').waitFor();
+  await page.reload();
+  await byAction(page, 'preview').waitFor();
+  await page.locator('#back').click();
+  await byAction(page, 'all').waitFor();
+  assert.match(await page.locator('#page').innerText(), /第 1 \/ 15 步/);
+  await page.goForward();
+  await byAction(page, 'preview').waitFor();
+  await page.goBack();
+  await byAction(page, 'all').click();
+  report.cases.push('key-return');
+  await page.getByRole('button', {name: '查看最后一步'}).click();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function() {
+      IDBObjectStore.prototype.put = put;
+      throw new DOMException('Test disk full', 'QuotaExceededError');
+    };
+  });
+  await byAction(page, 'claim').click();
+  await page.locator('#pending').waitFor();
+  await capture(page, 'quota');
+  const download = page.waitForEvent('download');
+  await page.locator('#pending [data-action="export"]').click();
+  const exported = readFileSync(await (await download).path(), 'utf8');
+  assert(exported.includes('src-a24e2e2a45e32a0d0230'));
+  await page.locator('[data-action="retry-save"]').click();
+  await page.locator('#pending').waitFor({state: 'hidden'});
+  await page.reload();
+  await page.getByRole('button', {name: '撤销领取'}).waitFor();
+  await page.locator('nav [data-action="cycle"]').click();
+  await page.getByText('已领取 1 组奖励').waitFor();
+  report.cases.push('quota-export-retry');
+  await page.close();
+}
+
+async function interruption(url) {
+  const page = await open({width: 820, height: 1180});
+  await page.goto(url);
+  await page.locator('.erm-map[data-plane="M00"]').waitFor();
+  const {createHash} = await import('node:crypto');
+  const shard = createHash('sha256').update(routeKey).digest('hex').slice(0, 2);
+  const bucket = manifest.resources['routes/' + shard];
+  const row = JSON.parse(readFileSync(join(pack, 'objects', bucket.sha256 + '.bin')))[routeKey];
+  const suffix = row.pack.sha256 + '.bin';
+  let blocked = false;
+  await page.context().route('**/' + suffix, route => {
+    blocked = true;
+    return route.abort();
+  }, {times: 1});
+  await search(page, '托莉娜剑');
+  await byAction(page, 'item').click();
+  await byAction(page, 'retry').waitFor();
+  assert(blocked);
+  const count = calls.length;
+  await byAction(page, 'retry').click();
+  await byAction(page, 'claim').waitFor();
+  assert.deepEqual(calls.slice(count).map(o => o.key), ['objects/' + suffix]);
+  await capture(page, 'tablet');
+  await page.locator('[data-action="collapse"]').click();
+  await page.locator('#resume').waitFor();
+  await capture(page, 'collapsed');
+  await page.locator('#resume').click();
+  report.cases.push('interrupted-pack');
+  await page.close();
+}
+
+async function candidates(url) {
+  const page = await open({width: 1180, height: 820});
+  await page.goto(url);
+  await page.locator('.erm-map[data-plane="M00"]').waitFor();
+  await search(page, '熏火教堂');
+  assert.equal(await page.locator('#page .row').count(), 2);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.action), 'item');
+  await search(page, '黄金树立誓');
+  assert.equal(new Set(await page.locator('#page .line i').allTextContents()).size, 3);
+  await search(page, '细小兽骨');
+  await byAction(page, 'item').click();
+  await byAction(page, 'preview').waitFor();
+  assert.match(await page.locator('#page').innerText(), /5870/);
+  assert.equal(await page.locator('[data-action="preview"]').count(), 30);
+  await byAction(page, 'sites').click();
+  await page.getByText(/本页第 31 至 60 处/).waitFor();
+  const selected = await byAction(page, 'preview').getAttribute('data-id');
+  await byAction(page, 'preview').click();
+  await byAction(page, 'choose').waitFor();
+  await capture(page, 'preview');
+  await byAction(page, 'choose').click();
+  await byAction(page, 'claim').waitFor();
+  await page.goBack();
+  await byAction(page, 'choose').waitFor();
+  assert.equal(await byAction(page, 'choose').getAttribute('data-id'), selected);
+  await page.reload();
+  await byAction(page, 'choose').waitFor();
+  assert.equal(await byAction(page, 'choose').getAttribute('data-id'), selected);
+  report.cases.push('disambiguation', 'paged-restore');
+  await page.close();
+}
+
+async function warning(url) {
+  const page = await open({width: 320, height: 568});
+  await page.goto(url);
+  await page.locator('.erm-map[data-plane="M00"]').waitFor();
+  // Use the real withheld gap in the production component without registering a playable link.
+  // 在正式组件中复现真实断口，不把未核实的路线登记到玩家目录。
+  await page.evaluate(async () => {
+    const {openEdition, webSource} = await import('./core/dist/release/index.js');
+    const ui = await import('./player/views/panel.js');
+    const conf = await (await fetch('./launch.json')).json();
+    const edition = await openEdition(webSource(new URL(conf.root, location.href)), conf.pin);
+    const route = await edition.route('walk-3c427d89892dce', 'grace_scadu_altus_abyssal_woods_abyssal_woods');
+    const [, , , title, hint, next, lost] = route.guide.steps[2];
+    const panel = document.querySelector('#panel');
+    panel.dataset.state = 'reading';
+    document.querySelector('#page').replaceChildren(ui.instruction({title, hint, next, lost, crossing: true}),
+      ui.actions(ui.button('退回上个标记', 'test')));
+  });
+  const body = page.locator('#page');
+  assert.match(await body.innerText(), /高约 5.8 米/);
+  for (const [width, height] of [[320, 568], [568, 320], [390, 844], [844, 390]]) {
+    await page.setViewportSize({width, height});
+    for (const scale of [1, 2]) {
+      await page.evaluate(size => { document.documentElement.style.fontSize = size * 100 + '%'; }, scale);
+      const warning = page.locator('#page .warn');
+      await warning.scrollIntoViewIfNeeded();
+      assert(await page.locator('#layerSelect').isVisible());
+      const inset = await page.locator('#layerSelect').boundingBox();
+      const sheet = await page.locator('#panel').boundingBox();
+      assert(inset.y + inset.height <= sheet.y || inset.x >= sheet.x + sheet.width);
+      assert(await body.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await page.getByRole('button', {name: '退回上个标记'}).click();
+      await capture(page, 'gap-' + width + '-' + scale);
+    }
+  }
+  report.cases.push('height-gap');
+  await page.close();
+}
+
+try {
+  player = await listen(getPage, calls);
+  if (mode === 'dual') resources = await listen(getAsset, calls);
+  browser = await launch();
+  const url = 'http://' + player.host + prefix;
+  for (const check of [collect, interruption, warning, candidates]) await check(url);
+  assert.deepEqual(report.failures, []);
+} catch (error) {
+  report.failures.push(error.message.slice(0, 500));
+  for (const page of pages) if (!page.isClosed()) await capture(page, 'failure');
+  throw error;
+} finally {
+  report.bytes = calls.reduce((sum, c) => sum + c.bytes, 0);
+  report.browser = browser?.version();
+  writeFileSync(resolve(out, 'results.json'), JSON.stringify(report, null, 2));
+  await browser?.close();
+  stop(player, resources);
+  console.log(report);
+}
