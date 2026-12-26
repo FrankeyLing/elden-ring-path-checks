@@ -3,9 +3,10 @@ import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs';
 import {recordParity} from './同序.mjs';
+import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
 
-const [webRoot, packRoot, out, mode = 'local'] = process.argv.slice(2);
+const [webRoot, packRoot, out, mode = 'local', evidence, evidenceHash] = process.argv.slice(2);
 assert(out && ['local', 'dual'].includes(mode));
 const web = realpathSync(webRoot);
 const pack = realpathSync(packRoot);
@@ -13,6 +14,9 @@ const report = {mode, cases: [], failures: [], bytes: 0};
 mkdirSync(out, {recursive: true});
 const calls = [], pages = [];
 const manifest = JSON.parse(readFileSync(join(pack, 'manifest.json')));
+const projected = manifest.projection === 'player';
+assert(projected ? evidence && /^[a-f0-9]{64}$/.test(evidenceHash) : !evidence && !evidenceHash,
+  'A player-only trial requires a full audit pack and its reviewed manifest hash');
 const routeKey = 'walk-716a2cb91ce4d9';
 let browser, site;
 
@@ -677,20 +681,28 @@ async function warning(url) {
   const page = await open({width: 320, height: 568});
   await page.goto(url);
   await page.locator('.erm-map[data-plane="M00"]').waitFor();
-  // Use the real withheld gap in the production component without registering a playable link.
-  // 在正式组件中复现真实断口，不把未核实的路线登记到玩家目录。
-  await page.evaluate(async () => {
-    const {openEdition, webSource} = await import('./core/dist/release/index.js');
+  // Read the withdrawn instruction outside the web server. Only the selected step reaches the view.
+  // 从试装站点以外的核查包读取已撤回的提示，只把这一处步骤传给页面。
+  const root = projected ? realpathSync(evidence) : pack;
+  const pin = site.configuration.pin;
+  const edition = await openEdition(key => readFileSync(join(root, key)), projected ? {...pin,
+    programVersion: JSON.parse(readFileSync(join(root, 'manifest.json'))).programVersion,
+    manifest: {sha256: evidenceHash, size: readFileSync(join(root, 'manifest.json')).length}} : pin);
+  assert.equal(edition.version.snapshotId, manifest.snapshotId);
+  assert.equal(edition.version.rulesVersion, manifest.rulesVersion);
+  const id = 'walk-3c427d89892dce', origin = 'grace_scadu_altus_abyssal_woods_abyssal_woods';
+  const route = await edition.route(id, origin);
+  if (projected) {
+    const player = await openEdition(key => readFileSync(join(pack, key)), pin);
+    await assert.rejects(player.route(id, origin), {code: 'missing'});
+  }
+  await page.evaluate(async ([title, hint, next, lost]) => {
     const ui = await import('./player/views/panel.js');
-    const conf = await (await fetch('./launch.json')).json();
-    const edition = await openEdition(webSource(new URL(conf.root, location.href)), conf.pin);
-    const route = await edition.route('walk-3c427d89892dce', 'grace_scadu_altus_abyssal_woods_abyssal_woods');
-    const [, , , title, hint, next, lost] = route.guide.steps[2];
     const panel = document.querySelector('#panel');
     panel.dataset.state = 'reading';
     document.querySelector('#page').replaceChildren(ui.instruction({title, hint, next, lost, crossing: true}),
       ui.actions(ui.button('退回上个标记', 'test')));
-  });
+  }, route.guide.steps[2].slice(3, 7));
   const body = page.locator('#page');
   assert.match(await body.innerText(), /高约 5.8 米/);
   for (const [width, height] of [[320, 568], [568, 320], [390, 844], [844, 390]]) {
