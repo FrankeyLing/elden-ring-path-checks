@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {mkdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {launch, stageSite, stop} from './本机服务.mjs';
+import {downloadProgress} from './周目文件.mjs';
 
 const [web, pack, out, mode, oldWeb, oldPack] = process.argv.slice(2);
 mkdirSync(out, {recursive: false});
@@ -31,12 +32,6 @@ async function cycle(page) {
   await action(page, 'switch').waitFor();
 }
 
-async function download(page) {
-  const file = page.waitForEvent('download');
-  await action(page, 'export').click();
-  return readFileSync(await (await file).path());
-}
-
 let original, current, browser;
 try {
   original = await stageSite(realpathSync(oldWeb), realpathSync(oldPack), mode, []);
@@ -53,7 +48,7 @@ try {
   await change(a, original.url, armor, rider[0], false);
   await change(a, original.url, book, insect[1], false);
   await cycle(a);
-  const buffer = await download(a);
+  const buffer = await downloadProgress(a);
   assert.equal(active(buffer).length, 3);
   await b.goto(current.url + '?page=cycle');
   const upload = () => b.locator('#cycle-file').setInputFiles({name: '旧周目.json', mimeType: 'application/json', buffer});
@@ -80,10 +75,10 @@ try {
   await action(b, 'switch').waitFor();
   assert.equal(await b.locator('[data-action="review-claim"]').count(), 0);
   const expected = ['src-7d2b47f55a615406f0c2:' + rider[0], 'src-85a3b20bc54ff6b271c9:' + insect[0] + '/' + book];
-  assert.deepEqual(active(await download(b)).sort(), expected);
+  assert.deepEqual(active(await downloadProgress(b)).sort(), expected);
   await upload();
   await b.getByRole('heading', {name: '没有新记录', exact: true}).waitFor();
-  assert.deepEqual(active(await download(b)).sort(), expected);
+  assert.deepEqual(active(await downloadProgress(b)).sort(), expected);
   assert.deepEqual(errors, []);
   writeFileSync(join(out, 'results.json'), JSON.stringify({mode, original: original.configuration.pin,
     current: current.configuration.pin, before: active(buffer), after: expected, errors}, null, 2));

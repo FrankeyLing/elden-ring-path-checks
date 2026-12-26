@@ -3,7 +3,7 @@ import {mkdir, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 import {launch, stageSite, stop} from '../浏览器/本机服务.mjs';
-import {substitute} from '../浏览器/故障样例.mjs';
+import {countOpenedKeys, substitute} from '../浏览器/故障样例.mjs';
 
 const [siteRoot, dataRoot, expected, out] = process.argv.slice(2);
 assert(out && /^[a-f0-9]{64}$/.test(expected), 'Expected web, packed, trusted manifest digest and new output');
@@ -31,9 +31,10 @@ async function verify(browser, url, mode) {
       assert.equal(await seal.innerText(), action, stage);
       assert.equal(await door.innerText(), '本周目已打开', stage);
       const notice = await count.allTextContents();
-      assert.deepEqual(notice, opened && !stale ? [] : ['准备 1 把石剑钥匙'], stage);
+      const needsKey = !opened || stale;
+      assert.deepEqual(notice, needsKey ? ['准备 1 把石剑钥匙'] : [], stage);
       const links = await help.count();
-      assert.equal(links, Number(!opened), stage);
+      assert.equal(links, Number(needsKey), stage);
       results.push({stage, seal: action, notice, links});
       await guide.getByRole('heading', {name: '出发前确认'}).evaluate(heading =>
         heading.scrollIntoView({block: 'start', behavior: 'instant'}));
@@ -50,10 +51,9 @@ async function verify(browser, url, mode) {
     await page.reload();
     await observe('saved', true);
 
-    // Omit the opened check in the total only. The recorded seal and door must stay intact.
-    // 只让钥匙合计漏掉已开封印的判断，保留原有的封印和石门记录。
-    await substitute(context, pattern, bytes => Buffer.from(bytes.toString('utf8')
-      .replace('!opened(step.gate) && step.gate?.keys', 'step.gate?.keys')));
+    // Count the opened seal once without changing either saved gate record.
+    // 故意把已开的封印计入钥匙需求，保留封印和石门各自的开门记录。
+    await substitute(context, pattern, countOpenedKeys);
     await page.reload();
     await observe('fault', true, true);
     await context.unroute(pattern);

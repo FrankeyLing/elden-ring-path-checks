@@ -4,6 +4,7 @@ import {join, extname} from 'node:path';
 import {installed} from '../../辅助/程序包.mjs';
 import {assumeLanding} from './故障样例.mjs';
 import {launch} from './本机服务.mjs';
+import {downloadProgress} from './周目文件.mjs';
 import {example, graces, target} from './分享样例.mjs';
 
 const web = realpathSync(process.argv[2]);
@@ -82,8 +83,7 @@ async function mark(page, ids) {
 
 async function backup(page) {
   await page.goto(base + '?page=cycle');
-  const [download] = await Promise.all([page.waitForEvent('download'), action(page, 'export').click()]);
-  return readFileSync(await download.path(), 'utf8');
+  return (await downloadProgress(page)).toString('utf8');
 }
 
 async function link(page, choice) {

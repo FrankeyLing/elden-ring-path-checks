@@ -13,6 +13,10 @@ export function assumeLanding(bytes, landing) {
   return replaceOnce(bytes, 'lit: new Set(lit)', 'lit: new Set([...lit, "' + landing + '"])');
 }
 
+export function countOpenedKeys(bytes) {
+  return replaceOnce(bytes, 's.gate?.key && !opened(s.gate)', 's.gate?.key');
+}
+
 export function dropCancellations(bytes) {
   const expression = 'Object.keys(progress.records).sort().map(key => progress.records[key])';
   // Lose a cancellation once it falls outside the last undo receipt.

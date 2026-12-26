@@ -24,7 +24,7 @@ async function load(path, mode) {
     for (const key of ['same-site', 'travel-conditions', 'todo-before-nearest', 'map-search-receipt'])
       assert(report.cases.includes(key), key);
   }
-  assert.equal(report.parity.schema, 'player-parity@1');
+  assert.equal(report.parity.schema, 'player-parity@2');
   assert.equal(report.parity.pin.manifest.sha256, expected);
   return report;
 }
@@ -40,6 +40,17 @@ for (const other of [local, hosted]) {
 assert.deepEqual(parity.searches.map(row => row.term), ['锻造石（４）', '熏火教堂', '黄金树立誓']);
 assert(parity.searches.every(row => row.rows.length));
 assert(parity.nearby.length >= 2);
+const restricted = parity.restricted.find(row => row.id === 'travel');
+assert(restricted.disabled && restricted.text.includes('请确认游戏当前允许传送'));
+assert.equal(parity.options.find(row => row.id === 'travel').disabled, false);
+const {progress} = parity;
+assert.equal(progress.revision, 'grace:grace_caelem_ruins');
+assert.equal(progress.undo.graces.operationId, progress.revision);
+assert.equal(progress.undo.edit.operationId, 'claim:' + progress.records[0].id);
+assert.deepEqual(progress.records.map(row => row.id), [
+  'src-553e5afc428ae000f083:site-21193476b30879473988',
+  'grace_caelem_ruins', 'grace_first_step', 'spell_the_flame_of_frenzy',
+]);
 assert.deepEqual(parity.routes.map(route => route.mode), ['walk', 'travel']);
 const [walk, travel] = parity.routes;
 for (const key of ['item', 'site', 'source', 'claim', 'from']) {
@@ -48,6 +59,7 @@ for (const key of ['item', 'site', 'source', 'claim', 'from']) {
 }
 for (const route of parity.routes) assert.match(route.steps, /^[a-f0-9]{64}$/);
 assert.notEqual(walk.steps, travel.steps);
-console.log(JSON.stringify({schema: 'player-parity-verified@1', pin: parity.pin, reports: hashes,
+console.log(JSON.stringify({schema: 'player-parity-verified@2', pin: parity.pin, reports: hashes,
+  restriction: restricted.text, records: progress.records.length, dataVersion: progress.dataVersion,
   cases: local.cases.length, searches: parity.searches.length, nearby: parity.nearby.length,
   site: walk.target.site, steps: parity.routes.map(route => route.steps)}, null, 2));

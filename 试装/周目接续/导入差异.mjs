@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
+import {mkdir, realpath, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {launch, stageSite, stop} from '../浏览器/本机服务.mjs';
+import {downloadProgress} from '../浏览器/周目文件.mjs';
 
 const [siteRoot, dataRoot, expected, out] = process.argv.slice(2);
 assert(out && /^[a-f0-9]{64}$/.test(expected), 'Expected web, packed, trusted manifest digest and new output');
@@ -14,12 +15,6 @@ const seal = (page, text) => page.locator('[data-action="gate"][data-id="flag:10
 const importFile = (page, buffer) => page.locator('#cycle-file').setInputFiles({
   name: '本周目.json', mimeType: 'application/json', buffer,
 });
-
-async function exportFile(page) {
-  const file = page.waitForEvent('download');
-  await action(page, 'export').click();
-  return readFile(await (await file).path());
-}
 
 async function expand(page, label) {
   const title = page.locator('#page summary').filter({hasText: label});
@@ -55,7 +50,7 @@ async function verify(browser, url, mode, programVersion) {
     await seal(a, '撤销开门记录').waitFor();
     await a.goto(cycle);
     await b.goto(cycle);
-    await importFile(b, await exportFile(a));
+    await importFile(b, await downloadProgress(a));
     await b.getByText(/已单独保存为/).waitFor();
     await b.getByText(/在下方切换到/).waitFor();
     await b.locator('[data-action="switch"]:enabled').click();
@@ -66,7 +61,7 @@ async function verify(browser, url, mode, programVersion) {
     await action(a, 'claim').click();
     await a.getByRole('button', {name: '撤销领取'}).waitFor();
     await a.goto(cycle);
-    const original = await exportFile(a);
+    const original = await downloadProgress(a);
 
     await b.goto(sword);
     await seal(b, '撤销开门记录').click();
@@ -88,7 +83,7 @@ async function verify(browser, url, mode, programVersion) {
     await b.locator('[data-action="lit"][data-id="grace_gatefront"]').click();
     await b.getByText(/已点亮 1 处/).waitFor();
     await b.goto(cycle);
-    const incoming = await exportFile(b);
+    const incoming = await downloadProgress(b);
 
     await importFile(a, incoming);
     await a.getByText(/即将合并到/).waitFor();
@@ -104,14 +99,14 @@ async function verify(browser, url, mode, programVersion) {
     await save(compare, 'comparison');
     await action(a, 'cancel-import').click();
     await action(a, 'merge').waitFor({state: 'detached'});
-    assert.deepEqual(await exportFile(a), original);
+    assert.deepEqual(await downloadProgress(a), original);
 
     await importFile(a, incoming);
     await a.locator('[data-action="merge"][data-id="' + choice + '"]').click();
     await a.getByText('已合并到当前周目').waitFor();
     const values = buffer => Object.fromEntries(JSON.parse(buffer.toString()).records.map(
       row => [row.kind, row.history.at(-1).value]));
-    const merged = values(await exportFile(a));
+    const merged = values(await downloadProgress(a));
     assert.equal(merged.mechanism, choice === 'incoming');
     assert.equal(merged.claim, choice === 'local');
     for (const key of ['todo', 'journey', 'grace', 'mausoleum']) assert(merged[key], key);
@@ -129,7 +124,7 @@ async function verify(browser, url, mode, programVersion) {
     await save(undo, 'undo');
     await action(a, 'undo-import').click();
     await action(a, 'undo-import').waitFor({state: 'detached'});
-    const restored = values(await exportFile(a));
+    const restored = values(await downloadProgress(a));
     assert.deepEqual(restored, {mechanism: false, claim: true, todo: false,
       journey: null, grace: null, mausoleum: null});
 
@@ -140,7 +135,7 @@ async function verify(browser, url, mode, programVersion) {
     await mark(b).click();
     await b.getByText(/已点亮 2 处/).waitFor();
     await b.goto(cycle);
-    await importFile(a, await exportFile(b));
+    await importFile(a, await downloadProgress(b));
     await a.getByText('已合并到当前周目').waitFor();
     await a.goto(grace);
     await mark(a).click();
@@ -154,7 +149,7 @@ async function verify(browser, url, mode, programVersion) {
     await action(b, 'select').click();
     await b.getByText(/共 (\d+) 处，已点亮 \1 处/).waitFor();
     await b.goto(cycle);
-    const all = await exportFile(b);
+    const all = await downloadProgress(b);
     const additions = JSON.parse(all.toString()).records.filter(r => r.kind === 'grace').length - 2;
     assert(additions > 40);
     await importFile(a, all);

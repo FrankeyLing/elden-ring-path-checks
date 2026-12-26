@@ -164,7 +164,8 @@ try {
   report.cases.push('restart-same-origin');
   const {pin: selected} = JSON.parse(await readFile(join(root, 'atlas/launch.json')));
   if (!historical) {
-    report.parity = await recordParity({open, url, pin: selected});
+    const {snapshotId} = JSON.parse(await readFile(join(root, 'data/manifest.json')));
+    report.parity = await recordParity({open, url, pin: selected, snapshotId});
     const replay = await open({width: 1440, height: 960});
     await replay.emulateMedia({reducedMotion: 'reduce'});
     await replay.goto(url + 'research.html?to=item_glass_shard&progress=private');

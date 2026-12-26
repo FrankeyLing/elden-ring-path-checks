@@ -3,6 +3,7 @@ import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs';
 import {recordParity} from './同序.mjs';
+import {downloadProgress} from './周目文件.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
 import {verifyComparison} from './走法.mjs';
@@ -296,11 +297,6 @@ async function resumeFile(url) {
     await page.locator('nav [data-action="cycle"]').click();
     await byAction(page, 'switch').waitFor();
   }
-  async function backup(page) {
-    const exportFile = page.waitForEvent('download');
-    await byAction(page, 'export').click();
-    return readFileSync(await (await exportFile).path());
-  }
   const upload = (page, buffer) => page.locator('#cycle-file').setInputFiles({
     name: '周目.json', mimeType: 'application/json', buffer,
   });
@@ -311,7 +307,7 @@ async function resumeFile(url) {
   await byAction(a, 'claim').click();
   await a.getByRole('button', {name: '撤销领取'}).waitFor();
   await cycle(a);
-  const original = await backup(a);
+  const original = await downloadProgress(a);
   await b.goto(url + '?page=cycle');
   await upload(b, original);
   await b.getByText(/已单独保存为/).waitFor();
@@ -325,7 +321,7 @@ async function resumeFile(url) {
   await b.locator('[data-action="lit"][data-id="grace_gatefront"]').click();
   await b.getByText(/已点亮 1 处/).waitFor();
   await cycle(b);
-  const incoming = await backup(b);
+  const incoming = await downloadProgress(b);
   await a.goto(sword);
   await gate(a, '撤销开门记录').click();
   await gate(a, '本周目已打开').waitFor();
@@ -336,13 +332,13 @@ async function resumeFile(url) {
   await capture(a, 'merge');
   await a.getByRole('button', {name: '采用导入文件'}).click();
   await a.getByText('已合并到当前周目').waitFor();
-  const merged = await backup(a);
+  const merged = await downloadProgress(a);
   await upload(a, incoming);
   await a.getByText('没有新记录').waitFor();
-  assert.deepEqual(await backup(a), merged);
+  assert.deepEqual(await downloadProgress(a), merged);
   await upload(a, Buffer.from('{'));
   await a.getByText(/无法读取这份记录/).waitFor();
-  assert.deepEqual(await backup(a), merged);
+  assert.deepEqual(await downloadProgress(a), merged);
   await a.goto(sword);
   await gate(a, '撤销开门记录').click();
   await gate(a, '本周目已打开').waitFor();
@@ -350,7 +346,7 @@ async function resumeFile(url) {
   await a.getByText(/撤销时会保留之后又改过的 1 项/).waitFor();
   await byAction(a, 'undo-import').click();
   await byAction(a, 'undo-import').waitFor({state: 'detached'});
-  const after = JSON.parse((await backup(a)).toString());
+  const after = JSON.parse((await downloadProgress(a)).toString());
   const latest = kind => after.records.filter(r => r.kind === kind).map(r => r.history.at(-1).value);
   assert.deepEqual(latest('mechanism'), [false]);
   assert.deepEqual(latest('grace'), [null]);
@@ -358,7 +354,7 @@ async function resumeFile(url) {
   await a.locator('#cycle-label').fill('二周目');
   await byAction(a, 'new-cycle').click();
   await a.locator('#page').getByText('已领取 0 组奖励').waitFor();
-  const next = JSON.parse((await backup(a)).toString());
+  const next = JSON.parse((await downloadProgress(a)).toString());
   assert.equal(next.characterId, after.characterId);
   assert.notEqual(next.cycleId, after.cycleId);
   await a.reload();
@@ -853,7 +849,7 @@ try {
   const {url, configuration} = site;
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   await verifyLayout(open, url, report, capture);
-  report.parity = await recordParity({url, open, pin: configuration.pin});
+  report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId});
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
