@@ -165,7 +165,20 @@ async function interruption(url) {
   await page.locator('#resume').waitFor();
   await capture(page, 'collapsed');
   await page.locator('#resume').click();
-  report.cases.push('interrupted-pack');
+  await page.locator('nav [data-action="cycle"]').click();
+  await page.locator('#page summary').filter({hasText: '遇到问题？'}).click();
+  const pending = page.waitForEvent('download');
+  await byAction(page, 'diagnostics').click();
+  const raw = readFileSync(await (await pending).path(), 'utf8');
+  assert.doesNotMatch(raw, /托莉娜剑|characterId|cycleId|siteId|weapon_|grace_|https?:|revision|[\/]objects[\/]/);
+  const {version, requests} = JSON.parse(raw);
+  assert.equal(version.manifest, site.configuration.pin.manifest.sha256);
+  assert(requests.some(row => row.action === 'search' && row.candidates > 0));
+  const failure = requests.find(row => row.action === 'plan' && row.outcome === 'failed');
+  assert(failure);
+  assert(requests.some(row => row.action === 'plan' && row.nextSuccessAfter === failure.id &&
+    row.outcome === 'ok' && row.bytes === calls[count].bytes && row.elapsedMs >= 0 && row.readMs >= 0));
+  report.cases.push('interrupted-pack', 'diagnostic-export');
   await page.close();
 }
 
