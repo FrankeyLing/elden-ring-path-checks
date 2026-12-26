@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, extname, resolve} from 'node:path';
 import {launch, listen, stop} from './本机服务.mjs';
+import {verifyLayout} from './布局.mjs';
 
 const [webRoot, packRoot, out, mode = 'local'] = process.argv.slice(2);
 assert(out && ['local', 'dual'].includes(mode));
@@ -706,6 +707,7 @@ try {
   browser = await launch();
   const url = 'http://' + player.host + prefix;
   for (const check of [collect, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  await verifyLayout(open, url, report, capture);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
