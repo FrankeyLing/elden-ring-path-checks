@@ -240,6 +240,85 @@ async function graces(url) {
   await page.close();
 }
 
+async function track(url) {
+  const page = await open({width: 820, height: 1180});
+  await page.goto(url + '?page=guide&item=weapon_sword_of_st_trina');
+  await page.getByText('开始引导', {exact: true}).click();
+  await page.getByRole('button', {name: '按关键地标'}).click();
+  const body = page.locator('#page');
+  await byAction(page, 'arrive').waitFor();
+  assert.match(await body.innerText(), /第 8 \/ 15 步/);
+  await capture(page, 'landmark');
+  await page.getByRole('button', {name: '下一步'}).click();
+  await page.getByRole('button', {name: '返回当前步'}).click();
+  await byAction(page, 'arrive').click();
+  await page.getByText(/第 10 \/ 15 步/).waitFor();
+  await page.reload();
+  await page.getByRole('button', {name: /上次确认.*雕像/}).waitFor();
+  await page.getByRole('button', {name: '查看石剑钥匙的取法'}).click();
+  await page.getByRole('button', {name: '回到托莉娜剑'}).click();
+  await page.getByText(/第 10 \/ 15 步/).waitFor();
+  await byAction(page, 'all').click();
+  await page.getByRole('button', {name: '查看最后一步'}).click();
+  await byAction(page, 'claim').click();
+  await page.getByRole('button', {name: '撤销领取'}).click();
+  await page.getByRole('button', {name: '已拿到物品'}).waitFor();
+  await page.getByRole('button', {name: '返回当前步'}).click();
+  await page.getByText(/第 10 \/ 15 步/).waitFor();
+  await capture(page, 'resume');
+  report.cases.push('landmark-progress', 'preview-without-arrival');
+  await page.close();
+}
+
+async function compare(url) {
+  const page = await open({width: 1440, height: 960});
+  const key = '?page=guide&item=weapon_sword_of_st_trina&from=grace_first_step';
+  const choice = mode => page.locator('#page [data-action="mode"][data-id="' + mode + '"]');
+  const text = value => page.locator('#page').getByText(value, {exact: true}).first();
+  const gate = page.locator('[data-action="gate"][data-id="flag:1047400570"]');
+  await page.goto(url + key);
+  await byAction(page, 'claim').waitFor();
+  assert(await choice('travel').isDisabled());
+  assert.match(await choice('travel').innerText(), /点亮/);
+  await text('准备 1 把石剑钥匙').waitFor();
+  await gate.click();
+  await text('撤销开门记录').waitFor();
+  assert.equal(await text('准备 1 把石剑钥匙').count(), 0);
+  await page.reload();
+  await text('撤销开门记录').waitFor();
+  await gate.click();
+  await text('准备 1 把石剑钥匙').waitFor();
+  await byAction(page, 'graces').click();
+  for (const id of ['grace_first_step', 'grace_caelem_ruins']) {
+    const toggle = page.locator('[data-action="lit"][data-id="' + id + '"]');
+    await toggle.click();
+    await toggle.and(page.locator('[aria-checked="true"]')).waitFor();
+  }
+  await page.locator('[data-action="origin"][data-id="grace_first_step"]').click();
+  await byAction(page, 'claim').waitFor();
+  assert.match(await choice('travel').innerText(), /游戏当前允许/);
+  await byAction(page, 'availability').click();
+  await choice('travel').filter({hasText: '传送 1 次'}).waitFor();
+  assert.match(await choice('travel').innerText(), /272 米/);
+  assert.match(await choice('walk').innerText(), /3026 米/);
+  await choice('walk').click();
+  await page.getByText(/3026 米.*101 步/).waitFor();
+  const walk = new URL(page.url()).searchParams;
+  assert.equal(walk.get('site'), 'site-24b1ad210cc0d6442499');
+  await capture(page, 'walk');
+  await choice('travel').click();
+  await page.getByText(/272 米.*16 步/).waitFor();
+  const travel = new URL(page.url()).searchParams;
+  for (const id of ['item', 'source', 'site', 'claim']) assert.equal(travel.get(id), walk.get(id));
+  await capture(page, 'transfer');
+  await byAction(page, 'availability').click();
+  await page.getByText(/272 米.*15 步/).waitFor();
+  assert(await choice('travel').isDisabled());
+  assert.equal(await page.getByText('撤销领取').count(), 0);
+  report.cases.push('unlock-restore-undo', 'same-site', 'travel-conditions');
+  await page.close();
+}
+
 async function warning(url) {
   const page = await open({width: 320, height: 568});
   await page.goto(url);
@@ -284,7 +363,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, interruption, warning, candidates, graces]) await check(url);
+  for (const check of [collect, interruption, warning, candidates, graces, compare, track]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
