@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
-
-export function graceSchema(version) {
-  if (version === '1.0.0-alpha.21') return 'grace-notes@2';
-  if (version === '1.0.0-alpha.19' || version === '1.0.0-alpha.20') return 'grace-notes@1';
-}
+import {graceSchema} from '../版本.mjs';
 
 // Remove only verified additions. The existing projection check compares every remaining field.
 // 只剥离已核实的新增内容，余下字段继续由原有的全量对照逐项核验。

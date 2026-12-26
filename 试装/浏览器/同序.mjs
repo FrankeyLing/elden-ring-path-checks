@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {graceSchema} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
 // Four separate first edits give each operation a stable name, including its undo references.
@@ -19,6 +20,46 @@ function progressEvidence(bytes, snapshotId) {
   assert.equal(names.size, 6);
   for (const id of names.keys()) assert.match(id, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
   return JSON.parse(JSON.stringify(file, (_, value) => names.get(value) ?? value));
+}
+
+// Compare visible labels, accessible names and permitted actions in the original display order.
+// 按显示顺序比较赐福说明、读屏名称和可用操作。
+async function graceLabels(page) {
+  const rows = await page.locator('#page .grace-row').evaluateAll(list => list.map(row => {
+    const action = key => row.querySelector('[data-action="' + key + '"]');
+    const origin = action('origin'), pin = action('locate');
+    return {id: origin.dataset.id, name: origin.querySelector('strong').textContent,
+      text: origin.querySelector('small').textContent, disabled: origin.disabled, pinDisabled: pin.disabled,
+      mark: action('lit').getAttribute('aria-label'), locate: pin.getAttribute('aria-label')};
+  }));
+  assert.equal(rows.length, 610);
+  assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+  assert.equal(rows.filter(row => row.disabled).length, 200);
+  const names = new Set(), repeated = new Set();
+  for (const row of rows) {
+    if (names.has(row.name)) repeated.add(row.name);
+    names.add(row.name);
+    const label = row.name + '，' + row.text;
+    assert.equal(row.mark, label + '，点亮状态', row.id);
+    assert.equal(row.locate, '定位' + label, row.id);
+    assert.equal(row.disabled, row.pinDisabled, row.id);
+  }
+  const same = rows.filter(row => repeated.has(row.name));
+  assert.equal(same.length, 356);
+  assert.equal(new Set(same.map(row => row.mark)).size, same.length);
+  for (const row of same) {
+    assert.match(row.text, / · (地表|地下|幽影之地) · /u, row.id);
+    assert.match(row.text, row.disabled ? /仅供登记$/u : /可从这里出发|可定位 · 暂无当地取法/u, row.id);
+  }
+  // Do not infer directions across the seam in the Lake of Rot atlas.
+  // 腐败湖两处赐福分处底图拼接线两侧，须用实际地标辨认。
+  for (const [name, landmark] of [['大回廊', '通往艾丝缇战场的石棺'], ['腐败湖畔', '横渡腐败湖的起点']]) {
+    const pair = same.filter(row => row.name === name);
+    assert.equal(pair.length, 2, name);
+    assert(pair.every(row => row.text.includes(landmark)), name);
+    assert(pair.some(row => row.disabled && row.text.includes('可定位的同名赐福在腐败湖')), name);
+  }
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 }
 
 // Preserve player-visible order. Never sort the responses to make two runs agree.
@@ -62,6 +103,8 @@ export async function recordParity({url, open, pin, snapshotId}) {
 
   await page.goto(url + '?page=guide&item=weapon_sword_of_st_trina&from=grace_first_step');
   await action('graces').click();
+  await action('lit', 'grace_first_step').waitFor();
+  if (graceSchema(pin.programVersion) === 'grace-notes@2') result.graceLabels = await graceLabels(page);
   for (const id of ['grace_first_step', 'grace_caelem_ruins']) {
     const toggle = action('lit', id);
     await toggle.click();

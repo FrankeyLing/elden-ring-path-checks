@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs';
+import {graceSchema} from '../版本.mjs';
 import {recordParity} from './同序.mjs';
 import {webDigest} from './网页清单.mjs';
 import {downloadProgress} from './周目文件.mjs';
@@ -238,6 +239,12 @@ async function graces(url) {
   const area = page.getByRole('combobox', {name: '赐福地区'});
   const expectMarks = async (total, lit) =>
     status.filter({hasText: '共 ' + total + ' 处，已点亮 ' + lit + ' 处'}).waitFor();
+  if (graceSchema(manifest.programVersion) === 'grace-notes@2') {
+    await filter.fill('大回廊');
+    await page.locator('.grace-row').filter({hasText: '可定位的同名赐福在腐败湖（通往艾丝缇'}).waitFor();
+    await expectMarks(2, 0);
+    await capture(page, 'grand-cloister');
+  }
   await filter.fill('熏火教堂');
   await expectMarks(2, 0);
   const church = page.locator('[data-action="lit"][data-id="grace_smoldering_church"]');

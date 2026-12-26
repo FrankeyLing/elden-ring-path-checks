@@ -41,7 +41,7 @@ python -I -B -m pip --python "$CHECK_PYTHON" install --no-cache-dir --no-compile
 "$CHECK_PYTHON" -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --config "$RUINS/config.json" --out "$NEW_OUTPUT"
 ```
 
-荒废废墟的示例配置对应 `@elden-ring-path/program` 版本 `1.0.0-alpha.20`。`PROGRAM_HOME` 应指向安装了该程序包的测试目录。制作报告前，维护者可用 `python -I -B scripts/check_release_candidate.py --scope fixture --print-revisions` 核对程序、工具和测试文件的摘要。王城试装使用 `--scope trial`。配置中的 `acceptanceRevisions` 必须来自独立核准的安装环境。准备与启用时，维护程序都会从候选文件重算路网、锚点和路线偏好的统计。
+荒废废墟的示例配置对应 `@elden-ring-path/program` 版本 `1.0.0-alpha.21`。`PROGRAM_HOME` 应指向安装了该程序包的测试目录。制作报告前，维护者可用 `python -I -B scripts/check_release_candidate.py --scope fixture --print-revisions` 核对程序、工具和测试文件的摘要。王城试装使用 `--scope trial`。配置中的 `acceptanceRevisions` 必须来自独立核准的安装环境。准备与启用时，维护程序都会从候选文件重算路网、锚点和路线偏好的统计。
 
 脚本先按外部配方生成封印样例，再用[独立预期](数据检查/盖利德/荒废废墟/托莉娜剑/封印与石门.json)核对耗钥匙和受阻位置。第二次制作只更换一个标记，便于核对版本和撤回范围。[签收反例](scripts/test_transaction.py)会同时删改报告中的用例与结果，检查维护程序能否在切换前发现缺项、改名、改起点、重复和调序。检查器也会核对每个场景的完整阻断列表、钥匙数量及其类型，拒绝结果中多出的状态字段。
 

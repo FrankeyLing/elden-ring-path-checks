@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {graceSchema} from '../版本.mjs';
 import {readFile, realpath} from 'node:fs/promises';
 
 const [expected, offline, same, dual] = process.argv.slice(2);
@@ -38,6 +39,7 @@ assert.match(programVersion, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
 assert.equal(audience, 'internal');
 assert(Number.isSafeInteger(manifest.size) && manifest.size > 0);
 const historical = /^1\.0\.0-alpha\.(?:[1-9]|1\d|20)$/.test(programVersion);
+if (graceSchema(programVersion) === 'grace-notes@2') assert.match(parity.graceLabels, /^[a-f0-9]{64}$/);
 if (!historical || [windows, local, hosted].some(report => Object.hasOwn(report, 'webDigest')))
   assert.match(webDigest, /^[a-f0-9]{64}$/);
 assert.deepEqual(local.cases, hosted.cases);
@@ -68,6 +70,7 @@ for (const key of ['item', 'site', 'source', 'claim', 'from']) {
 for (const route of parity.routes) assert.match(route.steps, /^[a-f0-9]{64}$/);
 assert.notEqual(walk.steps, travel.steps);
 console.log(JSON.stringify({schema: 'player-parity-verified@2', pin: parity.pin, webDigest, reports: hashes,
+  graceLabels: parity.graceLabels,
   restriction: restricted.text, records: progress.records.length, dataVersion: progress.dataVersion,
   cases: local.cases.length, searches: parity.searches.length, nearby: parity.nearby.length,
   site: walk.target.site, steps: parity.routes.map(route => route.steps)}, null, 2));

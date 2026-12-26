@@ -46,6 +46,7 @@ try {
   const danger = page.locator('[data-id="obstruction"][data-kind="danger"]');
   await danger.waitFor();
   assert.match(await page.locator('#page').innerText(), /单向落点.*9\.9 米/);
+  assert.equal(await action('detour').count(), 0);
   const options = action('fallback');
   const rows = await options.allTextContents();
   assert.equal(rows.length, 2);
@@ -60,7 +61,32 @@ try {
   assert.equal(params.get('item'), 'spell_the_flame_of_frenzy');
   assert.equal(params.get('site'), 'site-062f670605a773c622e9');
   assert.equal(params.get('from'), 'grace_limgrave_weeping_peninsula_ailing_village_outskirts');
-  writeFileSync(join(out, 'results.json'), JSON.stringify({mode, pin: site.configuration.pin,
+  await go('item_melted_mushroom', 'site-45754919228ac18d3abc');
+  await action('nearby').click();
+  const entrance = page.locator('[data-id="detour"][data-kind="fork"]');
+  await entrance.waitFor();
+  await danger.waitFor();
+  await entrance.click();
+  const toggle = action('detour');
+  await toggle.and(page.locator('[aria-expanded="true"]')).waitFor();
+  await page.locator('[data-id="ledge"][data-kind="end"]').waitFor();
+  const panel = page.locator('#page');
+  assert.match(await panel.innerText(), /第 9 步.*第 19 步.*上沿/);
+  const steps = await panel.locator('details summary').allTextContents();
+  assert.equal(steps.length, 11);
+  assert.match(steps.at(-1), /^19 .*拉杆/u);
+  const drop = page.locator('[data-id="drop:10"][data-kind="danger"]');
+  assert.match(await drop.getAttribute('aria-label'), /第 10 步，向下约 4\.3 米/);
+  await drop.click();
+  assert.equal(await panel.locator('details[open] summary:focus').innerText(), steps[1]);
+  await panel.getByText(/如果书架房间的门打不开/).waitFor();
+  await panel.evaluate(el => {el.scrollTop = 0;});
+  await page.screenshot({path: join(out, 'detour.png'), animations: 'disabled'});
+  await toggle.click();
+  await toggle.and(page.locator('[aria-expanded="false"]')).waitFor();
+  assert.equal(await panel.locator('details').count(), 0);
+  assert.match(await toggle.innerText(), /234 米/);
+  writeFileSync(join(out, 'results.json'), JSON.stringify({mode, pin: site.configuration.pin, steps,
     restart, rows, destination: Object.fromEntries(params)}, null, 2));
   console.log(mode, rows);
 } finally {

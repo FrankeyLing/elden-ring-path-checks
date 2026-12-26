@@ -183,7 +183,7 @@ class PlayerBundle(unittest.TestCase):
         pin = {"programVersion": "1.0.0-alpha.21", "audience": "internal", "manifest": self.pin}
         page = [{"path": "index.html", "sha256": "f" * 64}, {"path": "launch.json", "sha256": "a" * 64}]
         listing = "a" * 64 + " atlas/launch.json\n" + "f" * 64 + " atlas/index.html\n"
-        qa = {"mode": "dual", "cases": ["lookup"], "failures": [], "parity": {"pin": pin},
+        qa = {"mode": "dual", "cases": ["lookup"], "failures": [], "parity": {"pin": pin, "graceLabels": "d" * 64},
               "layout": [{"width": 390, "height": 844, "zoom": 100}]}
         receipt = {**qa, "webDigest": audit.digest(listing.encode())}
         self.assertEqual(audit.check_browser(receipt, expected, pin, page), receipt["webDigest"])
@@ -191,6 +191,8 @@ class PlayerBundle(unittest.TestCase):
             audit.check_browser(receipt, expected, pin, page[:1])
         with self.assertRaisesRegex(ValueError, "web files"):
             audit.check_browser(qa, expected, pin, page)
+        with self.assertRaisesRegex(ValueError, "grace labels"):
+            audit.check_browser({**receipt, "parity": {"pin": pin}}, expected, pin, page)
         legacy = {**pin, "programVersion": "1.0.0-alpha.20"}
         old = {**qa, "parity": {"pin": legacy}}
         audit.check_browser(old, expected, legacy, page)

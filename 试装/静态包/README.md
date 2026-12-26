@@ -52,7 +52,7 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 | 程序版本 | 说明表 | 核对范围 |
 |---|---|---|
 | `1.0.0-alpha.19`、`1.0.0-alpha.20` | `grace-notes.json`（`grace-notes@1`） | 200 处未定位赐福，其中 197 处写明图层，48 处附有链接，9 处注明地标 |
-| `1.0.0-alpha.21` | `grace-notes.v2.json`（`grace-notes@2`） | 200 处未定位赐福，其中 197 处写明图层，165 处附有链接，20 处注明地标。报告用 `mapped` 单列另外 20 处已有坐标的地标 |
+| `1.0.0-alpha.21` | `grace-notes.v2.json`（`grace-notes@2`） | 200 处未定位赐福，全部写明图层，165 处附有链接，23 处注明地标。报告用 `mapped` 单列另外 22 处已有坐标的地标 |
 
 第一版说明表只允许链接到同一区域。第二版的 165 条链接中有 63 条从大区目录指向同名赐福所在的小区。这些链接只允许出现在 `catalog` 条目中，复核表必须在 `seeAlsoArea` 写明目标地区的完整名称。缺少链接或地区相同时，多写这个字段会触发错误。
 

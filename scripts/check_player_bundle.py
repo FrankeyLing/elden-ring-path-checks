@@ -230,6 +230,9 @@ def check_browser(qa, expected, pin, page):
     web_digest = digest("".join(lines).encode("utf8"))
     if not historical or "webDigest" in qa:
         require(qa.get("webDigest") == web_digest, "Different or missing browser web files")
+    if GRACE_SCHEMAS.get(pin["programVersion"]) == "grace-notes@2":
+        labels = qa["parity"].get("graceLabels")
+        require(isinstance(labels, str) and re.fullmatch("[0-9a-f]{64}", labels), "Missing grace labels")
     return web_digest
 
 
