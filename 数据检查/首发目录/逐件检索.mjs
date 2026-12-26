@@ -61,9 +61,27 @@ function examples(directory) {
   return {grades, vow, church, seal: expected};
 }
 
+// Mark the nearest eligible mausoleum used. A one-row page exposes sorting after pagination.
+// 把最近的一座适用灵庙标为已使用。每页只列一处，就能发现先分页再排序的错误。
+function checkMausoleums(directory, item, choices) {
+  const ids = choices.filter(row => row.site.mausoleumId).map(row => row.site.mausoleumId);
+  if (!ids.length) return 0;
+  const usedMausoleums = new Set([ids[0]]);
+  const available = ids.filter(id => !usedMausoleums.has(id));
+  const used = ids.filter(id => usedMausoleums.has(id));
+  const expected = [...available, ...used];
+  for (const [offset, id] of expected.entries()) {
+    const page = directory.choicePage(item, {method: '复制追忆'}, offset, 1, {usedMausoleums});
+    assert.equal(page.total, ids.length, item);
+    assert.deepEqual(page.rows.map(row => row.site.mausoleumId), [id], item);
+  }
+  assert.equal(directory.choicePage(item, {}, 0, 1).rows[0].site.mausoleumId, ids[0], item);
+  return ids.length;
+}
+
 function verify(data, directory) {
   const missing = [], overdue = [], durations = [], missingSources = [];
-  const indexes = {pages: 0, sites: 0};
+  const indexes = {pages: 0, sites: 0, mausoleumPages: 0};
   if (pageTest) {
     assert.equal(typeof directory.choicePage, 'function');
     assert.equal(typeof directory.getBySite, 'function');
@@ -73,7 +91,8 @@ function verify(data, directory) {
   const grants = verifyGrants(data, directory);
   // Test the three published order groups independently of the route distances.
   // 不同取法分组后再比较距离，单独核对三组的先后次序。
-  const rank = method => grants ? ({'复制追忆': 1, '初始装备': 2}[method] ?? 0) : 0;
+  const availableFirst = grants && programVersion !== '1.0.0-alpha.10';
+  const rank = method => grants ? ({'复制追忆': availableFirst ? -1 : 1, '初始装备': 2}[method] ?? 0) : 0;
   const byItem = new Map(data.items.map(item => [item.id, []]));
   for (const source of data.sources) {
     for (const item of source.items) byItem.get(item).push(source);
@@ -104,6 +123,7 @@ function verify(data, directory) {
     const choices = directory.choices(item.id);
     if (!choices.length) noMap++;
     if (pageTest) {
+      if (availableFirst) indexes.mausoleumPages += checkMausoleums(directory, item.id, choices);
       const pageSize = 50;
       for (let offset = 0; offset < Math.max(1, choices.length); offset += pageSize) {
         const page = directory.choicePage(item.id, {}, offset, pageSize);
@@ -113,7 +133,7 @@ function verify(data, directory) {
         indexes.pages++;
       }
     }
-    let last = 0, group = 0;
+    let last = 0, group = -1;
     for (const {target, site, source, recordId} of choices) {
       const row = expected.get(site.siteId);
       assert(row, site.siteId);
@@ -139,6 +159,7 @@ function verify(data, directory) {
     }
     assert.equal(expected.size, 0, item.id);
   }
+  if (pageTest && availableFirst) assert(indexes.mausoleumPages > 0, 'Missing mausoleum coverage');
   for (const [siteId, sourceId] of Object.entries(data.withdrawn)) {
     const source = data.sources.find(row => row.sourceId === sourceId);
     if (source) {
