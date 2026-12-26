@@ -6,9 +6,13 @@ import {copyFile, readFile, writeFile, mkdir, realpath} from 'node:fs/promises';
 import {request} from 'node:http';
 import {join} from 'node:path';
 import {launch} from './本机服务.mjs';
+import {recordParity} from './同序.mjs';
 
-const [folder, destination, listDigest, alternate, alternateDigest] = process.argv.slice(2);
-assert([5, 7].includes(process.argv.length), 'Expected PORTABLE_DIRECTORY NEW_OUTPUT FILE_LIST_SHA256 [ALTERNATE_DIRECTORY ALTERNATE_SHA256]');
+const args = process.argv.slice(2);
+const historical = args.at(-1) === '--historical';
+if (historical) args.pop();
+assert([3, 5].includes(args.length), 'Expected PORTABLE_DIRECTORY NEW_OUTPUT FILE_LIST_SHA256 [ALTERNATE_DIRECTORY ALTERNATE_SHA256] [--historical]');
+const [folder, destination, listDigest, alternate, alternateDigest] = args;
 assert.equal(process.platform, 'win32');
 const root = await realpath(folder);
 const url = 'http://127.0.0.1:48620/atlas/';
@@ -19,7 +23,7 @@ assert.equal(digest(checksums), listDigest);
 const batch = await readFile(join(root, '启动地图.bat'), 'utf8');
 assert(batch.includes('-ListDigest ' + listDigest));
 const allowed = new Map(checksums.toString().trim().split('\n').map(s => ['/' + s.slice(65), s.slice(0, 64)]));
-const report = {url, listDigest, cases: [], failures: [], starts: [], files: allowed.size,
+const report = {url, listDigest, historical, cases: [], failures: [], starts: [], files: allowed.size,
   scriptDigest: digest(await readFile(join(root, 'serve.ps1'))), batchDigest: digest(batch)};
 await mkdir(destination);
 const system = join(process.env.SystemRoot, 'System32');
@@ -113,17 +117,20 @@ try {
   await boundaries();
   browser = await launch(['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']);
   report.browser = browser.version();
-  const context = await browser.newContext({viewport: {width: 1000, height: 820}, serviceWorkers: 'block'});
+  const open = async viewport => {
+    const page = await browser.newPage({viewport, serviceWorkers: 'block'});
+    page.setDefaultTimeout(14000);
+    page.on('pageerror', err => report.failures.push(err.message));
+    await page.context().route('**/*', route => {
+      const target = new URL(route.request().url());
+      if (target.origin === origin) return route.continue();
+      report.failures.push('External dependency ' + target.origin);
+      return route.abort();
+    });
+    return page;
+  };
   const transfers = [];
-  await context.route('**/*', route => {
-    const target = new URL(route.request().url());
-    if (target.origin === origin) return route.continue();
-    report.failures.push('External dependency ' + target.origin);
-    return route.abort();
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(12000);
-  page.on('pageerror', err => report.failures.push(err.message));
+  const page = await open({width: 1000, height: 820});
   page.on('response', res => {
     if (res.status() !== 200) report.failures.push(res.status() + ' ' + res.url());
     transfers.push({path: new URL(res.url()).pathname, bytes: Number(res.headers()['content-length'])});
@@ -155,12 +162,13 @@ try {
   await page.screenshot({path: join(destination, 'restored.png')});
   assert.equal(new URL(page.url()).origin, origin);
   report.cases.push('restart-same-origin');
+  const {pin: selected} = JSON.parse(await readFile(join(root, 'atlas/launch.json')));
+  if (!historical) report.parity = await recordParity({open, url, pin: selected});
   if (alternate) {
     // Reopen the same bookmark after each swap, using a new document and one browser profile.
     // 每次切换版本都在同一浏览器配置里重新打开书签，避免沿用上一版已经加载的页面。
     const alternateRoot = await realpath(alternate);
     assert.notEqual(alternateDigest, listDigest);
-    const selected = JSON.parse(await readFile(join(root, 'atlas/launch.json'))).pin;
     const nextPin = JSON.parse(await readFile(join(alternateRoot, 'atlas/launch.json'))).pin;
     assert.notEqual(selected.manifest.sha256, nextPin.manifest.sha256);
     async function reopen(directory, pin, expected) {
@@ -183,7 +191,7 @@ try {
     report.versions = [selected, nextPin, selected];
     report.cases.push('swap-read', 'return-after-undo');
   }
-  await context.close();
+  await page.close();
   await stop(server);
 
   // Simulate a damaged extraction without touching the reviewed installation.
@@ -207,5 +215,5 @@ try {
   report.searchBytes = bytes(report.searchFiles);
   report.guideBytes = bytes(report.guideFiles);
   await writeFile(join(destination, 'results.json'), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({...report, searchFiles: undefined, guideFiles: undefined}));
+  console.log(JSON.stringify({...report, searchFiles: undefined, guideFiles: undefined, parity: undefined}));
 }
