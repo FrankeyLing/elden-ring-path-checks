@@ -13,6 +13,12 @@ from zipfile import ZipFile
 
 from check_packages import archive_bytes, browser_archive, insert, path_parts, require, tree_files
 
+GRACE_SCHEMAS = {
+    "1.0.0-alpha.19": "grace-notes@1",
+    "1.0.0-alpha.20": "grace-notes@1",
+    "1.0.0-alpha.21": "grace-notes@2",
+}
+
 
 def local(root: Path, name: str) -> Path:
     path = root.joinpath(*path_parts(name))
@@ -237,7 +243,7 @@ def check_consequences(root, edition, projection):
 
 
 def check_shared_grants(root, edition, projection, version, inputs):
-    if version not in {"1.0.0-alpha.18", "1.0.0-alpha.19", "1.0.0-alpha.20"}:
+    if version != "1.0.0-alpha.18" and version not in GRACE_SCHEMAS:
         require(not {"sharedTable", "sharedHash"}.intersection(edition)
                 and not {"sharedHash", "sharedGrants"}.intersection(projection), "Unexpected shared grants")
         return
@@ -258,9 +264,32 @@ def check_shared_grants(root, edition, projection, version, inputs):
     require(projection.get("sharedGrants") == counts, "Incomplete shared grant review")
 
 
+def grace_counts(notes, version, guide_hash):
+    schema = GRACE_SCHEMAS[version]
+    require(notes["schema"] == schema and notes["guideSha256"] == guide_hash, "Different grace guide")
+    rows = notes["rows"]
+    require(len({row["id"] for row in rows}) == len(rows), "Repeated grace")
+    unplaced = [row for row in rows if row["kind"] in {"catalog", "postBattle", "declared"}]
+    mapped = [row for row in rows if row["kind"] == "mapped"]
+    require(len(unplaced) == 200 and len(rows) == len(unplaced) + len(mapped), "Incomplete grace notes")
+    require(bool(mapped) == (schema == "grace-notes@2"), "Unexpected mapped graces")
+    for row in mapped:
+        text = row.get("landmark")
+        require(isinstance(text, str) and text.strip() and "seeAlso" not in row and row["layer"],
+                "Invalid mapped landmark")
+    # Keep the four original fields comparable across editions.
+    # 原有四项始终只统计未定位的赐福，便于跨版核对。
+    counts = {"unplaced": len(unplaced), "layers": sum(row["layer"] is not None for row in unplaced),
+              "seeAlso": sum("seeAlso" in row for row in unplaced),
+              "landmarks": sum("landmark" in row for row in unplaced)}
+    if mapped:
+        counts["mapped"] = len(mapped)
+    return counts
+
+
 def check_annotations(root, edition, projection, version, inputs):
     tables = ("graceNotes", "rewardNames")
-    if version not in {"1.0.0-alpha.19", "1.0.0-alpha.20"}:
+    if version not in GRACE_SCHEMAS:
         for key in tables:
             require(not {key + "Table", key + "Hash"}.intersection(edition)
                     and not {key, key + "Hash"}.intersection(projection), "Unexpected " + key)
@@ -274,14 +303,7 @@ def check_annotations(root, edition, projection, version, inputs):
         recorded[key + "Hash"] = pin
         return read(local(root, name), pin)
 
-    notes = table("graceNotes")
-    require(notes["schema"] == "grace-notes@1" and notes["guideSha256"] == inputs["player-guide"],
-            "Different grace guide")
-    rows = notes["rows"]
-    require(len({row["id"] for row in rows}) == len(rows) == 200, "Incomplete or repeated grace")
-    recorded["graceNotes"] = {"unplaced": len(rows), "layers": sum(row["layer"] is not None for row in rows),
-                              "seeAlso": sum("seeAlso" in row for row in rows),
-                              "landmarks": sum("landmark" in row for row in rows)}
+    recorded["graceNotes"] = grace_counts(table("graceNotes"), version, inputs["player-guide"])
     names = table("rewardNames")
     require(names["schema"] == "reward-names@1" and names["sourceSha256"] == inputs["player-sources"]
             and len(names["corrections"]) == 1,

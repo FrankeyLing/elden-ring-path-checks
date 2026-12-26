@@ -56,8 +56,8 @@ class PlayerBundle(unittest.TestCase):
         counts = {"sources": 2, "claims": 2, "aliases": 1, "split": 1, "previousClaims": 2, "sequences": 6}
         report = {"sharedHash": plan["sharedHash"], "sharedGrants": counts, "consequenceHash": "1" * 64}
         current, old = "1.0.0-alpha.18", "1.0.0-alpha.17"
-        audit.check_shared_grants(self.root, plan, report, current, inputs)
-        audit.check_shared_grants(self.root, plan, report, "1.0.0-alpha.19", inputs)
+        for version in (current, "1.0.0-alpha.19", "1.0.0-alpha.20", "1.0.0-alpha.21"):
+            audit.check_shared_grants(self.root, plan, report, version, inputs)
         audit.check_shared_grants(self.root, {}, {}, old, inputs)
         for args in ((plan, report, old, inputs), ({}, {}, current, inputs),
                      (plan, {**report, "sharedHash": "0" * 64}, current, inputs),
@@ -75,18 +75,19 @@ class PlayerBundle(unittest.TestCase):
             audit.check_shared_grants(self.root, plan, report, current, inputs)
 
     def test_notes_match_their_edition_and_frozen_inputs(self):
-        current, old = "1.0.0-alpha.20", "1.0.0-alpha.18"
+        current, old = "1.0.0-alpha.21", "1.0.0-alpha.18"
         inputs = {"player-guide": "a" * 64, "player-sources": "b" * 64}
-        rows = [{"id": str(i), "layer": "M10" if i < 197 else None} for i in range(200)]
+        rows = [{"id": str(i), "kind": "catalog", "layer": "M10" if i < 197 else None} for i in range(200)]
         rows[0]["seeAlso"] = "gate"
         rows[1]["landmark"] = "城门"
+        rows.append({"id": "gate", "kind": "mapped", "layer": "M10", "landmark": "城门东侧石桥"})
         tables = {
-            "graceNotes": {"schema": "grace-notes@1", "guideSha256": inputs["player-guide"], "rows": rows},
+            "graceNotes": {"schema": "grace-notes@2", "guideSha256": inputs["player-guide"], "rows": rows},
             "rewardNames": {"schema": "reward-names@1", "sourceSha256": inputs["player-sources"],
                             "corrections": [{"param": 721100}]},
         }
         plan = {}
-        report = {"graceNotes": {"unplaced": 200, "layers": 197, "seeAlso": 1, "landmarks": 1},
+        report = {"graceNotes": {"unplaced": 200, "layers": 197, "seeAlso": 1, "landmarks": 1, "mapped": 1},
                   "rewardNames": {"menus": 90, "alternateNames": 62, "corrections": 1}}
         for key, table in tables.items():
             raw = json.dumps(table).encode()
@@ -96,6 +97,24 @@ class PlayerBundle(unittest.TestCase):
             plan[key + "Hash"] = report[key + "Hash"] = audit.digest(raw)
         self.assertEqual(audit.check_annotations(self.root, plan, report, current, inputs), report)
         self.assertEqual(audit.check_annotations(self.root, {}, {}, old, inputs), {})
+        guide = inputs["player-guide"]
+        notes = tables["graceNotes"]
+        previous = {**notes, "schema": "grace-notes@1", "rows": rows[:-1]}
+        for version in ("1.0.0-alpha.19", "1.0.0-alpha.20"):
+            self.assertEqual(audit.grace_counts(previous, version, guide),
+                             {k: v for k, v in report["graceNotes"].items() if k != "mapped"})
+            with self.assertRaises(ValueError):
+                audit.check_annotations(self.root, plan, report, version, inputs)
+            with self.assertRaises(ValueError):
+                audit.grace_counts({**previous, "rows": rows}, version, guide)
+        with self.assertRaises(ValueError):
+            audit.grace_counts(previous, current, guide)
+        invalid = [rows[:-1], rows[1:], rows + [rows[-1]]]
+        for change in ({"landmark": " "}, {"seeAlso": "gate"}, {"layer": None}, {"kind": "other"}):
+            invalid.append([*rows[:-1], {**rows[-1], **change}])
+        for bad in invalid:
+            with self.assertRaises(ValueError):
+                audit.grace_counts({**notes, "rows": bad}, current, guide)
         for args in ((plan, report, old, inputs), ({}, {}, current, inputs),
                      (plan, report, current, {**inputs, "player-guide": "0" * 64}),
                      (plan, report, current, {**inputs, "player-sources": "0" * 64})):

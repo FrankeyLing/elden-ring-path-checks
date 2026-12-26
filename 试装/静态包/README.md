@@ -20,7 +20,7 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 ## 多处领取与大卢恩
 
-程序版本 `1.0.0-alpha.18` 至 `1.0.0-alpha.20` 的完整回读命令必须在上述参数末尾追加 `--shared-grants "$SHARED_TABLE" "$SHARED_HASH"`。文件应指向交接时保存的 `shared-grants.json`，摘要应取自独立核准的记录。更早的版本沿用原命令。检查器会复核完整包中玩家来源的摘要，并比对铃珠复核材料中原始奖励表的摘要。
+程序版本 `1.0.0-alpha.18` 至 `1.0.0-alpha.21` 的完整回读命令必须在上述参数末尾追加 `--shared-grants "$SHARED_TABLE" "$SHARED_HASH"`。文件应指向交接时保存的 `shared-grants.json`，摘要应取自独立核准的记录。更早的版本沿用原命令。检查器会复核完整包中玩家来源的摘要，并比对铃珠复核材料中原始奖励表的摘要。
 
 [共享领取检查](共享领取.mjs)会从旧版目录逐地点读取原有的领取编号。例如，玩家可以在两处找到同一只集物虫。玩家第一次交谈能获得制作笔记，再次交谈才能获得影轮草。如果旧存档把这两份奖励记在一起，程序就要列出两个可选编号供玩家确认，以免把没领过的奖励也填成已领。检查器会逐项核对 `previousClaims` 中的 35 条直接映射和 3 条待确认记录。每个地点和原有路线都必须保留。
 
@@ -30,7 +30,7 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 ## 赐福说明、起始装备与奖励名称
 
-程序版本 `1.0.0-alpha.19` 和 `1.0.0-alpha.20` 需要交接目录中的 `grace-notes.json` 和 `reward-names.json`。完整命令如下，两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
+程序版本 `1.0.0-alpha.19` 至 `1.0.0-alpha.21` 需要交接目录中的 `grace-notes.json` 和 `reward-names.json`。完整命令如下，两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
 
 ```sh
 npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIFEST_HASH" "$CATALOG_HASH" \
@@ -47,6 +47,13 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 | 赐福说明 | `graceNotesTable`、`graceNotesHash` | `graceNotesHash`、`graceNotes` |
 | 装备与奖励名称 | `rewardNamesTable`、`rewardNamesHash` | `rewardNamesHash`、`rewardNames` |
 
-原目录中缺少坐标的 200 处赐福各有一条说明。其中 197 处写明图层，48 处附有同名赐福链接，9 处注明地标。链接必须指向同一区域、同一图层中已有坐标的同名赐福。检查器会核对原始坐标，因此给缺少坐标的赐福直接套用同名位置也会报错。
+原目录中缺少坐标的 200 处赐福各有一条说明。报告的 `graceNotes` 用 `unplaced`、`layers`、`seeAlso`、`landmarks` 分别记录其中的总数、写明图层的数量、同名链接数和地标数。链接必须指向同一区域、同一图层中已有坐标的同名赐福。检查器会核对原始坐标，因此给缺少坐标的赐福直接套用同名位置也会报错。
+
+| 程序版本 | 说明表 | 核对范围 |
+|---|---|---|
+| `1.0.0-alpha.19`、`1.0.0-alpha.20` | `grace-notes@1` | 200 处未定位赐福，其中 197 处写明图层，48 处附有链接，9 处注明地标 |
+| `1.0.0-alpha.21` | `grace-notes@2` | 全部未定位赐福及复核表中标为 `mapped` 的已定位赐福。报告用 `mapped` 单列已定位的地标数 |
+
+检查器会按原编号逐一核对已定位赐福的名称、地区和图层。每条 `mapped` 说明必须写明地标且不得引用同名赐福。目录中的 `note` 必须与复核表去掉 `id`、`name` 和 `area` 后的字段完全一致。成品检查会从核准表重新计数并核对报告。
 
 起始装备的 90 个栏位按原菜单编号、物品及数量逐项核对。另有 62 条奖励使用了与目录名称不同的物品名，所以要保留相应的英文名。贝纳尔的掉落表第 112903 行对应参数 721100，奖励为聚兽铠甲（轻装）。[反例测试](赐福与装备.test.mjs)覆盖了菜单错位、错误的同名链接和领取提示漏写轻装等情况。
