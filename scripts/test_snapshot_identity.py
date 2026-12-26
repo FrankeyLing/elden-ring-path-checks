@@ -14,6 +14,7 @@ from unittest.mock import patch
 from data_maintenance.activation import POINTER
 from data_maintenance.release_records import GRAPH, PROFILES, REFERENCES, write
 from scripts import snapshot_reader as reader
+from test_install import invoke
 from test_transaction import ruin_files
 
 
@@ -44,6 +45,35 @@ class SnapshotIdentity(unittest.TestCase):
         return reader.active_artifact_path_from_manifest(
             self.root, version or self.first, name, generation_cache=self.artifacts,
         )
+
+    def test_no_workspace_fallback(self):
+        workspace = self.root / GRAPH
+        workspace.parent.mkdir(parents=True, exist_ok=True)
+        workspace.write_bytes(self.other)
+        write(self.pointer, self.first)
+        self.assertEqual(reader.active_artifact_path(self.root, GRAPH), self.graph)
+        self.assertEqual(self.verified().read_bytes(), self.original)
+        self.graph.unlink()
+        with self.assertRaises(FileNotFoundError):
+            reader.active_artifact_path(self.root, GRAPH)
+        unknown = "data/extra.json"
+        (self.root / unknown).write_bytes(b"{}")
+        with self.assertRaisesRegex(FileNotFoundError, "not in active snapshot"):
+            self.verified(unknown)
+
+    def test_read_during_concurrent_staging(self):
+        recipe = self.root.with_name("ruins-A") / "recipe.json"
+        write(self.pointer, self.first)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writers = [pool.submit(invoke, "-m", "scripts.stage_candidate", "--root", self.root,
+                                   "--recipe", recipe) for _ in range(2)]
+            for _ in range(16):
+                self.assertEqual(self.verified().read_bytes(), self.original)
+                self.assertEqual(self.manifests.load(self.root), self.first)
+            for writer in writers:
+                candidate = reader.read_manifest(self.root / writer.result())
+                self.assertEqual(reader.validate_manifest(self.root, candidate), self.first)
+        self.assertEqual(self.manifests.load(self.root), self.first)
 
     def test_concurrent_reads_and_eviction(self):
         with patch.object(reader, "sha256_file", wraps=reader.sha256_file) as scans:
