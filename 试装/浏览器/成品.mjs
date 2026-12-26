@@ -427,6 +427,44 @@ async function methods(url) {
   await page.close();
 }
 
+async function mapDirectory(url) {
+  const page = await open({width: 1440, height: 960});
+  const grace = 'grace_altus_plateau_main_sage_s_cave';
+  await page.goto(url + '?page=guide&item=' + grace);
+  const group = page.getByRole('heading', {name: '从这里出发 · 23 组来源'});
+  await group.waitFor();
+  const pin = page.locator('.erm-marks [data-id="' + grace + '"]');
+  assert.match(await pin.getAttribute('aria-label'), /23 组来源/);
+  await pin.click();
+  await group.waitFor();
+  await page.locator('.sources summary').filter({hasText: '固定拾取'}).click();
+  const mask = page.locator('[data-action="source"][data-item="armor_skeletal_mask"]');
+  await mask.scrollIntoViewIfNeeded();
+  assert.equal(await mask.getAttribute('data-id'), 'site-df94b177ad9464fd8f39');
+  await capture(page, 'sources');
+  await mask.click();
+  const claim = byAction(page, 'claim');
+  await claim.waitFor();
+  const key = await claim.getAttribute('data-id');
+  await page.goBack();
+  await mask.waitFor();
+  assert(await mask.evaluate(el => el.closest('details').open));
+  await mask.click();
+  await claim.click();
+  await claim.filter({hasText: '撤销领取'}).waitFor();
+  await search(page, '亡骨面具');
+  await byAction(page, 'item').click();
+  await claim.filter({hasText: '撤销领取'}).waitFor();
+  assert.equal(await claim.getAttribute('data-id'), key);
+  await page.locator('nav [data-action="cycle"]').click();
+  await page.locator('summary').filter({hasText: '领取记录'}).click();
+  await page.locator('[data-action="source"][data-id="site-df94b177ad9464fd8f39"]').click();
+  await claim.filter({hasText: '撤销领取'}).waitFor();
+  assert.equal(await claim.getAttribute('data-id'), key);
+  report.cases.push('grace-sources', 'map-search-receipt');
+  await page.close();
+}
+
 async function continuation(url) {
   const page = await open({width: 1180, height: 850});
   const flame = 'spell_the_flame_of_frenzy';
@@ -549,6 +587,10 @@ async function track(url) {
   await page.getByText(/第 10 \/ 15 步/).waitFor();
   await page.reload();
   await page.getByRole('button', {name: /上次确认.*雕像/}).waitFor();
+  await page.locator('nav [data-action="home"]').click();
+  await byAction(page, 'resume-trip').click();
+  await page.getByText(/第 10 \/ 15 步/).waitFor();
+  report.cases.push('home-resume');
   await page.getByRole('button', {name: '查看石剑钥匙的取法'}).click();
   await page.getByRole('button', {name: '回到托莉娜剑'}).click();
   await page.getByText(/第 10 \/ 15 步/).waitFor();
@@ -657,7 +699,7 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, continuation, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  for (const check of [collect, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
