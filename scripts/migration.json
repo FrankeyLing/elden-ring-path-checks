@@ -1,4 +1,8 @@
 {
+  "scripts/test_player_delivery.py": {"entry": "scripts/test_delivery.py", "coverage": "migrated"},
+  "scripts/test_formal_routes.py": {"entry": "scripts/test_formal_routes.py", "coverage": "migrated"},
+  "scripts/route_fixture.py": {"entry": "scripts/route_fixture.py", "coverage": "migrated"},
+  "scripts/audit-packages.py": {"entry": "scripts/route_fixture.py", "coverage": "migrated"},
   "scripts/test-t01-t10.py": {"entry": "版本契约/test_service.py", "coverage": "migrated"},
   "scripts/test-t11-t15.py": {"entry": "版本契约/test_changes.py", "coverage": "migrated"},
   "scripts/test-t16-t20.py": {"entry": "版本契约/test_changes.py", "coverage": "migrated"},
