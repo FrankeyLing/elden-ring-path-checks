@@ -62,7 +62,12 @@ export function verifyGrants(data, directory) {
     }
   }
   if (!current) return;
-  checkUniqueKeys(directory.claimIds(), records, 'claim');
+  const previous = Object.entries(data.previousClaims ?? {});
+  for (const [old, current] of previous) {
+    assert(!records.has(old) && directory.hasClaim(old) && current.length > 0, old);
+    assert(current.every(id => records.has(id)), old);
+  }
+  checkUniqueKeys(directory.claimIds(), [...records, ...previous.map(([key]) => key)], 'claim');
   assert.deepEqual(new Map(directory.mausoleums().map(row => [row.id, new Set(row.items)])), monuments);
   const kit = directory.startingKit();
   assert.deepEqual(kit.classes.map(row => row.name), data.startingClasses);

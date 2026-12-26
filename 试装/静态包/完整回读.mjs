@@ -10,28 +10,37 @@ import {checkProjection, checkTrace, frameEvidence} from './玩家内容.mjs';
 const args = process.argv.slice(2);
 const [first, other, inventory, inventoryHash, manifestHash, catalogHash,
   option, reference, referenceHash, categoryOption, categoryFile, categoryHash,
-  reviewOption, before, after, reviewHash, consequenceOption, consequenceFile, consequenceHash] = args;
+  reviewOption, before, after, reviewHash, consequenceOption, consequenceFile, consequenceHash,
+  grantsOption, grantsFile, grantsHash] = args;
 const digests = [inventoryHash, manifestHash];
 if (catalogHash !== undefined) digests.push(catalogHash);
 if (reference !== undefined) digests.push(referenceHash);
 if (categoryFile !== undefined) digests.push(categoryHash);
 if (reviewHash !== undefined) digests.push(reviewHash);
-if (consequenceHash !== undefined) digests.push(consequenceHash);
+if (consequenceFile !== undefined) digests.push(consequenceHash);
+if (grantsFile !== undefined) digests.push(grantsHash);
+const compareConsequences = consequenceOption === '--consequences' &&
+  (args.length === 19 || (args.length === 22 && grantsOption === '--shared-grants'));
 const compareReview = reviewOption === '--bell-review' &&
-  (args.length === 16 || (args.length === 19 && consequenceOption === '--consequences'));
+  (args.length === 16 || compareConsequences);
 const compareCategories = categoryOption === '--categories' &&
   (args.length === 12 || compareReview);
 const compareArchive = option === '--against' && (args.length === 9 || compareCategories);
 assert(([5, 6].includes(args.length) || compareArchive)
   && args.every(value => value.length > 0)
   && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256 [--bell-review OLD_AUDIT NEW_AUDIT AUDIT_SHA256 [--consequences FILE SHA256]]]]]');
-let consequences;
-if (consequenceFile !== undefined) {
-  const bytes = await readFile(consequenceFile);
-  assert.equal(await digest(bytes), consequenceHash, 'Consequence table digest');
-  consequences = JSON.parse(bytes);
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 [--against FULL_PACK FULL_SHA256 [--categories TABLE TABLE_SHA256 [--bell-review OLD_AUDIT NEW_AUDIT AUDIT_SHA256 [--consequences FILE SHA256 [--shared-grants FILE SHA256]]]]]]');
+
+async function readTable(file, hash, label) {
+  if (file === undefined) return;
+  const bytes = await readFile(file);
+  assert.equal(await digest(bytes), hash, label + ' table digest');
+  const table = JSON.parse(bytes);
+  assert(table && typeof table === 'object' && !Array.isArray(table), label);
+  return table;
 }
+const consequences = await readTable(consequenceFile, consequenceHash, 'Consequence');
+const grants = await readTable(grantsFile, grantsHash, 'Shared grants');
 const roots = other === '--single' ? [first] : [first, other];
 const inputs = reference ? [...roots, reference] : roots;
 const directories = new Set();
@@ -100,16 +109,10 @@ const expected = new Set(Object.values(resources).map(ref => ref.sha256 + '.bin'
 let baseline, projection, launchItems;
 if (reference) {
   baseline = await openPack(reference, referenceHash, await readFile(join(reference, 'manifest.json')), false);
-  let table;
-  if (categoryFile !== undefined) {
-    const bytes = await readFile(categoryFile);
-    assert.equal(await digest(bytes), categoryHash, 'Category table digest');
-    table = JSON.parse(bytes);
-    assert(table);
-  }
+  const table = await readTable(categoryFile, categoryHash, 'Category');
   const review = reviewHash && {before, after, hash: reviewHash};
-  const counts = await checkProjection(candidate, baseline, table, review, consequences);
-  projection = {reference: baseline.edition.version, categoryHash, reviewHash, consequenceHash, ...counts};
+  const counts = await checkProjection(candidate, baseline, table, review, consequences, grants);
+  projection = {reference: baseline.edition.version, categoryHash, reviewHash, consequenceHash, sharedHash: grantsHash, ...counts};
   launchItems = counts.launchItems;
 } else {
   launchItems = await checkItems(await edition.registry('player-sources'));

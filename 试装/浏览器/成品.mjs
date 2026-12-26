@@ -439,6 +439,23 @@ async function shortcuts(url) {
   await page.goto(url + '?demo=walk-038b638fa5');
   await byAction(page, 'claim').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('item'), 'item_crafting_kit');
+  const previous = {
+    from: 'grace_church_elleh', entity: 'item_crafting_kit', relation: 'src-9b5ff63efb493b7d6e9b',
+    endpoint: 'site-85d3eaf8a983fd71dc9f', v: manifest.snapshotId, seq: '7', rules: manifest.rulesVersion,
+  };
+  const guide = [previous.relation, previous.endpoint, previous.entity].join('~');
+  const query = new URLSearchParams({guide, ...previous});
+  await page.goto(url + '?' + query);
+  await byAction(page, 'claim').waitFor();
+  const restored = new URL(page.url()).searchParams;
+  assert.equal(restored.get('site'), previous.endpoint);
+  assert.equal(restored.get('source'), previous.relation);
+  assert.equal(restored.get('item'), previous.entity);
+  assert.equal(restored.get('from'), previous.from);
+  query.set('endpoint', 'site-replaced');
+  await page.goto(url + '?' + query);
+  await page.getByRole('heading', {name: '从哪里出发？'}).waitFor();
+  assert.equal(await byAction(page, 'claim').count(), 0);
   report.cases.push('historical-pickup', 'separate-return', 'ambiguous-link');
   await page.close();
 }

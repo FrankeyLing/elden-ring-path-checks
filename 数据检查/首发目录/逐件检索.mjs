@@ -111,7 +111,9 @@ function verify(data, directory) {
     if (!found) missing.push(item.id);
     else assert.deepEqual(directory.named(item.id), found.entry, item.id);
 
-    const sources = byItem.get(item.id).sort((a, b) => rank(a.method) - rank(b.method));
+    const stages = new Map(item.sequence?.map(({source}, index) => [source, index]));
+    const order = row => stages.get(row.sourceId) ?? rank(row.method);
+    const sources = byItem.get(item.id).sort((a, b) => order(a) - order(b));
     if (!sources.length) missingSources.push(item.id);
     assert.deepEqual(directory.sources(item.id).map(row => row.sourceId), sources.map(row => row.sourceId), item.id);
     const expected = new Map();
@@ -121,6 +123,8 @@ function verify(data, directory) {
       }
     }
     const choices = directory.choices(item.id);
+    if (item.sequence) assert.deepEqual(choices.map(row => row.target.sourceId),
+      item.sequence.map(step => step.source), item.id);
     if (!choices.length) noMap++;
     if (pageTest) {
       if (availableFirst) indexes.mausoleumPages += checkMausoleums(directory, item.id, choices);
@@ -145,7 +149,7 @@ function verify(data, directory) {
         assert.deepEqual(directory.getBySite(item.id, site.siteId)?.target, target);
         indexes.sites++;
       }
-      const next = grants ? rank(source.method) : 0;
+      const next = order(source);
       if (grants) assert.equal(recordId, directory.getBySite(item.id, site.siteId).recordId);
       assert(next >= group && (next > group || site.access.meters >= last), site.siteId);
       group = next;

@@ -236,6 +236,28 @@ def check_consequences(root, edition, projection):
             "Incomplete quest review")
 
 
+def check_shared_grants(root, edition, projection, version, inputs):
+    if version != "1.0.0-alpha.18":
+        require(not {"sharedTable", "sharedHash"}.intersection(edition)
+                and not {"sharedHash", "sharedGrants"}.intersection(projection), "Unexpected shared grants")
+        return
+    expected = edition.get("sharedHash")
+    require(edition.get("sharedTable") and expected and projection.get("sharedHash") == expected,
+            "Missing or different shared grant review")
+    require(projection.get("consequenceHash"), "Missing quest review")
+    table = read(local(root, edition["sharedTable"]), expected)
+    require(table["schema"] == "shared-grants@1" and table["sourceSha256"] == inputs["player-sources"]
+            and table["evidenceSha256"] == inputs["raw"], "Different grant evidence")
+    # Count distinct old records, not how many times the same alias appears across sources.
+    # 同一个旧编号可能出现在多条来源里，统计旧存档时只计一次。
+    actions = [action for row in table["entries"].values() for action in row["actions"]]
+    aliases = {alias for action in actions for alias in action["aliases"]}
+    counts = {"sources": len(table["entries"]), "claims": len({action["claimId"] for action in actions}),
+              "aliases": len(aliases), "split": len(table["split"]),
+              "previousClaims": len(aliases.union(table["split"])), "sequences": 6}
+    require(projection.get("sharedGrants") == counts, "Incomplete shared grant review")
+
+
 def review_edition(root, edition, ledger, inventory, out, maps):
     evidence = local(root, edition["ledger"])
     manifest = read(local(root, edition["pack"]) / "manifest.json", edition["manifestSha256"])
@@ -253,6 +275,10 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     checked(local(root, edition["categoryTable"]), edition["categoryHash"])
     selected["categories"] = projection["categories"]
     check_consequences(root, edition, projection)
+    inputs = read(evidence / "summary.json", edition["ledgerSha256"])["inputs"]
+    check_shared_grants(root, edition, projection, manifest["programVersion"], inputs)
+    if "sharedGrants" in projection:
+        selected.update(sharedHash=projection["sharedHash"], sharedGrants=projection["sharedGrants"])
     require(projection["selected"] == projection["connections"] + projection["variants"] == receipt["verified"],
             "routes with or without junction proofs")
     require(projection["sources"] == selected["sources"] and projection["sites"] == selected["sites"], "sources")

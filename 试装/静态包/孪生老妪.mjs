@@ -84,8 +84,9 @@ export function expectedCatalog(old, book, before, after) {
     sources: old.sources.map(s => s === card ? replacement : s)};
 }
 
-export async function withBellReview(old, book, {before, after, hash}) {
+export async function withBellReview(old, book, {before, after, hash}, rawHash) {
   const original = await readReview(before, old.evidence.audit);
   const reviewed = await readReview(after, hash);
+  if (rawHash !== undefined) assert.equal(rawHash, reviewed.summary.inputs.raw, 'Shared grant evidence');
   return expectedCatalog(old, book, original, reviewed);
 }

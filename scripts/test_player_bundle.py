@@ -42,6 +42,37 @@ class PlayerBundle(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit.check_consequences(self.root, plan, report)
 
+    def test_shared_grants_require_the_original_ledger_review_and_readback(self):
+        inputs = {"player-sources": "a" * 64, "raw": "b" * 64}
+        action = {"claimId": "road", "aliases": ["camp"]}
+        table = {"schema": "shared-grants@1", "sourceSha256": inputs["player-sources"],
+                 "evidenceSha256": inputs["raw"], "split": {"hill": ["road", "hill/flower"]},
+                 "entries": {"shop": {"actions": [action]}, "other": {"actions": [
+                     action, {"claimId": "hill/flower", "aliases": []}]}}}
+        path = self.root / "grants.json"
+        data = json.dumps(table).encode()
+        path.write_bytes(data)
+        plan = {"sharedTable": path.name, "sharedHash": audit.digest(data)}
+        counts = {"sources": 2, "claims": 2, "aliases": 1, "split": 1, "previousClaims": 2, "sequences": 6}
+        report = {"sharedHash": plan["sharedHash"], "sharedGrants": counts, "consequenceHash": "1" * 64}
+        current, old = "1.0.0-alpha.18", "1.0.0-alpha.17"
+        audit.check_shared_grants(self.root, plan, report, current, inputs)
+        audit.check_shared_grants(self.root, {}, {}, old, inputs)
+        for args in ((plan, report, old, inputs), ({}, {}, current, inputs),
+                     (plan, {**report, "sharedHash": "0" * 64}, current, inputs),
+                     (plan, {**report, "consequenceHash": None}, current, inputs),
+                     (plan, report, current, {**inputs, "raw": "0" * 64}),
+                     (plan, report, current, {**inputs, "player-sources": "0" * 64})):
+            with self.assertRaises(ValueError):
+                audit.check_shared_grants(self.root, *args)
+        for key in counts:
+            changed = {**report, "sharedGrants": {**counts, key: 0}}
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                audit.check_shared_grants(self.root, plan, changed, current, inputs)
+        path.write_bytes(data + b" ")
+        with self.assertRaisesRegex(ValueError, "Digest mismatch"):
+            audit.check_shared_grants(self.root, plan, report, current, inputs)
+
     def test_object_set_includes_unlisted_route_packs(self):
         def write(raw):
             name = audit.digest(raw) + ".bin"
