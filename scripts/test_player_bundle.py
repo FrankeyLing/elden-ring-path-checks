@@ -1,0 +1,118 @@
+"""Exercise receipt substitution and post-validation edits.
+复验替换回执和回读后改动成品的情形。
+"""
+from copy import deepcopy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import check_player_bundle as audit
+
+
+class PlayerBundle(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.manifest = {"programVersion": "1.0.0-alpha.16", "audience": "internal", "resources": {}}
+        self.pack = self.root / "pack"
+        self.objects = self.pack / "objects"
+        self.objects.mkdir(parents=True)
+        raw = json.dumps(self.manifest).encode()
+        (self.pack / "manifest.json").write_bytes(raw)
+        self.pin = {"size": len(raw), "sha256": audit.digest(raw)}
+        self.edition = {"manifestSha256": self.pin["sha256"], "web": "web", "pack": "pack",
+                        "root": "../data/", "package": "package", "packageSha256": "1" * 64}
+
+    def test_object_set_includes_unlisted_route_packs(self):
+        def write(raw):
+            name = audit.digest(raw) + ".bin"
+            (self.objects / name).write_bytes(raw)
+            return name
+
+        name = write(b"original")
+        receipt = {"files": 2, "totalBytes": self.pin["size"] + 8, "packs": 1,
+                   "objectsHash": audit.digest(name.encode())}
+        args = self.root, self.edition, self.manifest, receipt, {}, []
+        self.assertEqual(len(audit.audit_data(*args)), 2)
+        (self.objects / name).unlink()
+        write(b"switched")
+        with self.assertRaisesRegex(ValueError, "Object set"):
+            audit.audit_data(*args)
+
+    def test_rights_must_have_one_source(self):
+        name = "maps/field.webp"
+        sha = audit.digest(b"field")
+        self.manifest["resources"][name] = {"sha256": sha, "size": 5}
+        inventory = {".local-assets/" + name: {"sha256": sha}}
+        for labels in ([], ["local-only", "public"]):
+            records = [{"image": "/assets/" + name, "redistributionStatus": label} for label in labels]
+            with self.assertRaisesRegex(ValueError, "map rights"):
+                audit.audit_data(self.root, self.edition, self.manifest, {}, inventory, records)
+
+    def test_browser_contract_survives_joint_omissions(self):
+        expected = {"cases": ["lookup", "compare"], "screens": [[390, 844, 100]]}
+        pin = {"manifest": self.pin, "programVersion": self.manifest["programVersion"], "audience": "internal"}
+        original = {"mode": "dual", "cases": expected["cases"], "failures": [], "parity": {"pin": pin},
+                    "layout": [{"width": 390, "height": 844, "zoom": 100}]}
+        args = expected, self.manifest, self.pin["sha256"]
+        audit.check_browser(original, *args)
+        for change in ({"cases": ["lookup"]}, {"cases": ["compare"] * 2}, {"layout": []},
+                       {"mode": "local"}, {"failures": ["compare"]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                audit.check_browser({**original, **change}, *args)
+        for key, value in (("programVersion", "old"), ("audience", "public"), ("manifest", {"sha256": "bad"})):
+            bad = deepcopy(original)
+            bad["parity"]["pin"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                audit.check_browser(bad, *args)
+
+    def test_staged_page_matches_sources_and_launch_pin(self):
+        page = self.root / "web"
+        page.mkdir()
+        (self.root / "package").touch()
+        source = {"index.html": b'<html data-program="@program@">', "app.js": b"start()"}
+        index = page / "index.html"
+        index.write_bytes(b'<html data-program="1.0.0-alpha.16">')
+        (page / "app.js").write_bytes(source["app.js"])
+        config = {"root": "../data/", "pin": {"programVersion": self.manifest["programVersion"],
+                                              "audience": "internal", "manifest": self.pin}}
+        (page / "launch.json").write_text(json.dumps(config), encoding="utf8")
+        with patch.object(audit, "web_source", return_value=source), patch.object(
+                audit, "browser_archive", return_value=({}, {"version": self.manifest["programVersion"]})):
+            args = self.root, self.edition, self.manifest
+            self.assertEqual(len(audit.audit_page(*args)), 3)
+            for name, replacement in (("index.html", source["index.html"]), ("injected.js", b"x"),
+                                      ("app.js", b"other()"), ("launch.json", b"{}")):
+                path = page / name
+                raw = path.read_bytes() if path.exists() else None
+                path.write_bytes(replacement)
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Web content"):
+                    audit.audit_page(*args)
+                if raw is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(raw)
+
+    def test_reject_ambiguous_version_slots(self):
+        marker = b'data-program="@program@"'
+        for raw in (b"@program@", marker * 2, marker + b' data-program="other"'):
+            with self.assertRaisesRegex(ValueError, "unique"):
+                audit.pinned_index(raw, "1.0.0")
+
+    def test_require_an_external_digest(self):
+        for expected in (None, "", "0" * 64):
+            with self.assertRaisesRegex(ValueError, "Digest mismatch"):
+                audit.read(self.pack / "manifest.json", expected)
+
+    def test_rollback_requires_a_different_edition(self):
+        for editions in ([self.edition], [self.edition, self.edition]):
+            with self.assertRaisesRegex(ValueError, "distinct rollback"):
+                audit.review(self.root, {"editions": editions}, self.root / "out")
+
+    def test_reject_escaping_paths(self):
+        for relative in ("../pack", "/pack", "pack/.", "pack/manifest.json:more", r"pack\manifest.json"):
+            with self.assertRaises(ValueError):
+                audit.local(self.root, relative)

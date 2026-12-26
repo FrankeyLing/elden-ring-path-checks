@@ -19,6 +19,10 @@ python -B -X utf8 scripts/check_repositories.py --program "$PROGRAM" --tools "$T
 - `references.json` 记录调用方、行号、引用形式及归属。命令、路径表达式和浏览器运行时加载点按 `review` 单列。动态表达式可能隐藏最终目标，应按这些位置查阅试装记录。
 - 加上 `--legacy "$PREVIOUS_REPORT"` 后，检查器会从旧工程审计目录读取 `inventory.csv` 和 `cross.csv`，并生成 `migration.json`。表中每项保留旧路径、摘要和测试分组。维护者可用原始摘要复核旧文件是否发生变化。
 
+## 试装实物
+
+[成品清单](../试装/成品清单.md)说明如何将双源用例和全量回读结果与网页、程序包和数据文件逐项核对。检查器与安装复验共用程序包读取、目录遍历和路径核对逻辑。
+
 ## 迁移记录
 
 本目录的 [迁移登记](migration.json) 保留已核对的新入口。登记中的 `migrated` 表示用例已经移入，`partial` 表示新入口只覆盖原文件的部分场景，`private-list` 对应私有数据仓的首发清单。`retired-unused` 对应已核实没有调用方的旧输入，理由见[测试入口迁移表](../迁移.md)。其余文件按首次需要处理的问题归类。

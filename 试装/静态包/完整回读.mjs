@@ -170,6 +170,10 @@ for (const name of expected) {
 }
 assert.deepEqual({routes, packs: packs.size, originalBytes, compressedBytes: packedBytes,
   largestPack: largest, oversizedWalks: oversized, target: statistics.target}, statistics);
-console.log(JSON.stringify({version: edition.version, inventoryHash, launchItems, verified: routes, files: expected.size + 1,
+// Recheck the whole object set between the full read and the last packaging step.
+// 从全量回读到封装成品之间，用这份摘要复核所有对象，包含未直接列在清单中的路线分包。
+const objectsHash = await digest(new TextEncoder().encode([...expected].sort().join('\n')));
+console.log(JSON.stringify({version: edition.version, inventoryHash, objectsHash, launchItems, verified: routes,
+  files: expected.size + 1,
   builds: roots.length, catalog, projection, resourceBytes, totalBytes: rawManifest.length + resourceBytes + packedBytes,
   ...statistics}, null, 2));

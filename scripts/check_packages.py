@@ -32,28 +32,38 @@ def archive_bytes(path, expected):
     return io.BytesIO(data)
 
 
-def insert(files, name, content):
+def path_parts(name):
     parts = name.split("/")
     require(not any(p in ("", ".", "..") or p.endswith((" ", ".")) for p in parts)
             and "\\" not in name and ":" not in name, f"Invalid path: {name}")
+    return parts
+
+
+def insert(files, name, content):
+    path_parts(name)
     require(name.casefold() not in {key.casefold() for key in files}, f"Duplicate file: {name}")
     files[name] = content
 
 
-def compare_tree(root, files):
+def tree_files(root):
     require(root.is_dir() and root.resolve() == root.absolute(), f"Expected an independent directory: {root}")
-    actual = set()
     for folder, dirs, names in os.walk(root, onerror=lambda error: require(False, error)):
         for name in [*names, *dirs]:
             path = Path(folder) / name
             require(not path.is_symlink() and not path.is_junction(), f"Linked path: {path}")
         for name in names:
             path = Path(folder) / name
-            key = path.relative_to(root).as_posix()
-            require(key in files, f"Unexpected file: {key}")
-            require(path.is_file() and path.stat().st_nlink == 1, f"Shared file: {key}")
-            require(path.read_bytes() == files[key], f"Changed file: {key}")
-            actual.add(key)
+            require(path.is_file() and path.stat().st_nlink == 1, f"Shared file: {path}")
+            yield path
+
+
+def compare_tree(root, files):
+    actual = set()
+    for path in tree_files(root):
+        key = path.relative_to(root).as_posix()
+        require(key in files, f"Unexpected file: {key}")
+        require(path.read_bytes() == files[key], f"Changed file: {key}")
+        actual.add(key)
     require(actual == files.keys(), f"Missing files: {sorted(files.keys() - actual)}")
 
 
@@ -127,15 +137,20 @@ def python_packages(directory, lock):
     return reports
 
 
-def browser_package(application, archive, expected):
+def browser_archive(archive, expected):
     files = {}
     with tarfile.open(fileobj=archive_bytes(archive, expected), mode="r:gz") as package:
         for item in package:
             require(item.isfile() and item.name.startswith("package/"), item.name)
             insert(files, item.name.removeprefix("package/"), package.extractfile(item).read())
     metadata = json.loads(files["package.json"])
+    require(metadata["name"] == "@elden-ring-path/program", metadata["name"])
+    return files, metadata
+
+
+def browser_package(application, archive, expected):
+    files, metadata = browser_archive(archive, expected)
     name = metadata["name"]
-    require(name == "@elden-ring-path/program", name)
     folder = application.absolute() / "node_modules" / name
     compare_tree(folder, files)
     exports = {name + k[1:]: str(folder / v) for k, v in metadata["exports"].items()}

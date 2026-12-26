@@ -1,0 +1,315 @@
+"""Audit two staged editions against previously verified receipts. No publication operations.
+核对两份试装成品及已验证的回执，不执行发布操作。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from collections import Counter
+from pathlib import Path
+import re
+from zipfile import ZipFile
+
+from check_packages import archive_bytes, browser_archive, insert, path_parts, require, tree_files
+
+
+def local(root: Path, name: str) -> Path:
+    path = root.joinpath(*path_parts(name))
+    require(path.resolve(strict=True) == path, f"Linked input: {name}")
+    return path
+
+
+def digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def content(path: Path) -> bytes:
+    require(path.is_file() and not path.is_symlink(), path)
+    return path.read_bytes()
+
+
+def checked(path: Path, expected: str) -> bytes:
+    data = content(path)
+    require(digest(data) == expected, f"Digest mismatch: {path}")
+    return data
+
+
+def read(path: Path, expected: str):
+    return json.loads(checked(path, expected))
+
+
+def dump(doc) -> str:
+    return json.dumps(doc, ensure_ascii=False, sort_keys=True)
+
+
+def web_source(root, edition):
+    files = {}
+    source = local(root, edition["webSource"])
+    with ZipFile(archive_bytes(source, edition["sourceSha256"])) as archive:
+        require(archive.comment == edition["git"].encode("ascii"), "Web source revision mismatch")
+        for entry in archive.infolist():
+            if not entry.is_dir():
+                insert(files, entry.filename, archive.read(entry))
+    return files
+
+
+def pinned_index(raw: bytes, version: str) -> bytes:
+    # Rebuild from the pinned source. Older editions have no placeholder.
+    # 从锁定的源码重建首页，旧版没有占位符，必须保留原字节。
+    marker = b'data-program="@program@"'
+    if b"@program@" not in raw:
+        return raw
+    require(raw.count(marker) == raw.count(b"@program@") == raw.count(b"data-program=") == 1,
+            "index.html unique data-program slot")
+    require(re.fullmatch(r"[0-9]+(?:[.][0-9]+){2}(?:-[0-9A-Za-z.-]+)?", version), "program version")
+    return raw.replace(marker, b'data-program="' + version.encode("ascii") + b'"', 1)
+
+
+def audit_page(root: Path, edition, manifest: dict) -> list:
+    page = local(root, edition["web"])
+    source = web_source(root, edition)
+    runtime, metadata = browser_archive(local(root, edition["package"]), edition["packageSha256"])
+    require(metadata["version"] == manifest["programVersion"], "package")
+    expected = {p: b for p, b in source.items() if p in ("index.html", "LICENSE") or p.endswith((".js", ".css"))}
+    compiled = {"core/" + p: b for p, b in runtime.items()
+                if p.startswith("dist/") and not p.startswith("dist/history/")
+                and p.endswith((".js", ".css"))}
+    require(not expected.keys() & compiled.keys(), "Runtime source shadowed by web assets")
+    expected.update(compiled)
+    expected["index.html"] = pinned_index(source["index.html"], manifest["programVersion"])
+    pin = {"manifest": {"size": (local(root, edition["pack"]) / "manifest.json").stat().st_size,
+                        "sha256": edition["manifestSha256"]},
+           "programVersion": manifest["programVersion"], "audience": manifest["audience"]}
+    config = {"root": edition["root"], "pin": pin}
+    names = set()
+    rows = []
+    for path in sorted(tree_files(page)):
+        key = path.relative_to(page).as_posix()
+        names.add(key)
+        data = content(path)
+        origin = "launch-pin" if key == "launch.json" else "runtime-package" if key in compiled else "git"
+        if key == "index.html" and expected[key] != source[key]:
+            origin = "git-program-version"
+        match = json.loads(data) == config if key == "launch.json" else expected.get(key) == data
+        # Git may check out the notice in native line endings. Track that difference explicitly.
+        # 版本库检出许可文本时可能使用本机换行。单独记录该差异。
+        if not match and key == "LICENSE" and data.replace(b"\r\n", b"\n") == expected[key]:
+            origin, match = "git-license-crlf", True
+        require(match, f"Web content changed: {key}")
+        rows.append(dict(path=key, group="web", bytes=len(data), sha256=digest(data), origin=origin,
+                         matched=match, scope="program-license"))
+    require(names == {*expected, "launch.json"}, names ^ {*expected, "launch.json"})
+    return rows
+
+
+def audit_data(root: Path, edition, manifest: dict, receipt: dict, inventory: dict, records) -> list:
+    folder = local(root, edition["pack"])
+    kinds = {"featured": "featured", "player-guide": "guide-and-travel", "catalog": "catalog", "player-search": "search",
+             "walk-index": "walk-index", "grace-walks": "grace-index",
+             "player-sources": "sources", "player-trails": "trails"}
+    refs = {}
+    for name, ref in manifest["resources"].items():
+        path = "objects/" + ref["sha256"] + ".bin"
+        require(path not in refs, path)
+        groups = {"maps": "map", "routes": "route-index", "connections": "connections"}
+        group = groups[name.split("/")[0]] if "/" in name else kinds[name]
+        scope = "internal-data"
+        if group == "map":
+            labels = {m["redistributionStatus"] for m in records if m.get("image") == "/assets/" + name}
+            require(inventory[".local-assets/" + name]["sha256"] == ref["sha256"], name)
+            require(len(labels) == 1 and all(labels), f"Unknown or conflicting map rights: {name}")
+            scope = labels.pop()
+        refs[path] = (name, ref["size"], group, scope)
+
+    rows = []
+    for path in sorted(tree_files(folder)):
+        key = path.relative_to(folder).as_posix()
+        raw = content(path)
+        sha = digest(raw)
+        if key == "manifest.json":
+            require(sha == edition["manifestSha256"], key)
+            origin, group, scope = "release-manifest", "manifest", "internal-data"
+        else:
+            require(key == f"objects/{sha}.bin", key)
+            origin, size, group, scope = refs.pop(key, ("verified-route-pack", None, "route-packs", "internal-data"))
+            require(size is None or size == len(raw), key)
+        rows.append(dict(path=key, group=group, bytes=len(raw), sha256=sha, origin=origin, scope=scope, matched=True))
+    names = sorted(row["path"].removeprefix("objects/") for row in rows if row["path"] != "manifest.json")
+    require(digest("\n".join(names).encode("ascii")) == receipt["objectsHash"], "Object set changed")
+    require(not refs and len(rows) == receipt["files"], "wrong contents")
+    require(sum(row["bytes"] for row in rows) == receipt["totalBytes"], "wrong total")
+    require(sum(row["group"] == "route-packs" for row in rows) == receipt["packs"], "wrong packs")
+    return rows
+
+
+def audit_ledger(root, pin, inventory):
+    handoff = local(root, pin["handoff"])
+    evidence = local(root, pin["ledger"])
+    summary = read(evidence / "summary.json", pin["ledgerSha256"])
+    reports = summary["reports"]
+    require(set(reports) == {"items.json", "structural.json", "allowed.json", "sources.jsonl"}, "missing receipts")
+    checked(evidence / "sources.jsonl", reports["sources.jsonl"])
+    keys = read(local(root, pin["items"]), pin["itemsSha256"])
+    launch = read(handoff / "launch-items.json", summary["inputs"]["launch"])
+    phase = read(local(root, pin["phase"]), summary["inputs"]["phase"])
+    require(summary["inputs"]["phase"] == inventory["data/project-phase.json"]["sha256"], "phase mismatch")
+    for name in ("player-sources", "walk-index", "player-guide"):
+        require(summary["inputs"][name] == inventory[f"data/{name}.json"]["sha256"], name)
+    for name in ("releaseAllowed", "resourceClearanceAllowed", "dataComplete"):
+        require(summary["gates"][name] is phase[name], name)
+    items = read(evidence / "items.json", reports["items.json"])
+    require(set(keys) == set(items) == set(launch["items"]) and len(keys) == summary["items"] == 2638, "keys")
+    require(launch["keysDigest"] == summary["keysDigest"], "key checksum")
+    for audience, filename in (("structural", "structural.json"), ("public", "allowed.json")):
+        header = read(evidence / filename, reports[filename])
+        for key in ("snapshotId", "keysDigest", "catalogSha256", "rulesVersion"):
+            require(header[key] == summary[key], key)
+        # Reconcile per-source and per-item records without re-running the acquisition rules.
+        # 交叉核对逐来源与逐物品记录，不另算取法规则。
+        links = Counter((key, source) for source, places in header["sources"].items()
+                        for place in places for key in place["items"])
+        counts = Counter()
+        for key, record in items.items():
+            num = 0
+            for choice in record["methods"]:
+                n = choice[f"{audience}Choices"]
+                require(n == links.pop((key, choice["sourceId"]), 0), (key, choice["sourceId"]))
+                num += n
+            counts[("missing", "single", "multiple")[min(num, 2)]] += 1
+        require(not links and counts == Counter(summary[audience]), audience)
+    return {"phase": phase, "gates": summary["gates"], "releaseAllowed": summary["releaseAllowed"],
+            "geometry": summary["inputs"]["geometry"], "selection": reports["structural.json"],
+            **{key: summary[key] for key in ("snapshotId", "catalogSha256", "rulesVersion", "public",
+                                             "structural", "gapsByMethod", "routeIssues")}}
+
+
+def trial_catalog(root, edition, ledger, receipt, evidence):
+    expected = receipt["catalog"]["sha256"]
+    catalog = read(local(root, edition["filteredCatalog"]), expected)
+    selection = read(evidence / "structural.json", ledger["selection"])["sources"]
+    require(catalog["evidence"] == {"catalogSha256": ledger["catalogSha256"],
+                                    "selection": ledger["selection"], "audit": edition["ledgerSha256"],
+                                    "geometry": ledger["geometry"], "releaseAllowed": ledger["releaseAllowed"]},
+            "catalog evidence")
+    require(len(catalog["sources"]) == len(selection), "missing sources")
+    # Preserve the evidence order as well as the source, route and exact set of items at each site.
+    # 逐地点对照原证据的来源、路线及物品集合，也核对候选顺序。
+    sites = tasks = 0
+    for source in catalog["sources"]:
+        key = source["sourceId"]
+        rows = [{"siteId": site["siteId"], "routeId": site["access"].get("routeId"),
+                 "items": site.get("eligibleItems", site.get("items", source["items"]))} for site in source["sites"]]
+        sites += len(rows)
+        if source.get("taskClaimId"):
+            rows.append({"siteId": None, "routeId": None, "items": source["items"]})
+            tasks += 1
+        require(rows == selection.pop(key), f"Changed reward or destination: {key}")
+    require(not selection, "unassigned proof")
+    return {"sites": sites, "tasks": tasks, "sources": len(catalog["sources"]), "sha256": expected}
+
+
+def check_browser(qa, expected, manifest, sha):
+    cases = expected["cases"]
+    require(cases and len(set(cases)) == len(cases) and Counter(qa["cases"]) == Counter(cases), "Scenarios")
+    screens = [[row["width"], row["height"], row["zoom"]] for row in qa["layout"]]
+    require(screens and sorted(screens) == sorted(expected["screens"]), "Screen coverage")
+    require(qa["mode"] == "dual" and qa["failures"] == [], "Browser scenarios failed")
+    pin = qa["parity"]["pin"]
+    require(pin["manifest"]["sha256"] == sha and pin["programVersion"] == manifest["programVersion"]
+            and pin["audience"] == manifest["audience"], "Different browser trial")
+
+
+def review_edition(root, edition, ledger, inventory, out, maps):
+    evidence = local(root, edition["ledger"])
+    manifest = read(local(root, edition["pack"]) / "manifest.json", edition["manifestSha256"])
+    receipt = read(local(root, edition["paths"]), edition["pathsSha256"])
+    catalog = read(local(root, edition["index"]), edition["indexSha256"])
+    require(receipt["version"]["manifest"] == catalog["expectedHash"] == edition["manifestSha256"], "manifest")
+    selected = trial_catalog(root, edition, ledger, receipt, evidence)
+    require(receipt["builds"] == 2, "Two independent builds required")
+    require(manifest["audience"] == catalog["audience"] == "internal", "Expected internal trial")
+    require(catalog["mode"] == "pack" and catalog["bookmarks"] > 0, "Expected installed catalog")
+    require(manifest["projection"] == "player", "Player projection required")
+    projection = receipt["projection"]
+    require(projection["reference"]["manifest"] == edition["fullManifestSha256"], "full manifest")
+    require(projection["categoryHash"] == edition["categoryHash"], "category table")
+    checked(local(root, edition["categoryTable"]), edition["categoryHash"])
+    selected["categories"] = projection["categories"]
+    require(projection["selected"] == projection["connections"] + projection["variants"] == receipt["verified"],
+            "routes with or without junction proofs")
+    require(projection["sources"] == selected["sources"] and projection["sites"] == selected["sites"], "sources")
+    qa = read(local(root, edition["qa"]), edition["qaSha256"])
+    check_browser(qa, edition["browser"], manifest, edition["manifestSha256"])
+    for field in ("programVersion", "toolVersion"):
+        require(receipt["version"][field] == manifest[field], field)
+    for field in ("programVersion", "snapshotId"):
+        require(catalog[field] == manifest[field], f"Catalog differs: {field}")
+    for field in ("sites", "sources"):
+        require(catalog[field] == selected[field], f"Catalog differs: {field}")
+    require(catalog["taskSources"] == selected["tasks"], "Task count")
+    require(receipt["inventoryHash"] == edition["inventorySha256"], "handoff")
+    for key in ("rulesVersion", "snapshotId"):
+        require(receipt["version"][key] == manifest[key] == ledger[key], key)
+    require(receipt["verified"] == receipt["routes"] == manifest["statistics"]["routes"], "paths")
+    require(catalog["searched"] == catalog["items"] == catalog["launchKeys"] == receipt["launchItems"] == 2638
+            and catalog["missing"] == catalog["missingSources"] == catalog["overdue"] == [], "item lookups")
+    page = audit_page(root, edition, manifest)
+    data = audit_data(root, edition, manifest, receipt, inventory, maps)
+    rows = page + data
+    details = out / (edition["manifestSha256"] + ".jsonl")
+    details.write_text("".join(dump(row) + "\n" for row in rows), encoding="utf8", newline="\n")
+    groups = {}
+    for group in sorted({row["group"] for row in rows}):
+        members = [r for r in rows if r["group"] == group]
+        groups[group] = {"files": len(members), "bytes": sum(r["bytes"] for r in members)}
+    return {"manifest": edition["manifestSha256"], "selected": selected, "qa": qa,
+            "ledgerSha256": edition["ledgerSha256"], "groups": groups, "audience": manifest["audience"],
+            "version": receipt["version"], "builds": receipt["builds"], "routesVerified": receipt["verified"],
+            "itemsQueried": catalog["searched"], "bookmarks": catalog["bookmarks"],
+            "unmatchedWeb": [r["path"] for r in page if not r["matched"]],
+            "mapRights": {r["origin"]: r["scope"] for r in data if r["group"] == "map"},
+            "dataFiles": len(data), "dataBytes": sum(r["bytes"] for r in data),
+            "webFiles": len(page), "webBytes": groups["web"]["bytes"],
+            "largestAsset": max(data, key=lambda r: r["bytes"]), "inventory": digest(details.read_bytes())}
+
+
+def review(root, config, out):
+    editions = config["editions"]
+    require(len(editions) == len({row["manifestSha256"] for row in editions}) == 2,
+            "Expected a candidate and a distinct rollback edition")
+    handoff = local(root, config["handoff"])
+    raw = checked(handoff / "runtime-files.jsonl", config["inventorySha256"])
+    inventory = {entry["path"]: entry for entry in map(json.loads, raw.splitlines())}
+    require(len(inventory) == len(raw.splitlines()), "Duplicate handoff path")
+    maps = read(local(root, config["maps"]), inventory[".local-assets/maps/catalog.json"]["sha256"])["maps"]
+    out.mkdir(exist_ok=False)
+    results = []
+    for row in editions:
+        ledger = audit_ledger(root, {**config, "ledger": row["ledger"], "ledgerSha256": row["ledgerSha256"]}, inventory)
+        release = {**row, "inventorySha256": config["inventorySha256"], "browser": config["browser"]}
+        result = review_edition(root, release, ledger, inventory, out, maps)
+        results.append({**result, "ledger": ledger})
+    return {
+        "schema": "player-bundle-audit@1", "releaseAllowed": False, "editions": results,
+        "capacity": {k: sum(row[k] for row in results) for k in ("dataFiles", "dataBytes", "webFiles", "webBytes")},
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    config = read(args.plan, args.sha256)
+    result = review(args.root.resolve(strict=True), config, args.out)
+    result["planSha256"] = args.sha256
+    with (args.out / "review.json").open("x", encoding="utf8", newline="\n") as stream:
+        stream.write(dump(result) + "\n")
+    print(dump(result["capacity"]))
+
+
+if __name__ == "__main__":
+    main()
