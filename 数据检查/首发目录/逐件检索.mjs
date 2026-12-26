@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {openTrial} from '../../辅助/试装.mjs';
 import {performance} from 'node:perf_hooks';
 import {createCatalog, openCatalog} from '@elden-ring-path/program/catalog';
-import {digest, openEdition} from '@elden-ring-path/program/release';
+import {digest} from '@elden-ring-path/program/release';
 import {programVersion} from '../../辅助/程序包.mjs';
 import {checkKeys} from './物品编号.mjs';
 
@@ -19,10 +19,7 @@ async function open() {
     const data = JSON.parse(bytes);
     return {data, directory: createCatalog(data, data.snapshotId, 'internal')};
   }
-  const manifest = await readFile(join(source, 'manifest.json'));
-  const edition = await openEdition(path => readFile(join(source, path)), {
-    audience: 'internal', programVersion, manifest: {size: manifest.length, sha256: expectedHash},
-  });
+  const edition = await openTrial(source, expectedHash);
   // Use the public entry for all queries. Read the verified inputs separately for completeness checks.
   // 查询统一走公共入口，独立读取经摘要核对的输入以检查遗漏。
   const directory = await openCatalog(edition);

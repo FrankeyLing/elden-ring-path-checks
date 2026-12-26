@@ -1,8 +1,10 @@
 """Regression cases for package boundaries. 用最小目录检验跨仓引用规则。"""
 
+from hashlib import sha256
+import json
 import unittest
 
-from check_repositories import RECIPE, classify, duplicate_bodies, package_issues
+from check_repositories import RECIPE, classify, duplicate_bodies, package_issues, walk_coverage
 from dependency_scan import Project
 
 
@@ -71,6 +73,17 @@ class Boundaries(unittest.TestCase):
         packages["tools"]["pyproject.toml"]["dependencies"] = ["elden-ring-path-runtime==1.0.0a2"]
         self.assertCountEqual([issue[2] for issue in package_issues(packages)],
                               ["example-version-mismatch", "package-digest-mismatch", "package-version-mismatch"])
+
+    def test_walk_replay_keeps_unselected_cases_pending(self):
+        selectors = json.dumps({"schema": "walk-selectors@1", "inventory": "frozen", "cases": [
+            {"path": "steps", "routes": ["walk-1"]}, {"path": "native", "routes": []},
+        ]}).encode()
+        report = {"schema": "walk-replay@1", "inventory": "frozen", "selectors": sha256(selectors).hexdigest(),
+                  "tests": 2, "checked": 1, "covered": ["steps"], "verified": 1, "steps": 3}
+        self.assertEqual(walk_coverage("frozen", selectors, report), ["steps"])
+        for change in ({"covered": ["native"]}, {"inventory": "old"}, {"selectors": "stale"}, {"steps": 0}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Mismatched"):
+                walk_coverage("frozen", selectors, {**report, **change})
 
     def test_cloned_body_with_a_new_name_and_docstring(self):
         first = Project(["first.py"])

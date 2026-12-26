@@ -207,12 +207,30 @@ def lines(path):
         yield from csv.DictReader(stream)
 
 
-def pending(old, current):
+def walk_coverage(inventory_digest, selectors, receipt):
+    cases = json.loads(selectors)
+    covered = sorted(row["path"] for row in cases["cases"] if row["routes"])
+    complete = {row["path"] for row in cases["cases"]}
+    if not (
+        cases["schema"] == "walk-selectors@1" and receipt["schema"] == "walk-replay@1"
+        and inventory_digest == cases["inventory"] == receipt["inventory"]
+        and sha256(selectors).hexdigest() == receipt["selectors"]
+        and len(complete) == len(cases["cases"]) == receipt["tests"]
+        and len(covered) == receipt["checked"] and covered == sorted(receipt["covered"])
+        and receipt["verified"] > 0 and receipt["steps"] > 0
+    ):
+        raise ValueError("Mismatched walk test reports")
+    return covered
+
+
+def pending(old, current, partial_walks=()):
     callers = defaultdict(set)
     for row in lines(old / "cross.csv"):
         if row["fromOwner"] == "tests" and row["confidence"] == "direct":
             callers[row["path"]].add(row["toOwner"])
     migrated = json.loads((HERE / "migration.json").read_bytes())
+    for path in partial_walks:
+        migrated.setdefault(path, {"entry": "数据检查/利耶尼亚/东门桥的桥柱/旧路线.mjs", "coverage": "partial"})
     for record in migrated.values():
         if record["entry"] not in current:
             raise ValueError(f"Missing migration destination: {record['entry']}")
@@ -241,7 +259,7 @@ def write(path, data):
         stream.write("\n")
 
 
-def audit(roots, out, old=None):
+def audit(roots, out, old=None, walk_checks=None):
     if any(a.is_relative_to(b) for x, a in roots.items() for y, b in roots.items() if x != y):
         raise ValueError("Use four disjoint checkouts")
     if any(not (root / ".git").is_dir() for root in roots.values()):
@@ -275,7 +293,16 @@ def audit(roots, out, old=None):
     write(out / "duplicates.json", duplicates)
     write(out / "references.json", records)
     if old:
-        backlog = list(pending(old, graphs["checks"].names))
+        covered = []
+        if walk_checks:
+            selectors, report = walk_checks
+            receipt = json.loads(report.read_bytes())
+            digest = sha256((old / "inventory.csv").read_bytes()).hexdigest()
+            covered = walk_coverage(digest, selectors.read_bytes(), receipt)
+            summary["walkChecks"] = {k: v for k, v in receipt.items() if k != "covered"}
+        backlog = list(pending(old, graphs["checks"].names, covered))
+        if set(covered) - {row["path"] for row in backlog}:
+            raise ValueError("Unregistered test in walk coverage")
         summary["migration"] = Counter(row["status"] for row in backlog)
         summary["historicalTests"] = len(backlog)
         write(out / "migration.json", backlog)
@@ -289,10 +316,13 @@ def main():
     for role in ROLES:
         parser.add_argument("--" + role, type=Path, required=True)
     parser.add_argument("--legacy", type=Path)
+    parser.add_argument("--walk-checks", type=Path, nargs=2, metavar=("CASES", "RECEIPT"))
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     roots = {role: getattr(args, role).resolve(strict=True) for role in ROLES}
-    result = audit(roots, args.out.resolve(), args.legacy)
+    if args.walk_checks and not args.legacy:
+        parser.error("--walk-checks requires --legacy")
+    result = audit(roots, args.out.resolve(), args.legacy, args.walk_checks)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if result["violations"]:
         raise SystemExit(1)
