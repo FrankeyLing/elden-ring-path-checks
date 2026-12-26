@@ -72,12 +72,49 @@ def select(root, inventory):
                "routes": sorted(routes), "targets": sorted(pairs)}
 
 
+def resolve(cases, raw, expected):
+    """Apply reviewed selectors only where the original script omitted route identifiers.
+    只为原脚本未写明路线编号的用例补入独立核准的选择结果。
+    """
+    if sha256(raw).hexdigest() != expected:
+        raise ValueError("Route review digest mismatch")
+    review = json.loads(raw)
+    pending = {i: row for i, row in enumerate(cases) if not row["routes"]}
+    resolved, decisions = {}, {}
+    for record in review["records"]:
+        index = record["slot"]
+        if type(index) is not int or index not in pending or index in resolved:
+            raise ValueError("Unexpected or repeated review slot")
+        case = pending[index]
+        if record["test"] != case["path"] or any(
+            review["files"].get("source/" + name) != value for name, value in case["inputs"].items()
+        ):
+            raise ValueError(f"Changed review input: {case['path']}")
+        routes = set(record["direct"]) | set(record["selected"])
+        removed = set(record["excluded"])
+        if (not removed <= routes or len(removed) != len(record["excluded"])
+                or len(routes) != record["matched"] or len(routes - removed) != record["visible"]
+                or not all(WALK.fullmatch(key) for key in routes)):
+            raise ValueError(f"Invalid selection: {case['path']}")
+        for key in routes:
+            hidden = key in removed
+            if decisions.setdefault(key, hidden) != hidden:
+                raise ValueError(f"Conflicting route decisions: {key}")
+        resolved[index] = sorted(routes)
+    if resolved.keys() != pending.keys():
+        raise ValueError("Incomplete route review")
+    for index, routes in resolved.items():
+        cases[index]["routes"] = routes
+    return {"sha256": expected, "withheld": sorted(key for key, hidden in decisions.items() if hidden)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory", type=Path, required=True)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--review", nargs=2, metavar=("REPORT", "SHA256"))
     args = parser.parse_args()
     data = args.inventory.read_bytes()
     if sha256(data).hexdigest() != args.sha256:
@@ -88,6 +125,9 @@ def main():
     if not cases or len(inventory) != len(entries):
         raise ValueError("Missing walk tests or duplicate inventory rows")
     report = {"schema": "walk-selectors@1", "inventory": args.sha256, "cases": cases}
+    if args.review:
+        path, expected = args.review
+        report["review"] = resolve(cases, Path(path).read_bytes(), expected)
     raw = json.dumps(report, ensure_ascii=False, sort_keys=True).encode()
     with args.out.open("xb") as f:
         f.write(raw)

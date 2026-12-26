@@ -102,6 +102,17 @@ class Boundaries(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Mismatched"):
                 walk_coverage("frozen", selectors, {**report, "projection": {**player, **change}})
 
+        # A substitution with the same count must not pass the migration check.
+        # 替换撤回的路线后，即使总数不变，迁移检查也必须拒绝回执。
+        review = {"sha256": "a" * 64, "withheld": ["partial"]}
+        extended = json.dumps({**json.loads(selectors), "review": review}).encode()
+        signed = {**report, "projection": player, "review": review["sha256"],
+                  "selectors": sha256(extended).hexdigest()}
+        self.assertEqual(walk_coverage("frozen", extended, signed), ["steps"])
+        for change in ({"review": "b" * 64}, {"projection": {**player, "withheld": ["full"]}}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Mismatched"):
+                walk_coverage("frozen", extended, {**signed, **change})
+
     def test_cloned_body_with_a_new_name_and_docstring(self):
         first = Project(["first.py"])
         second = Project(["second.py"])

@@ -223,11 +223,15 @@ def walk_coverage(inventory_digest, selectors, receipt):
         and receipt["verified"] == len(routes - retired) <= receipt["steps"]
     ):
         raise ValueError("Mismatched walk test reports")
+    review = cases.get("review")
+    if receipt.get("review") != (review["sha256"] if review else None):
+        raise ValueError("Mismatched historical review")
     if "projection" in receipt:
         player = receipt["projection"]
         withheld = set(player["withheld"])
         if not (
             withheld < routes - retired and len(withheld) == len(player["withheld"])
+            and (not review or sorted(withheld) == review["withheld"])
             and player["walks"] == len(routes - retired - withheld) <= player["locations"]
             and player["walks"] <= player["steps"] <= receipt["steps"]
             and player["reference"]["manifest"] != receipt["version"]["manifest"]

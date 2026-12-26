@@ -15,7 +15,7 @@ assert.equal(input.schema, 'walk-selectors@1');
 assert.equal(input.cases.length, 373);
 const selection = new Set(input.cases.flatMap(row => row.routes));
 const links = new Set(input.cases.flatMap(row => row.targets.map(v => JSON.stringify(v))));
-assert.equal(selection.size, 1256);
+assert.equal(selection.size, input.review ? 10897 : 1256);
 assert.equal(links.size, 71);
 
 const edition = await openTrial(root, manifest);
@@ -49,6 +49,17 @@ assert.deepEqual(absent, ['walk-0abc7c844e69ac', 'walk-299af23e4a0e7e', 'walk-31
 // These three partial walks are excluded by the approved acquisition ledger.
 // 逐件证据排除了调香师的隐藏洞窟、宁姆格福神授塔和瑟利亚结晶坑道的三个未完整核实地点。
 const withheld = new Set(['walk-495c678af6e32f', 'walk-b9d96e2e0d72ea', 'walk-feea1228faab10']);
+if (input.review) {
+  assert.match(input.review.sha256, /^[0-9a-f]{64}$/);
+  const reviewed = new Set(input.review.withheld);
+  assert.equal(reviewed.size, 176);
+  assert.equal(reviewed.size, input.review.withheld.length);
+  for (const id of withheld) assert(reviewed.has(id), id);
+  for (const id of reviewed) {
+    assert(selection.has(id), id);
+    withheld.add(id);
+  }
+}
 // Different shop stages and conversations can lead to the same physical position.
 // 不同商店阶段或对话可以共用一条路线，必须保留各自的地点与来源。
 const visible = new Set();
@@ -102,7 +113,7 @@ for (const id of ordered) {
 }
 const covered = input.cases.filter(row => row.routes.length).map(row => row.path);
 console.log(JSON.stringify({schema: 'walk-replay@1', version: edition.version, selectors: checksum,
-  inventory: input.inventory, tests: input.cases.length, checked: covered.length, verified: ordered.length,
+  inventory: input.inventory, review: input.review?.sha256, tests: input.cases.length, checked: covered.length, verified: ordered.length,
   projection: full ? {reference: reference.version, walks: visible.size, locations: offers.size,
     steps: playerSteps, withheld: [...withheld]} : undefined,
   steps, links: links.size, absent, covered}, null, 2));
