@@ -5,6 +5,7 @@ import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs
 import {recordParity} from './同序.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
+import {verifyComparison} from './走法.mjs';
 
 const [webRoot, packRoot, out, mode = 'local', evidence, evidenceHash] = process.argv.slice(2);
 assert(out && ['local', 'dual'].includes(mode));
@@ -669,6 +670,7 @@ async function compare(url) {
   const travel = new URL(page.url()).searchParams;
   for (const id of ['item', 'source', 'site', 'claim']) assert.equal(travel.get(id), walk.get(id));
   await capture(page, 'transfer');
+  await verifyComparison(page, capture);
   await byAction(page, 'availability').click();
   await page.getByText(/272 米.*15 步/).waitFor();
   assert(await choice('travel').isDisabled());
