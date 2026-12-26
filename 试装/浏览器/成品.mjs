@@ -240,6 +240,87 @@ async function graces(url) {
   await page.close();
 }
 
+async function resumeFile(url) {
+  const a = await open({width: 1440, height: 950});
+  const b = await open({width: 820, height: 1180});
+  const sword = url + '?page=guide&item=weapon_sword_of_st_trina';
+  async function cycle(page) {
+    await page.locator('nav [data-action="cycle"]').click();
+    await byAction(page, 'switch').waitFor();
+  }
+  async function backup(page) {
+    const exportFile = page.waitForEvent('download');
+    await byAction(page, 'export').click();
+    return readFileSync(await (await exportFile).path());
+  }
+  const upload = (page, buffer) => page.locator('#cycle-file').setInputFiles({
+    name: '周目.json', mimeType: 'application/json', buffer,
+  });
+  const gate = (page, text) => page.locator('[data-action="gate"][data-id="flag:1047400570"]').filter({hasText: text});
+  await a.goto(sword);
+  await gate(a, '本周目已打开').click();
+  await gate(a, '撤销开门记录').waitFor();
+  await byAction(a, 'claim').click();
+  await a.getByRole('button', {name: '撤销领取'}).waitFor();
+  await cycle(a);
+  const original = await backup(a);
+  await b.goto(url + '?page=cycle');
+  await upload(b, original);
+  await b.getByText(/已单独保存为/).waitFor();
+  await b.locator('[data-action="switch"]:enabled').click();
+  await b.getByText('已领取 1 组奖励').waitFor();
+  await b.goto(sword);
+  await gate(b, '撤销开门记录').click();
+  await gate(b, '本周目已打开').click();
+  await gate(b, '撤销开门记录').waitFor();
+  await b.goto(url + '?page=graces');
+  await b.locator('[data-action="lit"][data-id="grace_gatefront"]').click();
+  await b.getByText(/已点亮 1 处/).waitFor();
+  await cycle(b);
+  const incoming = await backup(b);
+  await a.goto(sword);
+  await gate(a, '撤销开门记录').click();
+  await gate(a, '本周目已打开').waitFor();
+  await cycle(a);
+  await upload(a, incoming);
+  await byAction(a, 'merge').waitFor();
+  assert.equal(await a.locator('[data-action="merge"]').count(), 2);
+  await capture(a, 'merge');
+  await a.getByRole('button', {name: '采用导入文件'}).click();
+  await a.getByText('已合并到当前周目').waitFor();
+  const merged = await backup(a);
+  await upload(a, incoming);
+  await a.getByText('没有新记录').waitFor();
+  assert.deepEqual(await backup(a), merged);
+  await upload(a, Buffer.from('{'));
+  await a.getByText(/无法读取这份记录/).waitFor();
+  assert.deepEqual(await backup(a), merged);
+  await a.goto(sword);
+  await gate(a, '撤销开门记录').click();
+  await gate(a, '本周目已打开').waitFor();
+  await cycle(a);
+  await a.getByText(/撤销时会保留之后又改过的 1 项/).waitFor();
+  await byAction(a, 'undo-import').click();
+  await byAction(a, 'undo-import').waitFor({state: 'detached'});
+  const after = JSON.parse((await backup(a)).toString());
+  const latest = kind => after.records.filter(r => r.kind === kind).map(r => r.history.at(-1).value);
+  assert.deepEqual(latest('mechanism'), [false]);
+  assert.deepEqual(latest('grace'), [null]);
+  assert.deepEqual(latest('claim'), [true]);
+  await a.locator('#cycle-label').fill('二周目');
+  await byAction(a, 'new-cycle').click();
+  await a.getByText('已领取 0 组奖励').waitFor();
+  const next = JSON.parse((await backup(a)).toString());
+  assert.equal(next.characterId, after.characterId);
+  assert.notEqual(next.cycleId, after.cycleId);
+  await a.reload();
+  await a.locator('[data-action="switch"]:enabled').first().click();
+  await a.getByText('已领取 1 组奖励').waitFor();
+  report.cases.push('separate-cycle', 'same-character-conflict', 'invalid-and-duplicate-import', 'protected-undo');
+  await a.close();
+  await b.close();
+}
+
 async function shortcuts(url) {
   const page = await open({width: 1180, height: 820});
   await page.goto(url);
@@ -411,11 +492,11 @@ try {
   if (mode === 'dual') resources = await listen(getAsset, calls);
   browser = await launch();
   const url = 'http://' + player.host + prefix;
-  for (const check of [collect, interruption, warning, candidates, graces, compare, track, shortcuts, filtered]) await check(url);
+  for (const check of [collect, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   assert.deepEqual(report.failures, []);
 } catch (error) {
   report.failures.push(error.message.slice(0, 500));
-  for (const page of pages) if (!page.isClosed()) await capture(page, 'failure');
+  for (const [i, page] of pages.entries()) if (!page.isClosed()) await capture(page, 'failure-' + i);
   throw error;
 } finally {
   report.bytes = calls.reduce((sum, c) => sum + c.bytes, 0);
