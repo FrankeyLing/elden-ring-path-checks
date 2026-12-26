@@ -8,7 +8,7 @@ from pathlib import Path
 import runpy
 
 from data_maintenance.activation import POINTER
-from data_maintenance.release_records import PROFILES, baseline, require
+from data_maintenance.release_records import PROFILES, baseline, matches_case, require
 from routing.runtime import RuntimeManager
 from scripts.snapshot_reader import active_artifact_path_from_manifest, load_active_artifact_manifest
 
@@ -36,12 +36,9 @@ def run(root, scenarios):
                                 groups=profile["exclusiveConditionGroups"]) for row in cases]
     routes = history["replay"](graph.nodes.values(), graph.edges, queries)
     for case, route in zip(cases, routes, strict=True):
-        expected = case["edges"]
-        require(route["state"] == ("reachable" if expected else "unreachable")
-                and route["edges"] == expected and route["nodes"][0] == case["origin"]
-                and (not expected or route["nodes"][-1] == case["target"]), case["name"])
-        if "blocked" in case:
-            require(case["blocked"] in route["blockedEdges"], "Missing obstruction")
+        actual = {key: route[key] for key in ("state", "edges", "blockedEdges")}
+        require(matches_case(case, actual) and route["nodes"][0] == case["origin"]
+                and (not case["edges"] or route["nodes"][-1] == case["target"]), case["name"])
     require((root / POINTER).read_bytes() == before, "Trial changed the current version")
     return {**baseline(pointer), "cases": [case["name"] for case in cases],
             "routes": [route["edges"] for route in routes], "relations": len(context.acquisition_relations),

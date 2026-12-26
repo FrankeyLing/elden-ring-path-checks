@@ -11,7 +11,7 @@ from runpy import run_path
 from types import SimpleNamespace
 
 from data_maintenance.release_records import (
-    digest, identity, inspect_candidate, read, report_path, require, verify_cases, verify_report, write,
+    digest, identity, inspect_candidate, matches_case, read, report_path, require, verify_cases, verify_report, write,
 )
 from routing.graph import RouteGraph
 from scripts.editions import PROGRAM_VERSION, TOOL_VERSION
@@ -70,15 +70,10 @@ def check(root, candidate, config, plan, scope):
               for case in scenarios]
     replies = history.replay(graph.nodes.values(), graph.edges, inputs)
     for case, result in zip(scenarios, replies, strict=True):
-        state = "reachable" if case["edges"] else "unreachable"
         actual = {key: result[key] for key in ("state", "edges", "blockedEdges")}
-        ok = actual["state"] == state and actual["edges"] == case["edges"]
-        if "blocked" in case:
-            ok = ok and case["blocked"] in actual["blockedEdges"]
         if "keysUsed" in case:
             actual["keysUsed"] = sum(edges[key]["keyCost"] for key in actual["edges"])
-            ok = ok and actual["keysUsed"] == case["keysUsed"]
-        checks.append({"name": case["name"], "passed": bool(ok), "detail": actual})
+        checks.append({"name": case["name"], "passed": matches_case(case, actual), "detail": actual})
 
     return {
         "schema": "candidate-acceptance@1", "scope": scope, "releaseAllowed": False,

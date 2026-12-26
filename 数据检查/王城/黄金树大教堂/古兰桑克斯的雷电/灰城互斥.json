@@ -14,6 +14,9 @@
         "elevator-to-overlook",
         "overlook-to-platform",
         "platform-to-bolt"
+      ],
+      "blockedEdges": [
+        "morgott-gate-to-elden-throne"
       ]
     },
     {
@@ -25,7 +28,10 @@
         "erdtree_sanctuary_activated"
       ],
       "edges": [],
-      "blocked": "sanctuary-to-west-exit"
+      "blockedEdges": [
+        "sanctuary-to-queens-bedchamber",
+        "sanctuary-to-west-exit"
+      ]
     }
   ]
 }

@@ -178,6 +178,24 @@ class Admission(Installation):
                 verify_report(self.root, CONFIG, candidate, report)
         self.assertFalse(self.path.exists())
 
+    def test_observed_edges_keys_and_status_are_exact(self):
+        report = prepare(self.root, "A")["acceptance"]
+        candidate = report["candidateManifest"]
+        reachable, denied = report["checks"][4], report["checks"][-1]
+        for row, name, values in (
+            (reachable["detail"], "keysUsed", (True, 1.0, 0)),
+            (denied["detail"], "keysUsed", (0, 1)),
+            (reachable["detail"], "blockedEdges", ("enter", [], ["unknown"], ["enter", "enter"], ["unlock"])),
+            (reachable, "status", ("failed",)),
+        ):
+            for value in values:
+                with self.subTest(field=name, value=value), patch.dict(row, {name: value}):
+                    with self.assertRaises(ValueError):
+                        verify_report(self.root, CONFIG, candidate, report)
+        del reachable["detail"]["blockedEdges"]
+        with self.assertRaises(ValueError):
+            verify_report(self.root, CONFIG, candidate, report)
+
     def test_missing_acceptance_and_wrong_plan(self):
         first = self.activate("A")
         receipt = prepare(self.root, "B")

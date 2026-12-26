@@ -13,6 +13,9 @@
       "edges": [
         "unlock",
         "door"
+      ],
+      "blockedEdges": [
+        "enter"
       ]
     },
     {
@@ -27,6 +30,9 @@
       "edges": [
         "enter",
         "door"
+      ],
+      "blockedEdges": [
+        "unlock"
       ]
     },
     {
@@ -37,7 +43,10 @@
         "cleared"
       ],
       "edges": [],
-      "blocked": "door"
+      "blockedEdges": [
+        "door",
+        "unlock"
+      ]
     },
     {
       "origin": "statue",
@@ -48,7 +57,10 @@
         "open"
       ],
       "edges": [],
-      "blocked": "unlock"
+      "blockedEdges": [
+        "enter",
+        "unlock"
+      ]
     }
   ]
 }
