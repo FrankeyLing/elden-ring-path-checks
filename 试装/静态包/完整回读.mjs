@@ -6,12 +6,16 @@ import { digest, openEdition } from '@elden-ring-path/program/release';
 import { programVersion } from '../../辅助/程序包.mjs';
 import { checkItems } from '../../数据检查/首发目录/物品编号.mjs';
 
-const [first, second, inventory, inventoryHash, manifestHash] = process.argv.slice(2);
-assert(process.argv.length === 7 && [inventoryHash, manifestHash].every(s => /^[a-f0-9]{64}$/.test(s)),
-  'Expected first pack, second pack, frozen inventory, inventory hash and manifest hash');
+const [first, other, inventory, inventoryHash, manifestHash, catalogHash] = process.argv.slice(2);
+const digests = [inventoryHash, manifestHash];
+if (catalogHash !== undefined) digests.push(catalogHash);
+assert([7, 8].includes(process.argv.length) && digests.every(s => /^[a-f0-9]{64}$/.test(s)),
+  'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256]');
+const roots = other === '--single' ? [first] : [first, other];
+for (const root of roots) assert((await lstat(root)).isDirectory(), 'Linked pack directory');
+if (roots.length === 2) assert.notEqual(await realpath(first), await realpath(other));
 const rawInventory = await readFile(inventory);
 assert.equal(await digest(rawInventory), inventoryHash, 'Inventory differs from the frozen input');
-assert.notEqual(await realpath(first), await realpath(second));
 const originals = new Map();
 for (const line of rawInventory.toString('utf8').trimEnd().split(/\r?\n/)) {
   const row = JSON.parse(line);
@@ -23,9 +27,11 @@ for (const line of rawInventory.toString('utf8').trimEnd().split(/\r?\n/)) {
 assert(originals.size > 0, inventory);
 
 async function compare(path) {
-  const inputs = [first, second].map(root => join(root, path));
+  const inputs = roots.map(root => join(root, path));
   const [left, right] = await Promise.all(inputs.map(p => lstat(p, {bigint: true})));
-  assert(left.isFile() && right.isFile(), path);
+  assert(left.isFile(), path);
+  if (!right) return readFile(inputs[0]);
+  assert(right.isFile(), path);
   assert(left.dev !== right.dev || left.ino !== right.ino, 'Shared file: ' + path);
   const [a, b] = await Promise.all(inputs.map(p => readFile(p)));
   assert(a.equals(b), path);
@@ -46,6 +52,12 @@ const edition = await openEdition(async (path, limit) => {
   assert.equal(bytes.length, limit, path);
   return bytes;
 }, { manifest: pin, programVersion, audience: 'internal' });
+let catalog;
+if (catalogHash) {
+  const bytes = await edition.resource('catalog');
+  assert.equal(await digest(bytes), catalogHash, 'Catalog differs from its independent projection');
+  catalog = {sha256: catalogHash, stored: resources.catalog.size, unpacked: bytes.length};
+}
 const packs = new Map();
 const launchItems = await checkItems(await edition.registry('player-sources'));
 let resourceBytes = 0;
@@ -72,7 +84,7 @@ for (const [name, ref] of Object.entries(resources)) {
 }
 assert.equal(originals.size, 0);
 assert.equal(statistics.packs, packs.size);
-for (const root of [first, second]) {
+for (const root of roots) {
   assert.deepEqual((await readdir(root)).sort(), ['manifest.json', 'objects']);
   assert((await lstat(join(root, 'objects'))).isDirectory(), 'Linked object directory');
   assert.deepEqual(new Set(await readdir(join(root, 'objects'))), expected);
@@ -106,4 +118,4 @@ for (const name of expected) {
 assert.deepEqual({ routes, packs: packs.size, originalBytes, compressedBytes: packedBytes,
   largestPack: largest, oversizedWalks: oversized, target: statistics.target }, statistics);
 console.log(JSON.stringify({ version: edition.version, inventoryHash, launchItems, verified: routes, files: expected.size + 1,
-  resourceBytes, totalBytes: manifest.length + resourceBytes + packedBytes, ...statistics }, null, 2));
+  builds: roots.length, catalog, resourceBytes, totalBytes: manifest.length + resourceBytes + packedBytes, ...statistics }, null, 2));

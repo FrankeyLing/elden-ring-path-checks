@@ -12,6 +12,16 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 检查器逐个比对两端文件，拒绝共享文件和多余对象，然后通过已安装的读取器打开每条路线。每个分包内的路线必须同属一个起点，依次占满解压后的字节范围。超过目标大小的路线必须单独装包。若检查失败，可以按报错的路线编号回查交接清单。
 
+## 单份试装包与压缩目录
+
+新装配的内部试验包可以先独立回读。请用制作时登记的原始目录摘要作为 `CATALOG_HASH`。读取器会先核对包内压缩文件的摘要，再把解压后的目录与原始摘要比对。该参数也适用于上面的双包命令。
+
+```sh
+npm run audit:packs -- "$FIRST" --single "$INVENTORY" "$INVENTORY_HASH" "$MANIFEST_HASH" "$CATALOG_HASH"
+```
+
+单份结果中的 `builds` 为 1。两次独立装配的可复现性必须通过双包命令验收。
+
 ## 浏览器
 
 `MAP_DIR` 指向同版网页发行物中的地图模块目录，`PROGRESS_JS` 指向周目存储适配器文件。地图用例可将六种尺寸的截图写入指定目录。
