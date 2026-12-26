@@ -64,7 +64,18 @@ function serve(base, key) {
 
 export async function stageSite(web, pack, mode, calls, transport) {
   assert(mode === 'local' || mode === 'dual');
-  const configuration = JSON.parse(readFileSync(join(web, 'launch.json')));
+  let configuration, configFile;
+  // The origin stays fixed so a rollback must recover the same browser records.
+  // 保持访问来源不变，才能验证回退后浏览器能否读到原来的记录。
+  function mount(pageRoot, dataRoot, configRoot = pageRoot) {
+    const body = readFileSync(join(configRoot, 'launch.json'));
+    const next = JSON.parse(body);
+    configFile = body;
+    web = pageRoot;
+    pack = dataRoot;
+    configuration = next;
+  }
+  mount(web, pack);
   const prefix = '/atlas/';
   let player, resources;
   function getAsset(req, res) {
@@ -82,8 +93,9 @@ export async function stageSite(web, pack, mode, calls, transport) {
     if (mode === 'local' && path.startsWith('/data/')) return getAsset(req, res);
     if (!path.startsWith(prefix)) return;
     const key = path.slice(prefix.length) || 'index.html';
-    if (key === 'launch.json' && mode === 'dual') {
-      const body = Buffer.from(JSON.stringify({...configuration, root: 'http://' + resources.host + '/data/'}));
+    if (key === 'launch.json') {
+      const body = mode === 'dual' ? Buffer.from(JSON.stringify({...configuration,
+        root: 'http://' + resources.host + '/data/'})) : configFile;
       return {key, body, mime: mime['.json']};
     }
     if (!/^(?:index\.html|launch\.json|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
@@ -92,7 +104,7 @@ export async function stageSite(web, pack, mode, calls, transport) {
   try {
     player = await listen(getPage, calls, transport);
     if (mode === 'dual') resources = await listen(getAsset, calls, transport);
-    return {player, resources, url: 'http://' + player.host + prefix, configuration};
+    return {player, resources, url: 'http://' + player.host + prefix, mount, get configuration() {return configuration;}};
   } catch (error) {
     stop(player, resources);
     throw error;
