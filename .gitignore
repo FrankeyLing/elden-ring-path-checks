@@ -1,0 +1,7 @@
+node_modules/
+.trial/
+*.tgz
+*.whl
+*.py[cod]
+__pycache__/
+.venv/

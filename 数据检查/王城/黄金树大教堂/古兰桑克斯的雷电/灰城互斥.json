@@ -1,0 +1,31 @@
+{
+  "cases": [
+    {
+      "origin": "grace_erdtree_sanctuary",
+      "target": "item_bolt_of_gransax",
+      "name": "王城 · 黄金树大教堂至古兰桑克斯的雷电",
+      "conditions": [
+        "royal_capital_pre_maliketh",
+        "erdtree_sanctuary_activated"
+      ],
+      "edges": [
+        "sanctuary-to-west-exit",
+        "west-exit-to-elevator",
+        "elevator-to-overlook",
+        "overlook-to-platform",
+        "platform-to-bolt"
+      ]
+    },
+    {
+      "origin": "grace_erdtree_sanctuary",
+      "target": "item_bolt_of_gransax",
+      "name": "灰城 · 原王城路线失效",
+      "conditions": [
+        "ashen_capital_post_maliketh",
+        "erdtree_sanctuary_activated"
+      ],
+      "edges": [],
+      "blocked": "sanctuary-to-west-exit"
+    }
+  ]
+}

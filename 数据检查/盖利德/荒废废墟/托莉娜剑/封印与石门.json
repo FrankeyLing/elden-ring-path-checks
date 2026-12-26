@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "origin": "statue",
+      "target": "sword",
+      "name": "盖利德荒废废墟 · 托莉娜剑 · 白雾未散且有钥匙",
+      "conditions": [
+        "sealed",
+        "key",
+        "open"
+      ],
+      "keysUsed": 1,
+      "edges": [
+        "unlock",
+        "door"
+      ]
+    },
+    {
+      "origin": "statue",
+      "target": "sword",
+      "name": "盖利德荒废废墟 · 托莉娜剑 · 白雾已散不再消耗钥匙",
+      "conditions": [
+        "cleared",
+        "open"
+      ],
+      "keysUsed": 0,
+      "edges": [
+        "enter",
+        "door"
+      ]
+    },
+    {
+      "origin": "statue",
+      "target": "sword",
+      "name": "盖利德荒废废墟 · 托莉娜剑 · 地下室石门须开启",
+      "conditions": [
+        "cleared"
+      ],
+      "edges": [],
+      "blocked": "door"
+    },
+    {
+      "origin": "statue",
+      "target": "sword",
+      "name": "盖利德荒废废墟 · 托莉娜剑 · 白雾未散且无钥匙",
+      "conditions": [
+        "sealed",
+        "open"
+      ],
+      "edges": [],
+      "blocked": "unlock"
+    }
+  ]
+}
