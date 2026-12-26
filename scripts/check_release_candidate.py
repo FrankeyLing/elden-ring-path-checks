@@ -3,6 +3,7 @@
 """
 
 import argparse
+import json
 from pathlib import Path
 import platform
 from importlib.metadata import distribution
@@ -10,12 +11,12 @@ from runpy import run_path
 from types import SimpleNamespace
 
 from data_maintenance.release_records import (
-    GRAPH, PROFILES, checked_candidate, digest, identity, read, report_path, require, verify_report, write,
+    digest, identity, inspect_candidate, read, report_path, require, verify_cases, verify_report, write,
 )
 from routing.graph import RouteGraph
-from scripts.snapshot_reader import sha256_file, within
+from scripts.editions import PROGRAM_VERSION, TOOL_VERSION
+from scripts.snapshot_reader import sha256_file
 
-REFERENCES = "data/v1/entities/route-map-anchor-bindings.json"
 ADAPTER = Path(__file__).with_name("history.py")
 history = SimpleNamespace(**run_path(str(ADAPTER)))
 
@@ -32,57 +33,38 @@ def installed_digest(name, version):
     # 同一版号的试装包可能含有不同源码，验收须按实际文件计算摘要。
     package = distribution(name)
     require(package.version == version.replace("-alpha.", "a"), f"Wrong {name} version")
-    sources = {str(path): sha256_file(path.locate()) for path in package.files or () if path.suffix == ".py"}
+    sources = {path.as_posix(): sha256_file(path.locate()) for path in package.files or () if path.suffix == ".py"}
     require(sources, f"Missing installed sources for {name}")
     return digest({"version": package.version, "files": sources})
 
 
-def revisions(candidate, case_file):
+def revisions(case_file):
     package = history.program_package()
     sources = [package / "package.json", *sorted((package / "dist").rglob("*.js"))]
     require(len(sources) > 1, "No installed program modules")
     return {
         "program": digest({
-            "runtime": installed_digest("elden-ring-path-runtime", candidate["programVersion"]),
+            "runtime": installed_digest("elden-ring-path-runtime", PROGRAM_VERSION),
             "planner": {p.relative_to(package).as_posix(): sha256_file(p) for p in sources},
         }),
-        "tools": installed_digest("elden-ring-path-tools", candidate["toolVersion"]),
+        "tools": installed_digest("elden-ring-path-tools", TOOL_VERSION),
         "tests": digest({"script": sha256_file(Path(__file__)), "cases": sha256_file(case_file),
                          "adapter": sha256_file(ADAPTER)}),
-        "data": candidate["snapshotId"],
     }
 
 
 def check(root, candidate, config, plan, scope):
-    directory = checked_candidate(root, candidate)
-    payload = read(within(directory, GRAPH))
-    profiles = read(within(directory, PROFILES))
+    require(candidate["toolVersion"] == TOOL_VERSION and candidate["programVersion"] == PROGRAM_VERSION,
+            "Incompatible candidate producer")
+    payload, profiles, edges, inventory = inspect_candidate(root, config, candidate)
     graph = RouteGraph.from_mapping(payload)
-    require(REFERENCES in candidate["files"], "Missing route anchor index")
-    anchor_document = read(within(directory, REFERENCES))
-    require(anchor_document["schema"] == "elden-ring-route-map-anchor-bindings@1", "Unknown route anchor index")
-    anchors = anchor_document["records"]
-    nodes = {node["id"] for node in payload["nodes"]}
-    edges = {edge["id"]: edge for edge in payload["edges"]}
-    profile_ids = [item["id"] for item in profiles["profiles"]]
-    checks = []
-
-    def record(name, ok, detail):
-        checks.append({"name": name, "passed": bool(ok), "detail": detail})
-
-    record("graph", nodes and edges, {"nodes": len(nodes), "edges": len(edges)})
-    record("profiles", len(set(profile_ids)) == len(profile_ids) and profiles["defaultProfile"] in profile_ids,
-           {"profiles": profile_ids, "default": profiles["defaultProfile"]})
-    record("resources", len(edges) <= config["maxCandidateEdges"],
-           {"edges": len(edges), "limit": config["maxCandidateEdges"], "files": len(candidate["files"])})
-    anchor_ids = {row["routeNodeId"] for row in anchors}
-    require(len(anchor_ids) == len(anchors), "Duplicate route anchor references")
-    missing = sorted(anchor_ids - nodes)
-    record("references", anchors and not missing, {"anchors": len(anchors), "missing": missing})
+    checks = [{"name": name, "passed": True, "detail": detail} for name, detail in inventory.items()]
 
     case_file = CHECKS / CASES[scope]
     scenarios = read(case_file)["cases"]
-    require(len(scenarios) == (4 if scope == "fixture" else 2), "Incomplete expectation set")
+    verify_cases(candidate, scope, scenarios)
+    current = revisions(case_file)
+    require(config.get("acceptanceRevisions") == current, "Unexpected acceptance installation")
     inputs = [history.query(graph, case["origin"], case["target"], case["conditions"],
                             groups=profiles["exclusiveConditionGroups"], keys=int("key" in case["conditions"]))
               for case in scenarios]
@@ -96,12 +78,12 @@ def check(root, candidate, config, plan, scope):
         if "keysUsed" in case:
             actual["keysUsed"] = sum(edges[key]["keyCost"] for key in actual["edges"])
             ok = ok and actual["keysUsed"] == case["keysUsed"]
-        record(case["name"], ok, actual)
+        checks.append({"name": case["name"], "passed": bool(ok), "detail": actual})
 
     return {
         "schema": "candidate-acceptance@1", "scope": scope, "releaseAllowed": False,
         "candidateManifest": candidate, "identity": identity(root, config, candidate),
-        "repositoryLayout": "local-content-digests", "repositories": revisions(candidate, case_file),
+        "repositoryLayout": "local-content-digests", "repositories": {**current, "data": candidate["snapshotId"]},
         "environment": {"python": platform.python_version(), "system": platform.system(),
                         "machine": platform.machine()},
         "planDigest": digest(plan), "cases": scenarios, "checks": checks,
@@ -112,10 +94,20 @@ def check(root, candidate, config, plan, scope):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("root", "candidate", "config", "plan", "out"):
-        parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("--scope", required=True, choices=CASES)
+    parser.add_argument("--print-revisions", action="store_true")
+    paths = ("root", "candidate", "config", "plan", "out")
+    for key in paths:
+        parser.add_argument("--" + key, type=Path)
     args = parser.parse_args()
+    provided = [key for key in paths if getattr(args, key) is not None]
+    if args.print_revisions:
+        if provided:
+            parser.error("Use --print-revisions with --scope only")
+        print(json.dumps(revisions(CHECKS / CASES[args.scope]), indent=2))
+        return
+    if len(provided) != len(paths):
+        parser.error("Expected --root, --candidate, --config, --plan and --out")
     root = args.root.resolve(strict=True)
     candidate, config, plan = read(args.candidate), read(args.config), read(args.plan)
     report = check(root, candidate, config, plan, args.scope)

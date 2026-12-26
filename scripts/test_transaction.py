@@ -12,10 +12,10 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from check_release_candidate import REFERENCES, check
+from check_release_candidate import check
 from test_install import CHECKER, invoke, variant_recipe
 from data_maintenance import activation, preparation
-from data_maintenance.release_records import GRAPH, POLICY, baseline, read, verify_report, write
+from data_maintenance.release_records import GRAPH, POLICY, REFERENCES, baseline, read, verify_report, write
 from scripts.stage_candidate import stage
 from routing.runtime import RuntimeManager, VersionConflict
 from routing.watcher import watch_generation
@@ -138,6 +138,45 @@ class Admission(Installation):
                 verify_report(self.root, CONFIG, candidate, {**report, "checks": checks})
         with self.assertRaisesRegex(ValueError, "Incomplete acceptance"):
             verify_report(self.root, CONFIG, candidate, {**report, "cases": []})
+
+    def test_joint_changes_to_expectations_and_results(self):
+        report = prepare(self.root, "A")["acceptance"]
+        candidate = report["candidateManifest"]
+        cases = report["cases"]
+        fixed, results = report["checks"][:4], report["checks"][4:]
+        changed = {**cases[0], "name": "renamed"}
+        for cause, expected, observed in (
+            ("omit", cases[1:], results[1:]),
+            ("duplicate", cases + cases[:1], results + results[:1]),
+            ("rename", [changed, *cases[1:]], [{**results[0], "name": "renamed"}, *results[1:]]),
+            ("origin", [{**cases[0], "origin": "elsewhere"}, *cases[1:]], results),
+            ("swap", cases[::-1], results[::-1]),
+        ):
+            with self.subTest(cause=cause), self.assertRaisesRegex(ValueError, "Unexpected acceptance cases"):
+                verify_report(self.root, CONFIG, candidate, {**report, "cases": expected, "checks": fixed + observed})
+        self.assertFalse(self.path.exists())
+
+    def test_receipt_must_match_approved_installation_and_files(self):
+        report = prepare(self.root, "A")["acceptance"]
+        candidate = report["candidateManifest"]
+        fixed = {row["name"]: row["detail"] for row in report["checks"][:4]}
+        for name in ("program", "tools", "tests"):
+            with self.subTest(name=name), patch.dict(report["repositories"], {name: "1" * 64}):
+                with self.assertRaisesRegex(ValueError, "approved configuration"):
+                    verify_report(self.root, CONFIG, candidate, report)
+        with self.assertRaisesRegex(ValueError, "environment"):
+            verify_report(self.root, CONFIG, candidate, {**report, "environment": {"python": "3.12"}})
+        for group, name, value in (
+            ("graph", "nodes", 0), ("profiles", "default", "unknown"), ("references", "anchors", 0),
+        ):
+            with self.subTest(group=group), patch.dict(fixed[group], {name: value}):
+                with self.assertRaisesRegex(ValueError, f"disagree: {group}"):
+                    verify_report(self.root, CONFIG, candidate, report)
+        extra = {"edges": fixed["graph"]["edges"] + 1}
+        with patch.dict(fixed["graph"], extra), patch.dict(fixed["resources"], extra):
+            with self.assertRaisesRegex(ValueError, "disagree: graph"):
+                verify_report(self.root, CONFIG, candidate, report)
+        self.assertFalse(self.path.exists())
 
     def test_missing_acceptance_and_wrong_plan(self):
         first = self.activate("A")
