@@ -48,6 +48,26 @@ export async function verifyComparison(page, capture) {
   await page.locator('.key-count').waitFor();
   assert.equal(await shared.locator('.confirmed').count(), 0);
   await checkLayers(page);
+  await checkLongPickup(page);
+}
+
+async function checkLongPickup(page) {
+  const result = await page.evaluate(async () => {
+    const {approaches} = await import('./player/views/comparison.js');
+    const view = document.createElement('div');
+    const section = {from: {layer: 'M00'}, to: {layer: 'M01'}};
+    const gaps = ['stone_steps', 'map_edge', 'native_transfer', 'stone_steps', 'portal']
+      .map(reason => ({reason}));
+    const steps = gaps.map(({reason}, part) => ({part, routeId: 'path', crossing: true, title: reason}));
+    const trace = {id: 'path', receipt: {gaps, crossMap: true}};
+    const answers = {walk: {state: 'incomplete'}, travel: {state: 'blocked'}};
+    approaches(view, {origin: {name: '起点'}, answers, parts: [{section, trace}]},
+      {steps, opened: () => false, planes: {M00: '地表', M01: '地下'}});
+    const names = selector => [...view.querySelectorAll(selector)].map(el => el.textContent);
+    return {visible: names('.preparation > ol li'), folded: names('.preparation details:not([open]) li')};
+  });
+  assert.deepEqual(result.visible, ['map_edge', 'portal']);
+  assert.deepEqual(result.folded, ['stone_steps', 'native_transfer', 'stone_steps']);
 }
 
 // Render a repeated directed crossing in a detached panel. Live answers and progress stay intact.
