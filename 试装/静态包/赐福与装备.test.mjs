@@ -4,7 +4,7 @@ import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 
 const old = {inputs: {'player-guide': '1'.repeat(64), 'player-sources': '2'.repeat(64)}};
 
-test('Only unplaced graces may acquire notes and each reference must retain its identity', () => {
+test('The original review covers only unplaced graces and preserves every reference', () => {
   const gate = {id: 'gate', name: '东门', area: '高原', position: null};
   const tower = {...gate, id: 'tower', position: {layer: 'M00', point: [1, 2]}};
   const note = {layer: 'M00', kind: 'catalog', seeAlso: 'tower'};
@@ -12,9 +12,12 @@ test('Only unplaced graces may acquire notes and each reference must retain its 
     rows: [{id: gate.id, name: gate.name, area: gate.area, ...note}]};
   const current = {graces: [{...gate, note}, tower]};
   const baseline = {...old, graces: [gate, tower]};
-  const result = checkGraceNotes(current, baseline, review);
-  assert.deepEqual(result.graces, baseline.graces);
-  assert.deepEqual(result.counts, {unplaced: 1, layers: 1, seeAlso: 1, landmarks: 0});
+  for (const version of ['1.0.0-alpha.19', '1.0.0-alpha.20']) {
+    const result = checkGraceNotes(current, baseline, review, version);
+    assert.deepEqual(result.graces, baseline.graces);
+    assert.deepEqual(result.counts, {unplaced: 1, layers: 1, seeAlso: 1, landmarks: 0});
+  }
+  assert.throws(() => checkGraceNotes(current, baseline, review, '1.0.0-alpha.21'));
   for (const mutate of [
     (g, r) => r.guideSha256 = '0'.repeat(64),
     (g, r) => r.rows.splice(0),
@@ -29,7 +32,90 @@ test('Only unplaced graces may acquire notes and each reference must retain its 
   ]) {
     const changed = structuredClone(current), table = structuredClone(review);
     mutate(changed.graces, table);
-    assert.throws(() => checkGraceNotes(changed, baseline, table));
+    assert.throws(() => checkGraceNotes(changed, baseline, table, '1.0.0-alpha.20'));
+  }
+});
+
+test('Mapped landmarks require a reviewed identity, layer and original coordinates', () => {
+  const version = '1.0.0-alpha.21';
+  const gate = {id: 'gate', name: '东门', area: '高原', position: null};
+  const tower = {...gate, id: 'tower', position: {layer: 'M00', point: [1, 2]}};
+  const field = {...tower, id: 'field', name: '原野', position: {layer: 'M00', point: [8, 9]}};
+  const baseline = {...old, graces: [gate, tower, field]};
+  const current = {graces: [
+    {...gate, note: {kind: 'catalog', layer: 'M00', seeAlso: 'tower'}},
+    {...tower, note: {kind: 'mapped', layer: 'M00', landmark: '城门东侧石桥'}}, field,
+  ]};
+  const table = {schema: 'grace-notes@2', guideSha256: old.inputs['player-guide'],
+    rows: current.graces.slice(0, 2).map(({id, name, area, note}) => ({id, name, area, ...note}))};
+  const result = checkGraceNotes(current, baseline, table, version);
+  assert.deepEqual(result.graces, baseline.graces);
+  assert.deepEqual(result.counts, {unplaced: 1, layers: 1, seeAlso: 1, landmarks: 0, mapped: 1});
+  for (const previous of ['1.0.0-alpha.19', '1.0.0-alpha.20']) {
+    assert.throws(() => checkGraceNotes(current, baseline, table, previous));
+    assert.throws(() => checkGraceNotes(current, baseline, {...table, schema: 'grace-notes@1'}, previous));
+  }
+  for (const mutate of [
+    (g, rows) => rows.shift(),
+    (g, rows) => rows.pop(),
+    (g, rows) => rows.push(rows[1]),
+    (g, rows) => rows[1].id = 'missing',
+    (g, rows) => rows[1].name = g[1].name = '西门',
+    (g, rows) => rows[1].area = g[1].area = '沼泽',
+    (g, rows) => rows[1].layer = g[1].note.layer = 'M10',
+    (g, rows) => rows[1].landmark = g[1].note.landmark = ' ',
+    (g, rows) => { delete rows[1].landmark; delete g[1].note.landmark; },
+    (g, rows) => rows[1].seeAlso = g[1].note.seeAlso = 'tower',
+    (g, rows) => rows[1].kind = g[1].note.kind = 'declared',
+    (g, rows) => rows[0].kind = g[0].note.kind = 'mapped',
+    (g, rows) => rows[0].landmark = g[0].note.landmark = '城楼',
+    g => g[1].position.point[0]++,
+    g => g[1].note.landmark = '石桥南侧',
+    g => g[2].note = g[1].note,
+    g => g.splice(1, 1),
+  ]) {
+    const copy = structuredClone(current), review = structuredClone(table);
+    mutate(copy.graces, review.rows);
+    assert.throws(() => checkGraceNotes(copy, baseline, review, version), assert.AssertionError);
+  }
+});
+
+test('Only an explicitly reviewed catalog link can name another area', () => {
+  const version = '1.0.0-alpha.21';
+  const entry = {id: 'north', name: '城门', area: '高原', position: null};
+  const target = {id: 'castle', name: '城门', area: '古堡', position: {layer: 'M00', point: [2, 3]}};
+  const mapped = {...target, id: 'wall', name: '城墙'};
+  const note = {kind: 'catalog', layer: 'M00', seeAlso: 'castle', seeAlsoArea: '古堡'};
+  const landmark = {kind: 'mapped', layer: 'M00', landmark: '北塔下'};
+  function read(link, other, program = version) {
+    const current = {graces: [{...entry, note: link}, other]};
+    const baseline = {...old, graces: [entry, other]};
+    const next = program === version;
+    if (next) {
+      current.graces.push({...mapped, note: landmark});
+      baseline.graces.push(mapped);
+    }
+    const review = {schema: next ? 'grace-notes@2' : 'grace-notes@1', guideSha256: old.inputs['player-guide'],
+      rows: current.graces.filter(g => g.note).map(({id, name, area, note}) => ({id, name, area, ...note}))};
+    return checkGraceNotes(current, baseline, review, program);
+  }
+  assert.equal(read(note, target).counts.seeAlso, 1);
+  assert.throws(() => read(note, target, '1.0.0-alpha.20'));
+  for (const mutate of [
+    n => delete n.seeAlso,
+    n => delete n.seeAlsoArea,
+    n => n.seeAlsoArea = '另一座古堡',
+    n => n.kind = 'postBattle',
+    n => n.kind = 'declared',
+    (n, g) => n.seeAlsoArea = g.area = ' ',
+    (n, g) => n.seeAlsoArea = g.area = entry.area,
+    (n, g) => g.name = '城门外',
+    (n, g) => g.position.layer = 'M10',
+    (n, g) => g.position = null,
+  ]) {
+    const changed = {...note}, other = structuredClone(target);
+    mutate(changed, other);
+    assert.throws(() => read(changed, other), assert.AssertionError);
   }
 });
 

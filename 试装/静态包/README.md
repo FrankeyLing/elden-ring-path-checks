@@ -30,7 +30,7 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 
 ## 赐福说明、起始装备与奖励名称
 
-程序版本 `1.0.0-alpha.19` 至 `1.0.0-alpha.21` 需要交接目录中的 `grace-notes.json` 和 `reward-names.json`。完整命令如下，两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
+程序版本 `1.0.0-alpha.19` 至 `1.0.0-alpha.21` 需要交接目录中的赐福说明表和 `reward-names.json`。请按下表选取对应版本的说明表，将路径写入 `GRACE_NOTES`。两个新增参数组必须紧跟共享领取表，并按顺序提供文件路径和独立核准的摘要。
 
 ```sh
 npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIFEST_HASH" "$CATALOG_HASH" \
@@ -47,13 +47,15 @@ npm run audit:packs -- "$FIRST" "$SECOND" "$INVENTORY" "$INVENTORY_HASH" "$MANIF
 | 赐福说明 | `graceNotesTable`、`graceNotesHash` | `graceNotesHash`、`graceNotes` |
 | 装备与奖励名称 | `rewardNamesTable`、`rewardNamesHash` | `rewardNamesHash`、`rewardNames` |
 
-原目录中缺少坐标的 200 处赐福各有一条说明。报告的 `graceNotes` 用 `unplaced`、`layers`、`seeAlso`、`landmarks` 分别记录其中的总数、写明图层的数量、同名链接数和地标数。链接必须指向同一区域、同一图层中已有坐标的同名赐福。检查器会核对原始坐标，因此给缺少坐标的赐福直接套用同名位置也会报错。
+原目录中缺少坐标的 200 处赐福各有一条说明。报告的 `graceNotes` 用 `unplaced`、`layers`、`seeAlso`、`landmarks` 分别记录其中的总数、写明图层的数量、同名链接数和地标数。链接必须指向同一图层中已有坐标的同名赐福。检查器会核对原始坐标，因此给缺少坐标的赐福直接套用同名位置也会报错。
 
 | 程序版本 | 说明表 | 核对范围 |
 |---|---|---|
-| `1.0.0-alpha.19`、`1.0.0-alpha.20` | `grace-notes@1` | 200 处未定位赐福，其中 197 处写明图层，48 处附有链接，9 处注明地标 |
-| `1.0.0-alpha.21` | `grace-notes@2` | 全部未定位赐福及复核表中标为 `mapped` 的已定位赐福。报告用 `mapped` 单列已定位的地标数 |
+| `1.0.0-alpha.19`、`1.0.0-alpha.20` | `grace-notes.json`（`grace-notes@1`） | 200 处未定位赐福，其中 197 处写明图层，48 处附有链接，9 处注明地标 |
+| `1.0.0-alpha.21` | `grace-notes.v2.json`（`grace-notes@2`） | 200 处未定位赐福，其中 197 处写明图层，165 处附有链接，20 处注明地标。报告用 `mapped` 单列另外 20 处已有坐标的地标 |
 
-检查器会按原编号逐一核对已定位赐福的名称、地区和图层。每条 `mapped` 说明必须写明地标且不得引用同名赐福。目录中的 `note` 必须与复核表去掉 `id`、`name` 和 `area` 后的字段完全一致。成品检查会从核准表重新计数并核对报告。
+第一版说明表只允许链接到同一区域。第二版的 165 条链接中有 63 条从大区目录指向同名赐福所在的小区。这些链接只允许出现在 `catalog` 条目中，复核表必须在 `seeAlsoArea` 写明目标地区的完整名称。缺少链接或地区相同时，多写这个字段会触发错误。
+
+检查器会按原编号逐一核对已定位赐福的名称、地区和图层。每条 `mapped` 说明必须写明地标。第二版中同一条说明不得同时提供地标与同名链接。目录中的 `note` 必须与复核表去掉 `id`、`name` 和 `area` 后的字段完全一致。成品检查会从核准表重新计数并核对报告。
 
 起始装备的 90 个栏位按原菜单编号、物品及数量逐项核对。另有 62 条奖励使用了与目录名称不同的物品名，所以要保留相应的英文名。贝纳尔的掉落表第 112903 行对应参数 721100，奖励为聚兽铠甲（轻装）。[反例测试](赐福与装备.test.mjs)覆盖了菜单错位、错误的同名链接和领取提示漏写轻装等情况。

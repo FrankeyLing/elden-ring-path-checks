@@ -1,17 +1,26 @@
 import assert from 'node:assert/strict';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 
+export function graceSchema(version) {
+  if (version === '1.0.0-alpha.21') return 'grace-notes@2';
+  if (version === '1.0.0-alpha.19' || version === '1.0.0-alpha.20') return 'grace-notes@1';
+}
+
 // Remove only verified additions. The existing projection check compares every remaining field.
 // 只剥离已核实的新增内容，余下字段继续由原有的全量对照逐项核验。
-export function checkGraceNotes(current, old, review) {
+export function checkGraceNotes(current, old, review, version) {
   checkUniqueKeys(Object.keys(review), ['schema', 'guideSha256', 'rows'], 'grace notes');
-  assert.equal(review.schema, 'grace-notes@1');
+  assert.equal(review.schema, graceSchema(version), 'Grace notes version');
   assert.equal(review.guideSha256, old.inputs['player-guide'], 'Grace guide');
-  const placed = new Map(old.graces.filter(g => g.position).map(g => [g.id, g]));
-  const unplaced = old.graces.filter(g => g.position === null);
-  checkUniqueKeys(review.rows.map(r => r.id), unplaced.map(g => g.id), 'unplaced graces');
+  const original = new Map(old.graces.map(g => [g.id, g]));
+  const unplaced = old.graces.filter(g => g.position === null).map(g => g.id);
+  const mapped = review.rows.filter(row => row.kind === 'mapped').map(row => row.id);
+  assert.equal(mapped.length > 0, review.schema === 'grace-notes@2', 'Mapped grace coverage');
+  checkUniqueKeys(review.rows.map(r => r.id), [...unplaced, ...mapped], 'reviewed graces');
+  checkUniqueKeys(current.graces.map(g => g.id), original.keys(), 'catalog graces');
   const pending = new Map(review.rows.map(r => [r.id, r]));
-  const counts = {unplaced: pending.size, layers: 0, seeAlso: 0, landmarks: 0};
+  const counts = {unplaced: unplaced.length, layers: 0, seeAlso: 0, landmarks: 0};
+  if (mapped.length) counts.mapped = mapped.length;
   const graces = current.graces.map(grace => {
     const {note, ...base} = grace;
     if (!pending.has(grace.id)) {
@@ -20,22 +29,37 @@ export function checkGraceNotes(current, old, review) {
     }
     const {id, name, area, ...expected} = pending.get(grace.id);
     pending.delete(id);
-    assert.equal(base.position, null, id);
+    assert.deepEqual(base, original.get(id), id);
     assert.equal(base.name, name, id);
     assert.equal(base.area, area, id);
     assert.deepEqual(note, expected, id);
+    if (Object.hasOwn(note, 'landmark')) assert(typeof note.landmark === 'string' && note.landmark.trim(), id);
+    if (note.kind === 'mapped') {
+      checkUniqueKeys(Object.keys(note), ['kind', 'layer', 'landmark'], id);
+      assert(base.position && base.position.layer === note.layer, id);
+      return base;
+    }
+    assert.equal(base.position, null, id);
     assert(['catalog', 'postBattle', 'declared'].includes(note.kind), id);
     assert([null, 'M00', 'M01', 'M10'].includes(note.layer), id);
     if (note.layer) counts.layers++;
     const fields = ['kind', 'layer'];
     if (note.seeAlso !== undefined) {
-      const other = placed.get(note.seeAlso);
-      assert(other && other.position.layer === note.layer && other.name === name && other.area === area, id);
+      const other = original.get(note.seeAlso);
+      assert(other?.position && other.position.layer === note.layer && other.name === name, id);
+      if (review.schema === 'grace-notes@2') assert(!Object.hasOwn(note, 'landmark'), id);
+      // A regional catalog entry may point to the same grace under a smaller district.
+      // 大区目录可能按小区收录同一处赐福，复核表必须写明目标小区。
+      if (other.area !== area) {
+        assert(review.schema === 'grace-notes@2' && note.kind === 'catalog', id);
+        assert(typeof note.seeAlsoArea === 'string' && note.seeAlsoArea.trim(), id);
+        assert.equal(note.seeAlsoArea, other.area, id);
+        fields.push('seeAlsoArea');
+      }
       counts.seeAlso++;
       fields.push('seeAlso');
     }
     if (note.landmark !== undefined) {
-      assert(typeof note.landmark === 'string' && note.landmark.trim(), id);
       counts.landmarks++;
       fields.push('landmark');
     }

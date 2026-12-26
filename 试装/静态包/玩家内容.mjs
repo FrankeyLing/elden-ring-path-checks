@@ -4,7 +4,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
-import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
+import {checkGraceNotes, checkRewardNames, graceSchema} from './赐福与装备.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
@@ -281,7 +281,7 @@ export function checkCategories(current, old, table, consequences) {
 export async function checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames) {
   if (consequences !== undefined) assert(table && review, 'Consequences require category and bell reviews');
   const {edition, manifest} = candidate;
-  const annotated = ['1.0.0-alpha.19', '1.0.0-alpha.20'].includes(manifest.programVersion);
+  const annotated = Boolean(graceSchema(manifest.programVersion));
   assert.equal(Boolean(grants), annotated || manifest.programVersion === '1.0.0-alpha.18', 'Unexpected or missing --shared-grants');
   assert.equal(Boolean(graceNotes), annotated, 'Unexpected or missing --grace-notes');
   assert.equal(Boolean(rewardNames), annotated, 'Unexpected or missing --reward-names');
@@ -310,9 +310,12 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   let current = table && await edition.registry('catalog');
   const annotations = {};
   if (annotated) {
-    const notes = checkGraceNotes(current, expected, graceNotes);
+    const notes = checkGraceNotes(current, expected, graceNotes, manifest.programVersion);
     const names = checkRewardNames(current, expected, sources, rewardNames);
-    assert.deepEqual(notes.counts, {unplaced: 200, layers: 197, seeAlso: 48, landmarks: 9}, 'Grace notes');
+    const mapped = graceNotes.schema === 'grace-notes@2';
+    const coverage = mapped ? {seeAlso: 165, landmarks: 20, mapped: 20} : {seeAlso: 48, landmarks: 9};
+    assert.deepEqual(notes.counts, {unplaced: 200, layers: 197, ...coverage}, 'Grace notes');
+    assert.equal(graceNotes.rows.filter(row => row.seeAlsoArea).length, mapped ? 63 : 0, 'Grace districts');
     assert.deepEqual(names.counts, {menus: 90, alternateNames: 62, corrections: 1}, 'Reward names');
     current = {...current, graces: notes.graces, sources: names.sources};
     annotations.graceNotes = notes.counts;
