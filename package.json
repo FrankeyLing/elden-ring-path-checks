@@ -1,16 +1,17 @@
 {
   "name": "@elden-ring-path/checks",
-  "version": "1.0.0-alpha.2",
+  "version": "1.0.0-alpha.5",
   "private": true,
   "type": "module",
   "engines": {"node": ">=22.18"},
   "scripts": {
     "test": "node --test",
+    "audit:catalog": "node 数据检查/首发目录/逐件检索.mjs",
     "audit:packs": "node 试装/静态包/完整回读.mjs",
     "audit:map": "node 试装/浏览器/地图.mjs",
     "audit:browser": "node 试装/浏览器/双源试装.mjs",
     "audit:progress": "node 试装/浏览器/本周目.mjs"
   },
-  "peerDependencies": {"@elden-ring-path/program": "1.0.0-alpha.2 || 1.0.0-alpha.3"},
+  "peerDependencies": {"@elden-ring-path/program": "1.0.0-alpha.2 || 1.0.0-alpha.3 || 1.0.0-alpha.4 || 1.0.0-alpha.5"},
   "devDependencies": {"playwright-core": "1.66.1"}
 }

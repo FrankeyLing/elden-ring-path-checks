@@ -7,7 +7,11 @@ const launchDigest = 'e90d0d96b45fad86fbd0248f9c144b40d7aea4636bbae2907ace3ef246
 
 export async function checkItems(book, expected = launchDigest) {
   assert(book?.items && typeof book.items === 'object' && !Array.isArray(book.items), 'Missing player-sources.items');
-  const keys = Object.keys(book.items).sort();
+  return checkKeys(Object.keys(book.items), expected);
+}
+
+export async function checkKeys(keys, expected = launchDigest) {
+  keys = [...keys].sort();
   const bytes = new TextEncoder().encode(keys.join('\n') + '\n');
   assert.equal(await digest(bytes), expected, 'Launch item keys changed');
   return keys.length;
