@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {launch, stageSite, stop} from './本机服务.mjs';
+import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs';
 import {recordParity} from './同序.mjs';
 import {verifyLayout} from './布局.mjs';
 
@@ -85,13 +85,7 @@ async function collect(url) {
   await byAction(page, 'all').click();
   report.cases.push('key-return');
   await page.getByRole('button', {name: '查看最后一步'}).click();
-  await page.evaluate(() => {
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function() {
-      IDBObjectStore.prototype.put = put;
-      throw new DOMException('Test disk full', 'QuotaExceededError');
-    };
-  });
+  await failNextProgressWrite(page);
   await byAction(page, 'claim').click();
   await page.locator('#pending').waitFor();
   await capture(page, 'quota');
@@ -104,7 +98,7 @@ async function collect(url) {
   await page.reload();
   await page.getByRole('button', {name: '撤销领取'}).waitFor();
   await page.locator('nav [data-action="cycle"]').click();
-  await page.getByText('已领取 1 组奖励').waitFor();
+  await page.locator('#page').getByText('已领取 1 组奖励').waitFor();
   report.cases.push('quota-export-retry');
   await page.close();
 }
@@ -291,7 +285,7 @@ async function resumeFile(url) {
   await upload(b, original);
   await b.getByText(/已单独保存为/).waitFor();
   await b.locator('[data-action="switch"]:enabled').click();
-  await b.getByText('已领取 1 组奖励').waitFor();
+  await b.locator('#page').getByText('已领取 1 组奖励').waitFor();
   await b.goto(sword);
   await gate(b, '撤销开门记录').click();
   await gate(b, '本周目已打开').click();
@@ -332,13 +326,13 @@ async function resumeFile(url) {
   assert.deepEqual(latest('claim'), [true]);
   await a.locator('#cycle-label').fill('二周目');
   await byAction(a, 'new-cycle').click();
-  await a.getByText('已领取 0 组奖励').waitFor();
+  await a.locator('#page').getByText('已领取 0 组奖励').waitFor();
   const next = JSON.parse((await backup(a)).toString());
   assert.equal(next.characterId, after.characterId);
   assert.notEqual(next.cycleId, after.cycleId);
   await a.reload();
   await a.locator('[data-action="switch"]:enabled').first().click();
-  await a.getByText('已领取 1 组奖励').waitFor();
+  await a.locator('#page').getByText('已领取 1 组奖励').waitFor();
   report.cases.push('separate-cycle', 'same-character-conflict', 'invalid-and-duplicate-import', 'protected-undo');
   await a.close();
   await b.close();

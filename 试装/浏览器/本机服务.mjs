@@ -11,6 +11,16 @@ export function launch(args = []) {
     headless: true, args: ['--no-proxy-server', ...args]});
 }
 
+export async function failNextProgressWrite(page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function() {
+      IDBObjectStore.prototype.put = put;
+      throw new DOMException('Test disk full', 'QuotaExceededError');
+    };
+  });
+}
+
 // Only the requested host and explicitly listed resources are served.
 // 只响应分配给本次试装的主机名和明确列出的资源。
 export async function listen(handler, requests, transport) {
