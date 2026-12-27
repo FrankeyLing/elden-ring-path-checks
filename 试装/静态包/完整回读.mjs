@@ -9,6 +9,8 @@ import {measuredPassages} from './地图校准.mjs';
 import {approvedPassages, checkPassageTrace, checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
+const published = args[0] === '--public';
+if (published) args.shift();
 assert(args.length >= 5 && args.every(Boolean),
   'Expected PACK SECOND_PACK|--single INVENTORY INVENTORY_SHA256 MANIFEST_SHA256 [CATALOG_SHA256 ...]');
 const [first, other, inventory, inventoryHash, manifestHash, catalogHash, ...pending] = args;
@@ -47,6 +49,7 @@ const consequences = await readTable(consequenceFile, consequenceHash, 'Conseque
 const grants = await readTable(grantsFile, grantsHash, 'Shared grants');
 const graceNotes = await readTable(graceFile, graceNotesHash, 'Grace notes');
 const rewardNames = await readTable(rewardFile, rewardNamesHash, 'Reward names');
+if (published) assert(reference && catalogHash && rewardNames, 'Public review requires the full reference and all review tables');
 const roots = other === '--single' ? [first] : [first, other];
 const inputs = reference ? [...roots, reference] : roots;
 const directories = new Set();
@@ -84,7 +87,8 @@ async function compare(path) {
 // 两种版本都调用已安装的读取器。磁盘适配器只缓存未压缩的索引字节。
 async function openPack(root, hash, bytes, projected) {
   const indexes = new Map();
-  const edition = await openTrial(root, hash, {reference: root === reference, bytes, indexes});
+  const audience = published && projected ? 'public' : 'internal';
+  const edition = await openTrial(root, hash, {reference: root === reference, bytes, indexes, audience});
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
   const passages = projected ? approvedPassages(manifest) : new Map();

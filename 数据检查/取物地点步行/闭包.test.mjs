@@ -1,10 +1,53 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {coverage} from './闭包.mjs';
+import {createPlanner} from '@elden-ring-path/program/journey';
+import {closure, coverage, lostConnections} from './闭包.mjs';
 
 function network(points, roads) {
   return {endpoints: () => points.values(), roads: () => roads.values()};
 }
+
+test('more routes can hide a lost direction beyond an internal turn', () => {
+  const points = ['a', 'b', 'c'];
+  const roads = [{id: 'first', from: 'a', to: 'turn'}, {id: 'drop', from: 'turn', to: 'b'},
+    {id: 'back', from: 'b', to: 'a'}];
+  const old = network(points, roads);
+  old.walk = (from, to) => {
+    assert.deepEqual([from, to], ['a', 'b']);
+    return {state: 'available', roads: roads.slice(0, 2)};
+  };
+  const updated = [roads[0], {...roads[1], conditions: ['seal']}, roads[2],
+    {from: 'b', to: 'c'}, {from: 'c', to: 'b'}];
+  const changed = lostConnections(old, network(points, updated), closure(points, updated));
+  assert.deepEqual(changed, {removed: [], pairs: 1, losses: [{origins: ['a'], ends: ['b'], count: 1,
+    cut: {road: 'drop', from: 'turn', to: 'b'}}]});
+  updated.push({from: 'a', to: 'c'});
+  assert.equal(lostConnections(old, network(points, updated), closure(points, updated)).pairs, 0);
+});
+
+test('removing both endpoints reports each direction once, without self pairs', () => {
+  const old = network(['a', 'b'], [{from: 'a', to: 'b'}, {from: 'b', to: 'a'}]);
+  const result = lostConnections(old, network([], []), closure([], []));
+  assert.deepEqual(result.removed, ['a', 'b']);
+  assert.equal(result.pairs, 2);
+  assert.equal(result.losses.length, 1);
+});
+
+test('one key cannot open two seals on the same trip, a repeated seal costs only once', () => {
+  const edges = ['gate', 'hall', 'lift'].map((from, i) => ({
+    id: from, from, to: ['hall', 'lift', 'reward'][i], cost: 1, risk: 0,
+    unlock: {id: i < 2 ? 'outer' : 'inner', keys: 1},
+  }));
+  assert.throws(() => closure(['gate', 'reward'], edges), /stateful/);
+  const planner = createPlanner(edges, null);
+  const walk = (keys, flags = []) => planner.walkTo({from: 'gate', to: 'reward', preference: 'balanced',
+    facts: {version: 'guide', keys, lit: new Set(), fulfilled: new Set(flags)}, budget: 100});
+  assert.equal(walk(1).state, 'blocked');
+  assert.deepEqual(walk(2).opened, ['inner', 'outer']);
+  assert.equal(walk(2).remainingKeys, 0);
+  assert.deepEqual(walk(1, ['outer']).opened, ['inner']);
+  assert.equal(walk(0, ['inner', 'outer']).state, 'available');
+});
 
 test('all three-node digraphs match explicit paths through a hidden junction', () => {
   const ids = ['grace', 'turn', 'site'];

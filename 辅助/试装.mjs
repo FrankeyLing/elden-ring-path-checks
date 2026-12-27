@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {digest, openEdition} from '@elden-ring-path/program/release';
 import {programVersion} from './程序包.mjs';
 
-export async function openTrial(root, sha256, {reference = false, bytes, indexes, audience = 'internal'} = {}) {
+export async function openTrial(root, sha256, {reference = false, previousPlayer = false, bytes, indexes, audience = 'internal'} = {}) {
   assert.match(sha256, /^[a-f0-9]{64}$/);
   const raw = bytes ?? await readFile(join(root, 'manifest.json'));
   assert.equal(await digest(raw), sha256, 'Untrusted manifest');
@@ -16,7 +16,11 @@ export async function openTrial(root, sha256, {reference = false, bytes, indexes
     assert.equal(audience, 'internal', 'Private reference required');
     assert.equal(manifest.projection, undefined, 'Full reference required');
   }
-  const version = reference ? manifest.programVersion : programVersion;
+  if (previousPlayer) {
+    assert.equal(audience, 'public', 'Expected a published comparison pack');
+    assert.equal(manifest.projection, 'player');
+  }
+  const version = reference || previousPlayer ? manifest.programVersion : programVersion;
   const read = async (key, size) => {
     const value = indexes?.get(key) ?? await readFile(join(root, key));
     assert.equal(value.length, size, key);

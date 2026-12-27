@@ -36,7 +36,8 @@ export function closure(endpoints, roads) {
     }
   }
   for (const id of endpoints) add(id);
-  for (const {from, to, conditions} of roads) {
+  for (const {from, to, conditions, unlock} of roads) {
+    assert(!unlock, 'A changing inventory requires a stateful search');
     add(from);
     add(to);
     if (conditions?.length) continue;
@@ -73,6 +74,54 @@ export function closure(endpoints, roads) {
     return visited;
   }
   return {group, descendants, components: outgoing.length};
+}
+
+// Partition each old component by its new membership. A split can hide behind a larger total.
+// 按新版分量拆分每个旧分量，即使可达总数增加，也能找出失去连接的地点。
+export function lostConnections(previous, current, graph) {
+  const points = new Set(previous.endpoints()), present = new Set(current.endpoints());
+  const before = closure(points, previous.roads());
+  const removed = [], blocks = new Map();
+  for (const id of points) {
+    const group = before.group.get(id);
+    if (!blocks.has(group)) blocks.set(group, new Map());
+    const row = blocks.get(group);
+    const key = present.has(id) ? graph.group.get(id) : null;
+    if (key === null) removed.push(id);
+    if (!row.has(key)) row.set(key, []);
+    row.get(key).push(id);
+  }
+
+  // Replay one old trip per lost block and name the first step outside today's reachable set.
+  // 每组失联地点重放一条旧路线，定位首次走出新版可达范围的路段。
+  function breakAt(from, to, reached) {
+    if (!present.has(from) || !present.has(to)) return {missing: !present.has(from) ? from : to};
+    const path = previous.walk(from, to, new Set());
+    assert.equal(path.state, 'available');
+    const road = path.roads.find(edge => !reached.has(graph.group.get(edge.to)));
+    assert(road, 'No cut on the former path');
+    return {road: road.id, from: road.from, to: road.to};
+  }
+
+  const losses = [];
+  let pairs = 0;
+  for (const [prior, starts] of blocks) {
+    const destinations = before.descendants(prior);
+    for (const [now, origins] of starts) {
+      const reached = now === null ? new Set() : graph.descendants(now);
+      for (const destination of destinations) {
+        for (const [target, ends] of blocks.get(destination) ?? []) {
+          if (reached.has(target)) continue;
+          const count = origins.length * (ends.length - Number(origins === ends));
+          if (!count) continue;
+          pairs += count;
+          const cut = breakAt(origins[0], ends[Number(origins === ends)], reached);
+          losses.push({origins, ends, count, cut});
+        }
+      }
+    }
+  }
+  return {removed, pairs, losses};
 }
 
 export function coverage(net, graces, sites) {

@@ -431,7 +431,7 @@ export function checkGraces(routes, book) {
   return variants;
 }
 
-function checkSources(current, old, catalog, routes) {
+function checkSources(current, old, catalog, routes, filtered) {
   fields(current, old, ['snapshotId', 'rulesVersion'], 'player-sources', ['sources', 'sites', 'sameAction']);
   const sources = new Map(catalog.sources.map(s => [s.sourceId, s]));
   const sites = new Set();
@@ -440,9 +440,12 @@ function checkSources(current, old, catalog, routes) {
   for (const [id, source] of sources) {
     const before = old.sources[id];
     const now = current.sources[id];
-    // Old saves use the original list length to disambiguate a pickup. Do not re-number sites.
-    // 旧存档用原地点数量判断领取点是否唯一，必须保留初始顺序和数量。
-    fields(now, before, ['sites'], id, ['rewards']);
+    // Preserve old save ambiguity without disclosing the omitted location identifiers.
+    // 旧存档须保留地点歧义，公开包只标记缺项，不暴露被排除的地点编号。
+    const accepted = new Set(source.sites.map(site => site.siteId));
+    const kept = filtered ? before.sites.filter(site => accepted.has(site)) : before.sites;
+    const expected = kept.length === before.sites.length ? {sites: kept} : {sites: kept, incomplete: true};
+    fields(now, expected, Object.keys(expected), id, ['rewards']);
     const rewards = before.rewards.filter(row => source.items.includes(row.item));
     parallel(now.rewards, rewards, id + '.rewards', (a, b, label) => fields(a, b, ['item'], label));
     assert.deepEqual(new Set(now.rewards.map(row => row.item)), new Set(source.items), id);
@@ -666,7 +669,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   assert.equal(baseline.manifest.projection, undefined);
   const changed = ['resources', 'statistics', 'programVersion', 'toolVersion', 'projection'];
   const same = Object.keys(baseline.manifest).filter(key => !changed.includes(key));
-  fields(manifest, baseline.manifest, same, 'manifest', changed);
+  assert.equal(baseline.manifest.audience, 'internal');
+  fields(manifest, {...baseline.manifest, audience: edition.audience}, same, 'manifest', changed);
   const keys = Object.keys(baseline.manifest.resources).filter(key => !['player-search', 'walk-index'].includes(key));
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
   const graces = await checkWalkBook(candidate, old);
@@ -687,6 +691,11 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   let current = table && await edition.registry('catalog');
   const annotations = {};
+  if (edition.audience === 'public') {
+    assert.equal(current.audience, 'public');
+    assert(!Object.hasOwn(current, 'inputs') && !Object.hasOwn(current, 'evidence'), 'private catalog evidence');
+    current = {...current, audience: expected.audience, inputs: expected.inputs, evidence: expected.evidence};
+  }
   if (annotated) {
     if (manifest.programVersion === '1.0.0-alpha.29') current = originalPositions(current, expected, graceNotes);
     const notes = checkGraceNotes(current, expected, graceNotes, manifest.programVersion);
@@ -725,7 +734,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   const reviewed = consequences && Object.values(consequences.entries);
   const launchItems = await checkKeys(catalog.items.map(row => row.id));
   const routes = new Map();
-  const counts = checkSources(await edition.registry('player-sources'), sources, catalog, routes);
+  const counts = checkSources(await edition.registry('player-sources'), sources, catalog, routes,
+    manifest.programVersion === '1.0.0-alpha.29');
   const bookmarks = await checkBookmarks(edition, old, routes, sources);
   const variants = checkGraces(routes, graces);
   checkUniqueKeys(candidate.entries.keys(), routes.keys(), 'selected route');

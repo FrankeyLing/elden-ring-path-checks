@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
-import {coverage} from './闭包.mjs';
+import {coverage, lostConnections} from './闭包.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
-const [pack, sha256, output] = process.argv.slice(2);
+const [pack, sha256, output, ...prior] = process.argv.slice(2);
+assert(prior.length === 0 || prior.length === 2, 'Pass both PREVIOUS_PACK and PREVIOUS_SHA256');
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
 const edition = await openTrial(pack, sha256, {audience: 'public'});
+const previous = prior.length && await openTrial(prior[0], prior[1], {audience: 'public', previousPlayer: true});
 assert.equal(edition.version.manifest, sha256);
 const catalog = await edition.registry('catalog');
 const book = await edition.registry('grace-walks');
@@ -106,7 +108,8 @@ async function inspect(layer) {
   }
   const excluded = [...places.values()].filter(s => s.access.level === 'recorded').length;
   const terrain = graces.size + places.size - counts.endpoints - excluded;
-  return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts,
+  const comparison = previous ? lostConnections(await openFootpaths(previous, layer), net, graph) : undefined;
+  return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts, comparison,
     components: graph.components, componentsWithEndpoints, totals, samples: results};
 }
 
@@ -116,4 +119,8 @@ for (const layer of planes) {
   report.layers[layer] = await inspect(layer);
   console.log(layer, report.layers[layer].endpoints, report.layers[layer].samples.length);
 }
+if (previous) report.previous = previous.version;
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
+if (previous) for (const [layer, {comparison}] of Object.entries(report.layers)) {
+  assert.equal(comparison.removed.length + comparison.pairs, 0, layer + ': inspect lost connections in ' + output);
+}
