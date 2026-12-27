@@ -10,8 +10,8 @@ import {checkKeys} from './物品编号.mjs';
 
 const [mode, source, expectedHash, budget, pageTest] = process.argv.slice(2);
 const limitMs = Number(budget);
-assert((process.argv.length === 6 || (process.argv.length === 7 && pageTest === "--indexed")) && ['file', 'pack'].includes(mode) && /^[a-f0-9]{64}$/.test(expectedHash)
-  && Number.isFinite(limitMs) && limitMs > 0, 'Expected file|pack PATH DIGEST QUERY_LIMIT_MS [--indexed]');
+assert((process.argv.length === 6 || (process.argv.length === 7 && pageTest === "--indexed")) && ['file', 'pack', 'public'].includes(mode) && /^[a-f0-9]{64}$/.test(expectedHash)
+  && Number.isFinite(limitMs) && limitMs > 0, 'Expected file|pack|public PATH DIGEST QUERY_LIMIT_MS [--indexed]');
 
 async function open() {
   if (mode === 'file') {
@@ -20,7 +20,7 @@ async function open() {
     const data = JSON.parse(bytes);
     return {data, directory: createCatalog(data, data.snapshotId, 'internal')};
   }
-  const edition = await openTrial(source, expectedHash);
+  const edition = await openTrial(source, expectedHash, {audience: mode === 'public' ? 'public' : 'internal'});
   // Use the public entry for all queries. Read the verified inputs separately for completeness checks.
   // 查询统一走公共入口，独立读取经摘要核对的输入以检查遗漏。
   const directory = await openCatalog(edition);

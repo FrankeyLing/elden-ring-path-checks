@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import {readFile, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
-import {openEdition} from '@elden-ring-path/program/release';
+import {writeFile} from 'node:fs/promises';
+import {openTrial} from '../../辅助/试装.mjs';
 import {openCatalog} from '@elden-ring-path/program/catalog';
 import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/program/journey';
 import {programVersion} from '../../辅助/程序包.mjs';
@@ -11,9 +10,7 @@ import {cave} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
-const read = name => readFile(join(pack, name));
-const manifest = {sha256, size: (await read('manifest.json')).length};
-const edition = await openEdition(read, {manifest, audience: 'public', programVersion});
+const edition = await openTrial(pack, sha256, {audience: 'public'});
 const {version} = edition;
 assert.equal(version.manifest, sha256);
 const [places, catalog, guide, book] = await Promise.all([openCatalog(edition),
