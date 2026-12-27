@@ -4,9 +4,9 @@ import {openTrial} from '../../辅助/试装.mjs';
 import {openCatalog} from '@elden-ring-path/program/catalog';
 import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/program/journey';
 import {programVersion} from '../../辅助/程序包.mjs';
-import {hasWaypoints} from '../../试装/版本.mjs';
+import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
 import {checkTravel, checkWaypoints} from './途经地点.mjs';
-import {cave, longTrips} from './龙墓洞窟.mjs';
+import {cave, tripsFor} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -255,7 +255,7 @@ async function verify(world, fulfilled) {
     assert(range.complete && range.costs.has(from) === (result.state === 'available'));
     assert.equal(range.conditional.has(from), ['locked', 'terrain'].includes(result.state));
     const sample = {from, to, state: result.state, meters: result.meters, legs: result.legs?.map(e => e.id)};
-    if (expected !== undefined && programVersion === '1.0.0-alpha.32') {
+    if (expected !== undefined && hasMixedRoutes(programVersion)) {
       const legs = result.waypoints?.slice(0, -1);
       const measured = legs?.filter(leg => leg.walk).length;
       const written = legs?.filter(leg => leg.directions).length;
@@ -293,7 +293,7 @@ async function verify(world, fulfilled) {
       }
     }
   }
-  for (const {from, to, outward, back} of longTrips) {
+  for (const {from, to, outward, back} of tripsFor(programVersion)) {
     assert(index.has(from) && index.has(to));
     await checkPair(index.get(from), index.get(to), outward);
     await checkPair(index.get(to), index.get(from), back);

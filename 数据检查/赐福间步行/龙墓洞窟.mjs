@@ -1,3 +1,5 @@
+import {hasMixedRoutes} from '../../试装/版本.mjs';
+
 const tower = 'grace_caelid_greyoll_s_dragonbarrow_lennes_rise';
 const shore = 'grace_liurnia_of_the_lakes_main_liurnia_lake_shore';
 const gate = 'grace_gatefront';
@@ -16,7 +18,7 @@ export const cave = {
 // 同名目录项不能代替地图上的赐福，四组行程都用已定位的编号。
 const castle = ['flag:10000800', 'flag:10008540'];
 export function requiredGates(trip, version) {
-  if (!['1.0.0-alpha.30', '1.0.0-alpha.31', '1.0.0-alpha.32'].includes(version) || trip.from !== shore) return [];
+  if (trip.from !== shore || !(hasMixedRoutes(version) || ['1.0.0-alpha.30', '1.0.0-alpha.31'].includes(version))) return [];
   return trip.to === gate ? [...castle, 'stormveil:portcullis-open', 'flag:10000850'] : [...castle];
 }
 
@@ -43,3 +45,10 @@ export const longTrips = [
   {from: liurnia, to: 'grace_deep_siofra_well', names: ['利耶尼亚神授塔', '希芙拉河的出口井'],
     outward: null, back: null},
 ];
+
+// Only the trip from the well to the tower acquired a guide. The descent in the study hall is one-way.
+// 新增走法从出口井前往神授塔。书斋内的落差仍然只能单向通过。
+export function tripsFor(version) {
+  if (version !== '1.0.0-alpha.33') return longTrips;
+  return longTrips.map(trip => trip.to === 'grace_deep_siofra_well' ? {...trip, back: [10, 9]} : trip);
+}

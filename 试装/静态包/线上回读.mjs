@@ -15,11 +15,14 @@ await openEdition(path => readFile(join(pack, path)), pin);
 
 // Trust local release addresses only, even when the live launch file is stale.
 // 即使线上启动文件已过期，也只会访问本地发行清单指定的站址。
-async function read(url, crossOrigin) {
+async function read(url, crossOrigin, bytes) {
+  // The largest basemap can outlast the request limit used for individual route files.
+  // 整张底图的下载时间可能超过单个路线文件的时限。
+  const timeout = bytes >= 1024 * 1024 ? 150000 : 30000;
   for (let attempt = 0; ; attempt++) {
     try {
       const headers = crossOrigin ? {Origin: new URL(publicUrl).origin} : {};
-      const response = await fetch(url, {headers, redirect: 'error', signal: AbortSignal.timeout(30000)});
+      const response = await fetch(url, {headers, redirect: 'error', signal: AbortSignal.timeout(timeout)});
       if (response.status >= 500) throw new Error(String(response.status));
       assert.equal(response.status, 200, url.href);
       if (crossOrigin) {
@@ -46,7 +49,7 @@ async function compare(directory, base, crossOrigin) {
       const name = relative(directory, file).replaceAll('\\', '/');
       const url = new URL(name === 'index.html' ? '' : name, base);
       const expected = await readFile(file);
-      const actual = await read(url, crossOrigin);
+      const actual = await read(url, crossOrigin, expected.length);
       assert.equal(await digest(actual), await digest(expected), url.href);
       bytes += actual.length;
     }

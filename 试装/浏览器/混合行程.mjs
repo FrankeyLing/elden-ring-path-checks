@@ -5,6 +5,7 @@ import {longTrips} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 // earlier web files may omit the overview.
 // 网页单独更新，数据版本保持不变。只有此前通过验收的那套网页可以不展示总览。
 const previous = 'd97edc6fa3b63a19b2eadbb2d28d981ca1f86fff7f4d0ea9963c86de6cc8cfa7';
+const original = (version, webDigest) => version === '1.0.0-alpha.32' && webDigest === previous;
 const tower = longTrips[2];
 
 const from = longTrips[1].from;
@@ -28,8 +29,8 @@ const expected = [
   {spans: 9, points: 546, rows: []},
 ];
 
-export function verifyOverviews(records, webDigest) {
-  assert.deepEqual(records, webDigest === previous ? undefined : expected);
+export function verifyOverviews(records, version, webDigest) {
+  assert.deepEqual(records, original(version, webDigest) ? undefined : expected);
 }
 
 // Observe completed canvas strokes without replacing the player's projection or drawing.
@@ -125,16 +126,17 @@ async function checkUnlockedView(page) {
   }, initial);
 }
 
-export async function checkOverviews(open, url, webDigest) {
+export async function checkOverviews(open, url, version, webDigest) {
+  const legacy = original(version, webDigest);
   const results = [];
   for (const [index, trip] of trips.entries()) {
-    if (webDigest === previous && trip !== tower) continue;
+    if (legacy && trip !== tower) continue;
     const page = await open({width: 390, height: 844});
     try {
-      if (webDigest !== previous) await page.addInitScript(observeLines);
+      if (!legacy) await page.addInitScript(observeLines);
       const query = new URLSearchParams({page: 'explore', from: trip.from, destination: trip.to});
       await page.goto(url + '?' + query);
-      if (webDigest === previous) {
+      if (legacy) {
         await checkUnlockedView(page);
         return;
       }
@@ -175,6 +177,6 @@ export async function checkOverviews(open, url, webDigest) {
       await page.close();
     }
   }
-  verifyOverviews(results, webDigest);
+  verifyOverviews(results, version, webDigest);
   return results;
 }

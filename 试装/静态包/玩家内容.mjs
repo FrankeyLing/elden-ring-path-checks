@@ -173,28 +173,33 @@ const roads = [
 ];
 
 const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
+const pickups = {
+  sites: 151, routes: 150, rebuilt: 101, jumps: 9, seams: 148,
+  bindings: '2ca9bb52517c6b35572b91a9417a0fe3857143d1b04a9bd4a0be40eb4ce82c96',
+  evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
+};
 const surveys = {
+  '1.0.0-alpha.33': {
+    tool: '1.0.0-alpha.32', routes: [makar, ...crossings, ...roads], edges: 150, directions: 178,
+    complete: '64427721e795a906b965da624868a0edae1b0161bc52783d3876ccae72be7674',
+    references: '71fcc12e232d2cb8c4b355a8681439eadd8c62918767f5e0b39a27a097ee2567',
+    restrictions: 'c9bc5f7d20b0a93983330ff4611dbb1fc456e786f541bc1fcc237f05adf79ae7',
+    notices: [6, '53f3209c97fc6d451ac09f024754e7111df41bba24e0c6fa226989945949d3e1'],
+    pickups,
+  },
   '1.0.0-alpha.32': {
     tool: '1.0.0-alpha.31', routes: [makar, ...crossings, ...roads], edges: 165, directions: 128,
     complete: 'ee58773c9cac36f5d2d3ccc908b4db65756c76101dad2c1c3c9bde7ea734c8cb',
     references: '98598cf0ac9aea78fb34f44f5928c3f9ab2d397ec43eb8750c694391f566b97e',
     restrictions: '1c954bc6c702ffd14b890b9d28a2517ffb7bd710bf1050fa2d623e71243c27ee',
-    pickups: {
-      sites: 151, routes: 150, rebuilt: 101, jumps: 9, seams: 148,
-      bindings: '2ca9bb52517c6b35572b91a9417a0fe3857143d1b04a9bd4a0be40eb4ce82c96',
-      evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
-    },
+    pickups,
   },
   '1.0.0-alpha.31': {
     tool: '1.0.0-alpha.30', routes: [makar, ...crossings, ...roads], edges: 177, directions: 116,
     complete: '6c701afe8bad6eaeaee76e421955017ef20c3bc7a78fdea65799811de0cb4724',
     references: 'ed3728a321df8da5b64fda8220735b10269bc76d7772daeddbd8fa0c2d30f2b6',
     restrictions: 'a4f913c0e4fd649544046b951b60fd4a94f4164fe6fa60362d262edb89527dfb',
-    pickups: {
-      sites: 151, routes: 150, rebuilt: 101, jumps: 9, seams: 148,
-      bindings: '2ca9bb52517c6b35572b91a9417a0fe3857143d1b04a9bd4a0be40eb4ce82c96',
-      evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
-    },
+    pickups,
   },
   '1.0.0-alpha.30': {
     tool: '1.0.0-alpha.29', routes: [makar, ...crossings, ...roads], edges: 179, directions: 117,
@@ -419,7 +424,11 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     } else if (offset) {
       const [x, y, z] = offset;
       assert.equal(y, link.offsetY ?? 0, label);
-      assert(Math.hypot(start[0] - end[0] - x, start[2] - end[2] - z) < .1, label);
+      const span = approval.spans?.[i];
+      if (span) {
+        const delta = start.map((n, axis) => Math.round((n - end[axis] - offset[axis]) * 10000));
+        assert.deepEqual(delta, span, label);
+      } else assert(Math.hypot(start[0] - end[0] - x, start[2] - end[2] - z) < .1, label);
     } else if (!link.offsetY) {
       const limit = link.kind === 'map_edge' ? .1 : .3;
       if (link.kind === 'map_edge' && Math.hypot(start[0] - end[0], start[2] - end[2]) >= limit) {
@@ -712,22 +721,33 @@ export function withPassages(book, passages) {
   return {...book, pairs, routes};
 }
 
+// Match every new warning to a reviewed route before comparing the original notices.
+// 逐项校验新增警告所属的实测路线，原有警告继续与完整包逐字比对。
+export async function checkNotices(current, original, passages, review) {
+  const additions = Object.entries(current).filter(([id]) => !Object.hasOwn(original, id));
+  for (const [id] of additions) assert(passages.has(id), id);
+  const extra = Object.fromEntries(additions);
+  assert.deepEqual([additions.length, await digest(Buffer.from(JSON.stringify(extra)))], review, 'passage notices');
+  return {...original, ...extra};
+}
+
 async function checkWalkBook({edition, passages}, baseline) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
+  const survey = surveys[edition.version.programVersion];
+  if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
   assert(isDeepStrictEqual(walks, expected), 'grace-walks');
   const required = hasWaypoints(edition.version.programVersion);
   assert.equal(waypoints !== undefined, required, 'waypoint edition');
   if (required || restrictions !== undefined) {
     assert(restrictions, 'missing walk restrictions');
     assert.equal(await digest(Buffer.from(JSON.stringify(restrictions))),
-      surveys[edition.version.programVersion]?.restrictions ?? 'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
+      survey?.restrictions ?? 'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
   }
   if (!required) return expected;
   // Check the reviewed subset against the original direction and conditions, independent of the packer.
   // 根据原始路网逐项核实方向和通行条件，独立检查选入玩家包的参考路段。
   let original = waypoints;
-  const survey = surveys[edition.version.programVersion];
   if (survey) {
     assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))), survey.complete, 'passage directions');
     const {edges, nodes, directions} = waypoints;

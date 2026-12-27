@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkCategories, checkConnections, checkGraces, checkPassageTrace, checkTrace, withPassages,
+  approvedPassages, checkCategories, checkConnections, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
 const id = 'walk-ruins';
@@ -108,6 +109,22 @@ test('Connections may only replace the digest with that of the current trace', a
   const missing = fixture('new');
   missing.entries.set('walk-other', {sha256: 'other', prefix: 'ab'});
   await assert.rejects(checkConnections(missing, old, new Set()), /walk-other/);
+});
+
+test('New notices must match the surveyed route and warning', async () => {
+  const version = {programVersion: '1.0.0-alpha.33', toolVersion: '1.0.0-alpha.32'};
+  assert.equal(approvedPassages(version).size, 23);
+  assert.throws(() => approvedPassages({...version, toolVersion: '1.0.0-alpha.31'}));
+  const original = {castle: '门已打开'};
+  const current = {...original, tomb: '联机时可能出现雾墙'};
+  const passages = new Set(['tomb']);
+  const hash = await digest(Buffer.from(JSON.stringify({tomb: current.tomb})));
+  const check = data => checkNotices(data, original, passages, [1, hash]);
+  assert.deepEqual(await check(current), current);
+  await assert.rejects(check(original));
+  await assert.rejects(check({...original, road: current.tomb}));
+  await assert.rejects(check({...current, tomb: '始终可以通过'}));
+  assert.deepEqual(await check({...current, castle: '变更'}), current);
 });
 
 const release = {programVersion: '1.0.0-alpha.26', toolVersion: '1.0.0-alpha.25'};

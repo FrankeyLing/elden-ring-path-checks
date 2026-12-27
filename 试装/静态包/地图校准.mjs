@@ -9,6 +9,14 @@ const approved = {
 };
 
 const measurements = {
+  '1.0.0-alpha.33': {
+    catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
+    registry: '925ec779b670ed7bdeb21abdffbf9ca63379eee408abc34683e6f863b6de9eba',
+    sills: [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}],
+    shifts: [34, '711a9bc8467a4453487175235d230b91c406c89c27b6516f636b756745d5ec01'],
+    traces: [123, 'd78cde7095adaa65b7eff54142ee6d0fba6b45e64627e6df7a2f009fd19aa1a5'],
+    passages: [123, '3432e9933109fcf2e6a3f6c63e33d0f8f7bc6d47336b268a49774d2e735ba830'],
+  },
   '1.0.0-alpha.29': {
     registry: 'edce1dbd2cf6cecd7d659202d145a5ca5dd2d7e5d8d27c8a7c82af110619c7a5',
     shifts: [24, '93160711cb34750e6015c7cb34dcb33a0e70cbea4bacf6cae2c03cb82c15cc51'],
@@ -62,6 +70,10 @@ export function originalPositions(current, original, review) {
   return {...current, graces, sources};
 }
 
+// An outdoor tile and its parent map share a coordinate system. Retain the full tile in the proof.
+// 室外地块与所属大地图共用坐标系。接缝凭证保留完整地块编号。
+const frame = tile => tile.replace(/^(m6[01])_\d\d_\d\d_\d\d$/, '$1');
+
 // Pin the ordered batch of trace digests and support floors. The public checks store no private survey.
 // 按编号核对整批轨迹摘要、支撑面和换层动作。公开检测仓只保存核准摘要。
 export async function measuredPassages(edition, originals, previous) {
@@ -84,9 +96,21 @@ export async function measuredPassages(edition, originals, previous) {
       [floors[i], points.length, walk.guide.steps.filter(step => step[0] === i).length]);
     // Infer each translation from the two landings, then compare the batch with the native transforms.
     // 用入口两侧的落脚点推算坐标平移量，再与原始场景变换表逐批核对。
+    const spans = [];
     const offsets = proof.links.map(({kind, offsetY = 0}, index) => {
-      if (kind !== 'map_edge' || floors[index] === floors[index + 1]) return null;
+      const a = frame(floors[index]), b = frame(floors[index + 1]);
+      if (kind !== 'map_edge' || a === b) return null;
       const end = walk.parts[index].points.at(-1), start = walk.parts[index + 1].points[0];
+      // A measured threshold separates the two landings. Pin its signed span in tenths of a millimetre.
+      // 门槛两侧的站位有间距。按万分之一米核对每个方向的有符号位移。
+      const sill = review.sills?.find(s => (s.room === a && s.field === b) || (s.room === b && s.field === a));
+      if (sill) {
+        const sign = sill.room === a ? 1 : -1;
+        const shift = sill.shift.map(value => value === 0 ? 0 : sign * value);
+        spans[index] = sill.span.map(value => sign * value);
+        changes.push([id, index, ...shift]);
+        return shift;
+      }
       // Tile seams use a whole-metre grid. Scene transforms can retain millimetres.
       // 地块接缝采用整米网格，场景变换可以精确到毫米。
       const shift = start.map((n, axis) => {
@@ -109,7 +133,7 @@ export async function measuredPassages(edition, originals, previous) {
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }
     passages.push([id, crossMap, moves]);
-    previous.set(id, {from, to, meters, relief, parts, floors, links: proof.links, offsets, crossMap, sha256: proof.digest});
+    previous.set(id, {from, to, meters, relief, parts, floors, links: proof.links, offsets, spans, crossMap, sha256: proof.digest});
   }
   for (const [key, actual] of [['shifts', changes], ['traces', records], ['passages', passages]]) {
     const [count, hash] = review[key];

@@ -18,7 +18,7 @@
 
 安装同版程序包后，在本仓根目录执行 `npm run audit:live -- "$SITE" "$PACK"`。`SITE` 指向装配好的网站目录，`PACK` 指向与网站一起核验的玩家资料目录。
 
-[线上回读](试装/静态包/线上回读.mjs)从本地启动配置取得站址与清单摘要，再从网站逐个下载页面、脚本、样式和玩家资料。检查程序会核对每个文件的摘要，并检查资料服务是否允许该网页读取响应。部署和回退后都应核对一次，防止缓存仍在提供上一版文件。
+[线上回读](试装/静态包/线上回读.mjs)从本地启动配置取得站址与清单摘要，再从网站逐个下载页面、脚本、样式和玩家资料。检查程序会核对每个文件的摘要，并检查资料服务是否允许该网页读取响应。部署和回退后都应核对一次，防止缓存仍在提供上一版文件。整张底图下载较慢，所以单个文件达到 1,048,576 字节时，每次尝试的下载时限就从 30 秒延长到 150 秒。
 
 通过[本机启动检查](试装/浏览器/离线启动.md)和线上回读后，运行 `node 试装/浏览器/正式网站.mjs "$FOLDER" "$REPORT"`。`FOLDER` 指向已解压的本机目录，`REPORT` 指向本机启动检查生成的 `results.json`。检查程序从本机包中读取网站地址，再用相同的[操作序列](试装/浏览器/同序.mjs)验证线上搜索结果的顺序、步行和传送路线、附近目标及周目进度。
 
@@ -57,7 +57,7 @@ python -I -B -m pip --python "$CHECK_PYTHON" install --no-cache-dir --no-compile
 "$CHECK_PYTHON" -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --config "$RUINS/config.json" --out "$NEW_OUTPUT"
 ```
 
-荒废废墟的示例配置对应 `@elden-ring-path/program` 版本 `1.0.0-alpha.32`。`PROGRAM_HOME` 应指向安装了该程序包的测试目录。制作报告前，维护者可用 `python -I -B scripts/check_release_candidate.py --scope fixture --print-revisions` 核对程序、工具和测试文件的摘要。王城试装使用 `--scope trial`。配置中的 `acceptanceRevisions` 必须来自独立核准的安装环境。准备与启用时，维护程序都会从候选文件重算路网、锚点和路线偏好的统计。
+荒废废墟的示例配置对应 `@elden-ring-path/program` 版本 `1.0.0-alpha.33`。`PROGRAM_HOME` 应指向安装了该程序包的测试目录。制作报告前，维护者可用 `python -I -B scripts/check_release_candidate.py --scope fixture --print-revisions` 核对程序、工具和测试文件的摘要。王城试装使用 `--scope trial`。配置中的 `acceptanceRevisions` 必须来自独立核准的安装环境。准备与启用时，维护程序都会从候选文件重算路网、锚点和路线偏好的统计。
 
 脚本先按外部配方生成封印样例，再用[独立预期](数据检查/盖利德/荒废废墟/托莉娜剑/封印与石门.json)核对耗钥匙和受阻位置。第二次制作只更换一个标记，便于核对版本和撤回范围。[签收反例](scripts/test_transaction.py)会同时删改报告中的用例与结果，检查维护程序能否在切换前发现缺项、改名、改起点、重复和调序。检查器也会核对每个场景的完整阻断列表、钥匙数量及其类型，拒绝结果中多出的状态字段。
 

@@ -1,4 +1,4 @@
-import {hasRestoredGraces} from '../../试装/版本.mjs';
+import {hasMixedRoutes, hasRestoredGraces} from '../../试装/版本.mjs';
 import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
 import {ashenBridge, cave, missing, requiredGates} from './龙墓洞窟.mjs';
@@ -89,6 +89,34 @@ function checkCastle(graph, budget, world, from, to, gates) {
   }
 }
 
+// Test each passage with its own flag and with every flag except its own.
+// 分别只开本段的门和只关本段的门，检验其他门的状态会不会误放行。
+function checkSeals(graph, book, world, budget) {
+  const labels = new Map(journey.gateLabels());
+  const all = new Set(Object.values(book.restrictions.gates).flat());
+  assert.equal(all.size, 25);
+  const cases = [
+    ['flag:1036510570', '丑恶地下墓地', 'grace_altus_plateau_main_unsightly_catacombs', 'grace_altus_plateau_main_abandoned_coffin'],
+    ['flag:15000850', '圣树骑士', 'grace_elphael_prayer_room', 'grace_elphael_inner_wall'],
+    ['flag:21000850', '黄金河马', 'grace_shadow_keep_main_gate', 'grace_shadow_keep_main_gate_plaza'],
+  ];
+  for (const [flag, label, a, b] of cases) {
+    assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
+    const others = new Set(all);
+    others.delete(flag);
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const id = book.pairs[from][to];
+      assert.deepEqual(book.restrictions.gates[id], [flag], id);
+      const locked = graph.inspect(from, to, budget, world, others);
+      assert.equal(locked.state, 'locked', id);
+      assert.deepEqual(locked.gates, [flag], id);
+      const open = graph.inspect(from, to, budget, world, new Set([flag]));
+      assert.equal(open.state, 'available', id);
+      assert.deepEqual(open.legs.map(leg => leg.id), [id], id);
+    }
+  }
+}
+
 // Identify the conditions on each measured leg, even if the middle of the trip is text only.
 // 即使行程中段只有文字指引，也要逐一追查实测段的通行条件。
 function previewLinks(graph, book, world, fulfilled, ids) {
@@ -120,7 +148,8 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   const {nodes, edges, directions = []} = book.waypoints;
   // A downhill walk may keep a landmark for the climb back. Check each direction separately.
   // 下行路段可保留返程地标。每个地标都要核对方向，防止把跳落倒放成上坡。
-  const mixed = programVersion === '1.0.0-alpha.32';
+  const mixed = hasMixedRoutes(programVersion);
+  if (programVersion === '1.0.0-alpha.33' && !fulfilled.size) checkSeals(graph, book, world, budget);
   const oneWay = new Set();
   if (hasRestoredGraces(programVersion)) {
     oneWay.add('grace-a66cc8430dc676');

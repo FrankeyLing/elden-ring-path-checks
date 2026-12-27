@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {cave, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
-import {hasPassages, hasRestoredGraces} from '../版本.mjs';
+import {hasMixedRoutes, hasPassages, hasRestoredGraces} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {checkOverviews, verifyOverviews} from './混合行程.mjs';
 
@@ -18,7 +18,7 @@ export function verifyConnections(record, programVersion, webDigest) {
   if (!hasPassages(programVersion)) return assert.deepEqual(record, expected);
   const {lift, passages, mixed, overviews, ...core} = record;
   assert.deepEqual(core, expected);
-  if (programVersion === '1.0.0-alpha.32') verifyOverviews(overviews, webDigest);
+  if (hasMixedRoutes(programVersion)) verifyOverviews(overviews, programVersion, webDigest);
   else assert.equal(overviews, undefined);
   assert(Number.isInteger(lift.meters) && lift.meters >= 100 && lift.meters < 150);
   assert(Number.isInteger(lift.steps) && lift.steps >= 4);
@@ -279,7 +279,7 @@ async function checkOverland(page, url) {
 }
 
 export async function checkConnections(open, url, programVersion, webDigest) {
-  const overviews = programVersion === '1.0.0-alpha.32' && await checkOverviews(open, url, webDigest);
+  const overviews = hasMixedRoutes(programVersion) && await checkOverviews(open, url, programVersion, webDigest);
   const page = await open(phone);
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
   await go(route(cave));
