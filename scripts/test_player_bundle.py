@@ -179,10 +179,10 @@ class PlayerBundle(unittest.TestCase):
                    "items": 1, "itemsHash": audit.digest(b"sword"), "minimum": 1, "missing": 0,
                    "pendingActive": 0, "pendingRoutesIncluded": 0,
                    "pendingReferences": {}, "rawMatches": [], "privateMarkers": {}, "packs": 0, "routes": 0,
-                   "maps": {field: {"digest": sha, "localOnly": False}}, "files": 2, "size": size + 5,
+                   "maps": {field: {"digest": sha, "size": 5, "localOnly": False}}, "files": 2, "size": size + 5,
                    "objectsHash": audit.digest((sha + ".bin").encode())}
         publication = {"schema": "player-publication@1", "audience": "public", "snapshotId": manifest["snapshotId"],
-                       "items": ["sword"], "maps": {"field": {"origin": "original", "sha256": sha}}}
+                       "items": ["sword"], "maps": {"M00": {"file": "M00.webp", "origin": "original", "sha256": sha}}}
         website = "https://example.org/atlas/"
         plan = {**self.edition, "schema": "public-player-bundle@1", "manifestSha256": key, "publicUrl": website,
                 "publication": "approval.json", "publicationSha256": store("approval.json", publication),
@@ -209,6 +209,34 @@ class PlayerBundle(unittest.TestCase):
                 altered = {**plan, "pathsSha256": store("receipt.json", {**receipt, **change})}
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     audit.review(self.root, altered, out)
+
+    def test_game_map_exception_is_bound_to_layer_file_origin_and_digest(self):
+        path = "maps/surface/tiles/map.webp"
+        sha = audit.digest(b"surface")
+        resources = {path: {"sha256": sha, "size": 7}}
+        source = {"file": "surface/tiles/map.webp", "origin": "game-map", "sha256": sha}
+        entry = {"layer": "M00", "origin": "game-map", "digest": sha, "size": 7, "localOnly": True}
+
+        def verify(approval=source, observed=entry, matches=(sha,)):
+            receipt = {"maps": {path: observed}, "approvedMapMatches": list(matches)}
+            return audit.approved_maps(resources, {"M00": approval}, receipt)
+
+        inventory, records = verify()
+        self.assertEqual(inventory[".local-assets/" + path]["sha256"], sha)
+        self.assertEqual(records[0]["redistributionStatus"], "game-map")
+        for change in ({"file": "other/tiles/map.webp"}, {"origin": "original", "file": "M00.webp"},
+                       {"origin": "other"}, {"sha256": "0" * 64}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verify(approval={**source, **change})
+        for change in ({"layer": "M10"}, {"origin": "original"}, {"localOnly": False}, {"size": 8}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verify(observed={**entry, **change})
+        for key in ("layer", "origin"):
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                verify(observed={k: v for k, v in entry.items() if k != key})
+        for matches in ([], [sha, sha], [sha, "f" * 64]):
+            with self.subTest(matches=matches), self.assertRaises(ValueError):
+                verify(matches=matches)
 
     def test_browser_contract_survives_joint_omissions(self):
         expected = {"cases": ["lookup", "compare"], "screens": [[390, 844, 100]]}

@@ -404,6 +404,33 @@ def write_inventory(out, edition, page, data):
             "largestAsset": max(data, key=lambda r: r["bytes"]), "inventory": digest(details.read_bytes())}
 
 
+def approved_maps(resources, registered, receipt):
+    maps = receipt["maps"]
+    require(maps and maps.keys() == {k for k in resources if k.startswith("maps/")}, "Unexpected map files")
+    by_hash = {entry["sha256"]: layer for layer, entry in registered.items()}
+    require(len(by_hash) == len(registered) == len(maps)
+            and set(by_hash) == {m["digest"] for m in maps.values()}, "Unapproved map")
+    inventory, records, originals = {}, [], []
+    for name, entry in maps.items():
+        layer = by_hash[entry["digest"]]
+        source = registered[layer]
+        kind = source["origin"]
+        game_map = kind == "game-map"
+        filename = name.removeprefix("maps/") if game_map else layer + ".webp"
+        # Earlier drawings had no origin or layer in the receipt. Game maps require both.
+        # 早期自绘图回执未记录来源和图层。游戏原图须逐张核对这两个字段。
+        require(kind in ("original", "game-map") and source["file"] == filename
+                and entry["size"] == resources[name]["size"] and entry["localOnly"] is game_map
+                and entry.get("origin", "original") == kind
+                and entry.get("layer", None if game_map else layer) == layer, f"Wrong map source: {name}")
+        if game_map:
+            originals.append(entry["digest"])
+        inventory[".local-assets/" + name] = {"sha256": entry["digest"]}
+        records.append({"image": "/assets/" + name, "redistributionStatus": kind})
+    require(sorted(originals) == receipt.get("approvedMapMatches", []), "Unexpected original map digests")
+    return inventory, records
+
+
 def review_public(root, edition, out):
     manifest, pin, receipt = read_edition(root, edition)
     approval = read(local(root, edition["publication"]), edition["publicationSha256"])
@@ -420,17 +447,7 @@ def review_public(root, edition, out):
     require(not any(receipt[k] for k in ("pendingActive", "pendingRoutesIncluded", "pendingReferences",
                                          "rawMatches", "privateMarkers")), "Excluded records or private data")
 
-    # Feed reviewed drawings into the same map checks as the internal handoff.
-    # 将核验过的自绘图交给内部试装使用的同一套底图检查。
-    maps = receipt["maps"]
-    registered = approval["maps"].values()
-    require(maps and len(maps) == len(registered)
-            and all(m["origin"] == "original" for m in registered)
-            and all(m["localOnly"] is False for m in maps.values())
-            and {m["sha256"] for m in registered} == {m["digest"] for m in maps.values()}
-            and maps.keys() == {k for k in manifest["resources"] if k.startswith("maps/")}, "Unapproved map")
-    inventory = {".local-assets/" + k: {"sha256": m["digest"]} for k, m in maps.items()}
-    records = [{"image": "/assets/" + k, "redistributionStatus": "original"} for k in maps]
+    inventory, records = approved_maps(manifest["resources"], approval["maps"], receipt)
     page = audit_page(root, edition, pin)
     data = audit_data(root, edition, manifest, {**receipt, "totalBytes": receipt["size"]}, inventory, records)
     out.mkdir(exist_ok=False)
