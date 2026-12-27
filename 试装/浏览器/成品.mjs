@@ -737,6 +737,8 @@ async function track(url) {
   await page.locator('[data-tool="minus"]').click();
   const marker = page.locator('.erm-pin[data-id="step:9"]');
   await marker.waitFor();
+  assert.equal(await marker.getAttribute('aria-pressed'), 'true');
+  assert(await marker.evaluate(pin => pin.classList.contains('erm-named') || pin.dataset.step === '10'));
   const screen = async () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
     requestAnimationFrame(() => resolve([...document.querySelectorAll('.erm-pin')].map(pin =>
       [pin.dataset.id, pin.style.transform]))))));

@@ -55,6 +55,23 @@ test('Opposite lifts and gate crossings keep their own signed movement and instr
   }
 });
 
+test('Moorth keeps the injury warning at the second drop and the ladder at the exit', () => {
+  const id = 'grace-cef8baec19c68b';
+  const link = {kind: 'stone_steps', rise: -14.4607, forward: true, reverse: false, meters: 0};
+  const point = [3.764, -14.4607, 2.6555];
+  const detail = '补满生命，转向东北，向前 4.6 米，低约 14.5 米，可能受伤。';
+  const check = (text, i = 1) => checkPassageStep(id, i, link, text, [0, 0, 0], point);
+  check(detail);
+  assert.throws(() => check(detail.replace('14.5', '14.4')));
+  assert.throws(() => check(detail.replace('受伤', '落地')));
+  assert.throws(() => check(detail, 2));
+  const ladder = {...link, kind: 'ladder', rise: 34.4561};
+  const climb = edge => checkPassageStep(id, 6, edge, '出现攀爬提示后，沿梯子向上约 34.46 米。',
+    [0, 0, 0], [.3654, 34.4561, -.9775]);
+  climb(ladder);
+  assert.throws(() => climb({...ladder, reverse: true}));
+});
+
 test('Keep the Ainsel lift before the drop and never reverse either descent', () => {
   const sluice = 'grace-c223b8cb042c05';
   for (const [route, index, kind, point, text] of [
@@ -254,6 +271,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.37', '1.0.0-alpha.36', '1.0.0-alpha.35'],
     ['1.0.0-alpha.38', '1.0.0-alpha.37', '1.0.0-alpha.36'],
     ['1.0.0-alpha.39', '1.0.0-alpha.38', '1.0.0-alpha.37'],
+    ['1.0.0-alpha.40', '1.0.0-alpha.39', '1.0.0-alpha.38'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

@@ -179,6 +179,15 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.40': {
+    tool: '1.0.0-alpha.39', routes: [makar, ...crossings, ...roads], edges: 138, directions: 196, landmarks: 11,
+    complete: 'c4bbc16ea5b2e3af67c123b74da877ceb98cd4b623a4b48dde6791df0fe2992d',
+    references: '7b293c713cffeb255d7c2fa5f64bffd6aee973bb0b46e82bf2279f4292ac0eba',
+    restrictions: '2baaf421d3836cf6fbcf52e24cb757ed560f75af735d1a9926bfe36694345792',
+    notices: [48, 'faf527c4bf21e5f6678b471fb6665383487ac610d0abcf32e6cf2ed591f64b00'],
+    pickups,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.39': {
     tool: '1.0.0-alpha.38', routes: [makar, ...crossings, ...roads], edges: 139, directions: 197, landmarks: 11,
     complete: '7e54bfa371025fe6626900f34ade0c7b8f6fb1b837f2a8dc05fac51de41938bf',
@@ -405,6 +414,21 @@ const surveyedSeams = new Map([
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-02b321b85029a4', {floor: 'm61', steps: [
+    ['event_lift', [114316, -200084, 66000], /升降机.*7 米.*拉杆/],
+  ]}],
+  ['grace-413b50a10ded78', {floor: 'm61', steps: [
+    ['event_lift', [-114316, 200084, -66000], /升降机.*7 米.*拉杆/],
+  ]}],
+  ['grace-cef8baec19c68b', {floor: 'm61', steps: [
+    ['native_transfer', [19604, -20324, -9994], /东偏南.*斜屋面.*2\.2 米.*短跳/],
+    ['stone_steps', [37640, -144607, 26555], /补满生命.*东北.*4\.6 米.*14\.5 米.*受伤/],
+    ['stone_steps', [-41140, -76632, -36056], /西南.*石台.*5\.5 米.*7\.7 米.*跳.*岩檐/],
+    ['native_transfer', [-2341, -41379, -30227], /转向南.*向前跳.*3 米.*4 米/],
+    ['native_transfer', [11375, -93376, 21889], /东北.*2\.5 米.*9\.3 米.*向前跳/],
+    ['stone_steps', [-17863, -113582, 12265], /西北.*补满生命.*2\.2 米.*11\.4 米.*短跳/],
+    ['ladder', [3654, 344561, -9775], /攀爬提示.*梯子向上.*34\.46 米/],
+  ]}],
   ['grace-716a7444e997be', {floor: 'm11_00_00_00', steps: [
     ['paired_lift', [66077, 181169, -491], /兵舍升降机上行.*18 米.*停稳/],
   ]}],
@@ -534,6 +558,17 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (movement) {
       if (link.kind === 'encounter_gate') assert.equal(gap.mechanism?.kind, 'gate', label);
+      if (link.kind === 'event_lift') {
+        // The survey describes the call lever. The player step specifies which landing to leave.
+        // 接缝记录给出召梯位置，行程步骤写明上下行方向和离开平台的方向。
+        assert.equal(gap.mechanism?.kind, 'lift', label);
+        const transfer = walk.guide.steps.filter(step => step[0] === i && step.at(-1) === '衔接');
+        assert.equal(transfer.length, 1, label);
+        const [, , , action, cue, exit] = transfer[0];
+        assert.equal(action, link.rise > 0 ? '乘升降机上行约 20 米' : '乘升降机下行约 20 米', label);
+        assert.match(cue, /西北侧.*拉杆.*停稳.*踏板/, label);
+        assert.match(exit, link.rise > 0 ? /上层.*西南/ : /下层.*东北/, label);
+      }
       return checkPassageStep(id, i, link, gap.detail, end, start);
     }
     if (approval.bank) return checkBank(approval.bank, link, gap.detail, end, start);
