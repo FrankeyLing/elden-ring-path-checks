@@ -341,7 +341,10 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
       assert.match(gap.detail, /跳/, label);
     } else if (link.kind === 'ladder') {
       assert.match(gap.detail, link.rise > 0 ? /梯子向上/ : /梯子向下/, label);
-      assert.equal(Math.abs(link.rise), 15.7291, label);
+      assert(Math.abs(link.rise) > 0 && Math.abs(Math.hypot(start[0] - end[0], start[2] - end[2]) - 1) < .0001, label);
+    } else if (link.kind === 'encounter_gate' || link.kind === 'switch_door') {
+      assert.match(gap.detail, link.kind === 'switch_door' ? /门/ : /战场|雾墙/, label);
+      assert(Math.hypot(start[0] - end[0], start[2] - end[2]) <= 2, label);
     } else if (offset) {
       const [x, y, z] = offset;
       assert.equal(y, link.offsetY ?? 0, label);

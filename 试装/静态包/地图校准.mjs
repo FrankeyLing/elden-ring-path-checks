@@ -13,11 +13,13 @@ const measurements = {
     registry: 'edce1dbd2cf6cecd7d659202d145a5ca5dd2d7e5d8d27c8a7c82af110619c7a5',
     shifts: [24, '93160711cb34750e6015c7cb34dcb33a0e70cbea4bacf6cae2c03cb82c15cc51'],
     traces: [45, 'cb764f492fce943187ae892e85de4347111bab15917b94533ee4e6323e998579'],
+    passages: [45, 'f415a7143d28e22ff79372b8736504a6282e376a3ad0facb962069205336f13a'],
   },
   '1.0.0-alpha.30': {
     registry: 'f019175eb683d07278c0247c77706bb8bdefa97c6d0a2f83526a27107c9ce083',
-    shifts: [26, 'dd576b10cc39a69b5426c300abbf0beaf848445a30c9af644da56fb1fc20fc6f'],
+    shifts: [26, '7b22053c26c5d3eff9764d548c00a78cd1bd8fd69f0d1f4e153980b70f68a830'],
     traces: [69, '8633d2529a1f29599d7c84456da70cca7b4b896589d14d522e7bb86d06143bf0'],
+    passages: [69, 'da8a5a84de068f4c6f27aee7bdc5181bd0989e7e02637e8908d5fc5ced443d10'],
   },
 };
 
@@ -50,7 +52,7 @@ export function originalPositions(current, original, review) {
 export async function measuredPassages(edition, originals, previous) {
   const review = await checkRegistration(edition);
   const book = await edition.registry('grace-walks');
-  const records = [], changes = [];
+  const records = [], changes = [], passages = [];
   for (const id of Object.keys(book.routes).sort()) {
     if (originals.has(id) || previous.has(id)) continue;
     const [from, to, meters, relief] = book.routes[id];
@@ -67,17 +69,34 @@ export async function measuredPassages(edition, originals, previous) {
       [floors[i], points.length, walk.guide.steps.filter(step => step[0] === i).length]);
     // Infer each translation from the two landings, then compare the batch with the native transforms.
     // 用入口两侧的落脚点推算坐标平移量，再与原始场景变换表逐批核对。
-    const offsets = proof.links.map(({kind}, index) => {
+    const offsets = proof.links.map(({kind, offsetY = 0}, index) => {
       if (kind !== 'map_edge' || floors[index] === floors[index + 1]) return null;
       const end = walk.parts[index].points.at(-1), start = walk.parts[index + 1].points[0];
-      const shift = start.map((n, axis) => Math.round(n - end[axis]) || 0);
+      // Tile seams use a whole-metre grid. Scene transforms can retain millimetres.
+      // 地块接缝采用整米网格，场景变换可以精确到毫米。
+      const shift = start.map((n, axis) => {
+        if (axis === 1) return offsetY;
+        const delta = n - end[axis];
+        const grid = Math.round(delta);
+        return Math.abs(delta - grid) < .1 ? grid : Math.round(delta * 1000) / 1000;
+      });
       changes.push([id, index, ...shift]);
       return shift;
     });
-    const crossMap = proof.links.some((link, i) => offsets[i] || link.kind !== 'map_edge');
+    // A fog gate can sit inside one frame. Compare the frame flag and signed displacements
+    // with the survey at its original precision before admitting a passage.
+    // 雾门两侧可以共用坐标系。按原测量精度核对跨图标志和各轴位移后，才接纳这组通道。
+    const crossMap = walk.receipt.crossMap === true;
+    const moves = [];
+    for (const [i, {kind}] of proof.links.entries()) {
+      if (!['ladder', 'encounter_gate', 'switch_door'].includes(kind)) continue;
+      const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
+      moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
+    }
+    passages.push([id, crossMap, moves]);
     previous.set(id, {from, to, meters, relief, parts, links: proof.links, offsets, crossMap, sha256: proof.digest});
   }
-  for (const [key, actual] of [['shifts', changes], ['traces', records]]) {
+  for (const [key, actual] of [['shifts', changes], ['traces', records], ['passages', passages]]) {
     const [count, hash] = review[key];
     assert.equal(actual.length, count, key);
     assert.equal(await digest(Buffer.from(JSON.stringify(actual))), hash, key);

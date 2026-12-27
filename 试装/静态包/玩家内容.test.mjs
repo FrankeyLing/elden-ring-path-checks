@@ -238,6 +238,37 @@ test('A same-scene lift and a map edge split the walk into three independently m
   }
 });
 
+test('A local fog gate and ladder retain their own frame, direction and height', () => {
+  const survey = {
+    from: 'keep', to: 'chapel', meters: 30, relief: 9, crossMap: false,
+    parts: Array.from({length: 3}, () => ['m60', 2, 2]),
+    links: [{kind: 'encounter_gate', rise: 0}, {kind: 'ladder', rise: 9.1554}],
+  };
+  const evidence = {frames: new Map(), graces: {
+    keep: [null, null, null, ['M00', 0, 0]], chapel: [null, null, null, ['M00', 32.5, 0]],
+  }};
+  const trace = {
+    id: 'grace-battlement', origin: 'keep',
+    parts: [0, 11.5, 22.5].map((x, i) => ({
+      points: [0, 10].map(dx => [7168 + x + dx, i === 2 ? 9.1554 : 0, 16640]),
+    })),
+    receipt: {gaps: [{reason: 'encounter_gate', detail: '穿过战场'}, {reason: 'ladder', detail: '沿梯子向上'}]},
+    guide: {length: 30, relief: 9, labels: Array(6),
+      steps: [[0, 0], [0, 1, '衔接'], [1, 0], [1, 1, '衔接'], [2, 0], [2, 1]]},
+  };
+  checkPassageTrace(trace, survey, evidence);
+  for (const change of [
+    row => row.receipt.crossMap = true,
+    row => row.receipt.gaps[1].detail = '沿梯子向下',
+    row => row.parts[2].points[0][1] += .01,
+    row => row.parts[1].points[0][0] += .75,
+  ]) {
+    const changed = structuredClone(trace);
+    change(changed);
+    assert.throws(() => checkPassageTrace(changed, survey, evidence), /grace-battlement/);
+  }
+});
+
 test('Only the pinned passage proof is accepted outside the original inventory', async () => {
   const passages = approvedPassages(release);
   const [[key, {sha256}]] = passages;
