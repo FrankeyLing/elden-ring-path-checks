@@ -1,5 +1,9 @@
+export function hasRestoredGraces(version) {
+  return ['1.0.0-alpha.29', '1.0.0-alpha.30'].includes(version);
+}
+
 export function hasPassages(version) {
-  return ['1.0.0-alpha.26', '1.0.0-alpha.27', '1.0.0-alpha.28', '1.0.0-alpha.29'].includes(version);
+  return ['1.0.0-alpha.26', '1.0.0-alpha.27', '1.0.0-alpha.28'].includes(version) || hasRestoredGraces(version);
 }
 
 export function hasWaypoints(version) {
@@ -7,7 +11,7 @@ export function hasWaypoints(version) {
 }
 
 export function hasWyndhamSeal(toolVersion) {
-  return ['1.0.0-alpha.23', '1.0.0-alpha.24', '1.0.0-alpha.25', '1.0.0-alpha.26', '1.0.0-alpha.27', '1.0.0-alpha.28'].includes(toolVersion);
+  return ['1.0.0-alpha.23', '1.0.0-alpha.24', '1.0.0-alpha.25', '1.0.0-alpha.26', '1.0.0-alpha.27', '1.0.0-alpha.28', '1.0.0-alpha.29'].includes(toolVersion);
 }
 
 export function groupsScenes(version) {

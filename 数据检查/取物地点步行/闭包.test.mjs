@@ -76,6 +76,27 @@ test('closed gates, one-way drops and places outside the graph remain in the den
   assert.equal(totals[0].percent, null);
 });
 
+test('fixed gate confirmations apply to both graphs and to the cut replay', () => {
+  const points = ['outer', 'inner', 'reward'];
+  const roads = [{id: 'gate', from: 'outer', to: 'inner', conditions: ['boss', 'door']},
+    {id: 'drop', from: 'inner', to: 'reward'}];
+  const before = network(points, roads);
+  const after = network(points, [roads[0]]);
+  const opened = new Set(['door', 'boss']);
+  before.walk = (from, to, flags) => {
+    const viaGate = from === 'outer';
+    if (viaGate) assert.deepEqual(flags, opened);
+    return {state: 'available', roads: viaGate ? roads : [roads[1]]};
+  };
+  for (const [flags, count] of [[new Set(['boss']), 1], [opened, 2]]) {
+    const {graph, totals} = coverage(after, new Set(['outer']), new Set(points.slice(1)), flags);
+    assert.equal(totals[1].reachable, count - 1);
+    const loss = lostConnections(before, after, graph, flags);
+    assert.equal(loss.pairs, count);
+    assert(loss.losses.every(group => group.cut.road === 'drop'));
+  }
+});
+
 test('a shared stance leaves both location identities in the result', () => {
   const sites = new Set(['a', 'b']);
   const roads = [...sites].flatMap(id => [{from: id, to: 'turn'}, {from: 'turn', to: id}]);

@@ -1,3 +1,4 @@
+import {hasRestoredGraces} from '../版本.mjs';
 import assert from 'node:assert/strict';
 
 const cave = 'grace_shadow_realm_rivermouth_cave';
@@ -54,7 +55,8 @@ export async function verifyItinerary(open, url, report, capture) {
   await action('grace-layer', 'all').click();
   await count(610);
   await served.click();
-  const origins = ['1.0.0-alpha.28', '1.0.0-alpha.29'].includes(await page.locator('html').getAttribute('data-program')) ? 10 : 8;
+  const version = await page.locator('html').getAttribute('data-program');
+  const origins = hasRestoredGraces(version) || version === '1.0.0-alpha.28' ? 10 : 8;
   await count(origins);
   const choices = await action('origin').allInnerTexts();
   assert.equal(choices.length, origins);

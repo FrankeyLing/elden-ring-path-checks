@@ -6,13 +6,28 @@ import {digest} from '@elden-ring-path/program/release';
 const approved = {
   'player-guide': '12ae4c6079d2bc0dcbf6347a0fe1499e0d5d02c4249a41e5c49120251244383e',
   catalog: '4178ed91f2f6c02baf47920d2f53262eb7baa636e6bfac07c4d3206dfeca8d08',
-  'grace-walks': 'edce1dbd2cf6cecd7d659202d145a5ca5dd2d7e5d8d27c8a7c82af110619c7a5',
+};
+
+const measurements = {
+  '1.0.0-alpha.29': {
+    registry: 'edce1dbd2cf6cecd7d659202d145a5ca5dd2d7e5d8d27c8a7c82af110619c7a5',
+    shifts: [24, '93160711cb34750e6015c7cb34dcb33a0e70cbea4bacf6cae2c03cb82c15cc51'],
+    traces: [45, 'cb764f492fce943187ae892e85de4347111bab15917b94533ee4e6323e998579'],
+  },
+  '1.0.0-alpha.30': {
+    registry: 'f019175eb683d07278c0247c77706bb8bdefa97c6d0a2f83526a27107c9ce083',
+    shifts: [26, 'dd576b10cc39a69b5426c300abbf0beaf848445a30c9af644da56fb1fc20fc6f'],
+    traces: [69, '8633d2529a1f29599d7c84456da70cca7b4b896589d14d522e7bb86d06143bf0'],
+  },
 };
 
 export async function checkRegistration(edition) {
-  for (const [name, expected] of Object.entries(approved)) {
+  const review = measurements[edition.version.programVersion];
+  assert(review, 'missing passage review');
+  for (const [name, expected] of Object.entries({...approved, 'grace-walks': review.registry})) {
     assert.equal(await digest(await edition.resource(name)), expected, name);
   }
+  return review;
 }
 
 // Restore only the fields checked above so earlier reviews can run against their original coordinates.
@@ -33,7 +48,7 @@ export function originalPositions(current, original, review) {
 // Pin the ordered batch of trace digests and support floors. The public checks store no private survey.
 // 按编号核对整批轨迹摘要、支撑面和换层动作。公开检测仓只保存核准摘要。
 export async function measuredPassages(edition, originals, previous) {
-  await checkRegistration(edition);
+  const review = await checkRegistration(edition);
   const book = await edition.registry('grace-walks');
   const records = [], changes = [];
   for (const id of Object.keys(book.routes).sort()) {
@@ -62,11 +77,10 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = proof.links.some((link, i) => offsets[i] || link.kind !== 'map_edge');
     previous.set(id, {from, to, meters, relief, parts, links: proof.links, offsets, crossMap, sha256: proof.digest});
   }
-  assert.equal(changes.length, 24);
-  assert.equal(await digest(Buffer.from(JSON.stringify(changes))),
-    '93160711cb34750e6015c7cb34dcb33a0e70cbea4bacf6cae2c03cb82c15cc51', 'passage translations');
-  assert.equal(records.length, 45);
-  assert.equal(await digest(Buffer.from(JSON.stringify(records))),
-    'cb764f492fce943187ae892e85de4347111bab15917b94533ee4e6323e998579', 'passage evidence');
+  for (const [key, actual] of [['shifts', changes], ['traces', records]]) {
+    const [count, hash] = review[key];
+    assert.equal(actual.length, count, key);
+    assert.equal(await digest(Buffer.from(JSON.stringify(actual))), hash, key);
+  }
   return previous;
 }

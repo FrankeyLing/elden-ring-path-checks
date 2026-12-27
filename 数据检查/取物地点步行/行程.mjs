@@ -100,7 +100,7 @@ function measure({stops, evidence}, first, last) {
   return distance;
 }
 
-export function replay(edition, roads, sites) {
+export function replay(edition, roads, sites, fulfilled = new Set()) {
   const tracks = new Map();
   async function pickup(routeId, origin) {
     if (!tracks.has(routeId)) tracks.set(routeId, await journey.readTrack(edition, routeId, origin));
@@ -122,7 +122,7 @@ export function replay(edition, roads, sites) {
       assert.equal(edge.from, node);
       assert.equal(edge.kind, 'walk');
       const road = roads.get(id);
-      assert(road && !road.conditions?.length, id);
+      assert(road && !road.conditions?.some(key => !fulfilled.has(key)), id);
       assert.deepEqual(edge, {...road, kind: 'walk'}, id);
       if (segment) {
         const {routeId, origin, first, last} = segment;

@@ -27,7 +27,7 @@ function finishingOrder(next) {
 
 // Internal junctions may connect components but never contribute endpoints.
 // 岔口可以连接两个分量，统计起终点时只计入目录地点。
-export function closure(endpoints, roads) {
+export function closure(endpoints, roads, fulfilled = new Set()) {
   const next = new Map(), prior = new Map();
   function add(id) {
     if (!next.has(id)) {
@@ -40,7 +40,7 @@ export function closure(endpoints, roads) {
     assert(!unlock, 'A changing inventory requires a stateful search');
     add(from);
     add(to);
-    if (conditions?.length) continue;
+    if (conditions?.some(id => !fulfilled.has(id))) continue;
     next.get(from).push(to);
     prior.get(to).push(from);
   }
@@ -78,9 +78,9 @@ export function closure(endpoints, roads) {
 
 // Partition each old component by its new membership. A split can hide behind a larger total.
 // 按新版分量拆分每个旧分量，即使可达总数增加，也能找出失去连接的地点。
-export function lostConnections(previous, current, graph) {
+export function lostConnections(previous, current, graph, fulfilled = new Set()) {
   const points = new Set(previous.endpoints()), present = new Set(current.endpoints());
-  const before = closure(points, previous.roads());
+  const before = closure(points, previous.roads(), fulfilled);
   const removed = [], blocks = new Map();
   for (const id of points) {
     const group = before.group.get(id);
@@ -96,7 +96,7 @@ export function lostConnections(previous, current, graph) {
   // 每组失联地点重放一条旧路线，定位首次走出新版可达范围的路段。
   function breakAt(from, to, reached) {
     if (!present.has(from) || !present.has(to)) return {missing: !present.has(from) ? from : to};
-    const path = previous.walk(from, to, new Set());
+    const path = previous.walk(from, to, fulfilled);
     assert.equal(path.state, 'available');
     const road = path.roads.find(edge => !reached.has(graph.group.get(edge.to)));
     assert(road, 'No cut on the former path');
@@ -124,9 +124,9 @@ export function lostConnections(previous, current, graph) {
   return {removed, pairs, losses};
 }
 
-export function coverage(net, graces, sites) {
+export function coverage(net, graces, sites, fulfilled = new Set()) {
   const endpoints = new Set(net.endpoints());
-  const graph = closure(endpoints, net.roads());
+  const graph = closure(endpoints, net.roads(), fulfilled);
   const sets = {grace: graces, site: sites};
   const groups = new Map();
   for (const id of endpoints) {

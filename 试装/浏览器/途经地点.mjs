@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {cave, missing} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
-import {hasPassages} from '../版本.mjs';
+import {cave, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {hasPassages, hasRestoredGraces} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
 const route = ({from, to}) => ({page: 'explore', from, destination: to});
@@ -23,6 +23,13 @@ export function verifyConnections(record, programVersion) {
   assert.equal(passages.length, missing.length);
   for (const [i, {names, condition}] of passages.entries()) {
     assert.deepEqual([names[0], names.at(-1)], missing[i].names);
+    const gates = requiredGates(missing[i], programVersion);
+    if (gates.length) {
+      assert.deepEqual(passages[i].gates, gates.sort());
+      assert.equal(condition, '战场与城门');
+      assert(passages[i].meters > 0 && passages[i].steps > 0);
+      continue;
+    }
     const dragonbarrow = missing[i].from === cave.from;
     const via = missing[i].to === gate ? '龙墓西方' : '法洛斯要塞';
     assert(names.includes(dragonbarrow ? via : '傍湖断崖'));
@@ -55,7 +62,8 @@ async function preview(page, params) {
 
 // Start each trip with an empty profile so a previous confirmation cannot unlock the next trip.
 // 每趟行程都使用空白进度，以免上次确认的赐福让下次操作跳过登记。
-async function confirmTrip(open, url, trip, passages) {
+async function confirmTrip(open, url, trip, passages, programVersion) {
+  const gates = requiredGates(trip, programVersion).sort();
   const page = await open(phone);
   await page.goto(url + '?' + new URLSearchParams(route(trip)));
   const panel = page.locator('#page');
@@ -74,6 +82,14 @@ async function confirmTrip(open, url, trip, passages) {
       assert.equal(await block.count(), 0);
       return;
     }
+    if (gates.length) {
+      const buttons = panel.locator('[data-action="seal"]');
+      await buttons.first().waitFor();
+      const ids = await buttons.evaluateAll(els => els.map(el => el.dataset.id).sort());
+      assert.deepEqual(ids, gates);
+      assert.equal(await block.count(), 0);
+      return {names: trip.names, gates: ids, condition: '战场与城门'};
+    }
     await block.waitFor();
     const text = await block.innerText();
     assert.match(text, /沿途走法.*不用传送/);
@@ -90,7 +106,7 @@ async function confirmTrip(open, url, trip, passages) {
     return {names, condition: text.match(/骑马|葛瑞克/)?.[0]};
   }
   const evidence = await noWalk();
-  if (passages) {
+  if (passages && !gates.length) {
     passages.push(evidence);
     const part = panel.locator('.waypoints [data-action="travel-walk"]').first();
     const {from, to} = await part.evaluate(button => ({...button.dataset}));
@@ -115,6 +131,23 @@ async function confirmTrip(open, url, trip, passages) {
   assert.doesNotMatch(await confirm.innerText(), /点亮/);
   assert.equal(await legs.count(), 0);
   assert.deepEqual(await noWalk(), evidence);
+  if (gates.length) {
+    for (const id of gates) {
+      const button = panel.locator('[data-action="seal"][data-id="' + id + '"]');
+      await button.click();
+      await button.waitFor({state: 'detached'});
+      assert.equal(page.url(), current);
+    }
+    const walk = panel.locator('[data-action="destination"]');
+    const meters = Number((await walk.innerText()).match(/步行到这里 · (\d+) 米/)?.[1]);
+    await walk.click();
+    const steps = panel.locator('.row[data-action="step"]');
+    await steps.first().waitFor();
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('from'), trip.from);
+    assert.equal(params.get('destination'), trip.to);
+    passages.push({...evidence, meters, steps: await steps.count()});
+  }
   await page.close();
   return names;
 }
@@ -263,12 +296,12 @@ export async function checkConnections(open, url, programVersion) {
   assert.equal(params.get('from'), cave.to);
   assert.equal(params.get('site'), cave.site);
   assert.equal(params.get('item'), cave.item);
-  if (['1.0.0-alpha.27', '1.0.0-alpha.28', '1.0.0-alpha.29'].includes(programVersion)) await checkOverland(page, url);
+  if (hasRestoredGraces(programVersion) || ['1.0.0-alpha.27', '1.0.0-alpha.28'].includes(programVersion)) await checkOverland(page, url);
   await page.close();
 
   const transfers = [];
   const passages = hasPassages(programVersion) ? [] : undefined;
-  for (const trip of missing) transfers.push(await confirmTrip(open, url, trip, passages));
+  for (const trip of missing) transfers.push(await confirmTrip(open, url, trip, passages, programVersion));
   const result = {grace, item, transfers};
   if (passages) {
     result.passages = passages;

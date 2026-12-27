@@ -1,6 +1,7 @@
+import {hasRestoredGraces} from '../../试装/版本.mjs';
 import assert from 'node:assert/strict';
 import {travelBlock} from '@elden-ring-path/program/journey';
-import {ashenBridge, cave, missing} from './龙墓洞窟.mjs';
+import {ashenBridge, cave, missing, requiredGates} from './龙墓洞窟.mjs';
 
 // These measured positions retain their original travel restrictions.
 // 这九处赐福有了实测位置，传送资格沿用原来的限制。
@@ -21,7 +22,7 @@ export function checkTravel(graph, policy, mapped, budget, programVersion) {
   const modern = policy.scope === 'mapped-graces';
   const usable = new Set(mapped.map(g => g.id));
   assert.equal(usable.size, mapped.length, 'duplicate mapped grace');
-  if (programVersion === '1.0.0-alpha.29') {
+  if (hasRestoredGraces(programVersion)) {
     assert(modern);
     assert.equal(graces.length, 610);
     assert.equal(usable.size, 419);
@@ -70,13 +71,31 @@ export function checkTravel(graph, policy, mapped, budget, programVersion) {
   return {eligible: usable.size, excluded: excluded.length, pairs, controls};
 }
 
+// A detour through another grace must not bypass a closed door.
+// 绕经其他赐福也必须检查沿途的门。逐一重放每种开门和战场状态。
+function checkCastle(graph, budget, world, from, to, gates) {
+  for (let mask = 0; mask < 2 ** gates.length; mask++) {
+    const opened = new Set(gates.filter((_, i) => mask & (1 << i)));
+    // The cathedral door can be pushed open from the arena on the way back.
+    // 返程可从战场一侧推开圣堂门。
+    const back = gates.filter(id => id !== 'flag:10008540');
+    for (const [start, end, required] of [[from, to, gates], [to, from, back]]) {
+      const remaining = required.filter(id => !opened.has(id));
+      const walk = graph.inspect(start, end, budget, world, opened);
+      assert.equal(walk.state, remaining.length ? 'locked' : 'available', start + ' → ' + end);
+      assert.deepEqual(new Set(walk.gates), new Set(remaining.length ? remaining : required));
+      if (!remaining.length) assert(walk.legs.length > 1 && walk.meters > 0);
+    }
+  }
+}
+
 // Only direct walks from this particular world can join the reviewed references.
 // 只有当前地形和封印允许的步行段才能与参考地点接续。
 export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion}) {
   const {nodes, edges, directions = []} = book.waypoints;
   // Two surveyed one-way walks retain a reference in the opposite direction.
   // 两条实测单行路线只在反方向保留地点提示。
-  const oneWay = new Set(programVersion === '1.0.0-alpha.29' ? ['grace-cb178fb2005e3e', 'grace-a66cc8430dc676'] : []);
+  const oneWay = new Set(hasRestoredGraces(programVersion) ? ['grace-cb178fb2005e3e', 'grace-a66cc8430dc676'] : []);
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
@@ -150,7 +169,13 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       totals[realm(i)]++;
     }
   }
-  for (const {from, to} of missing) {
+  for (const trip of missing) {
+    const {from, to} = trip;
+    const gates = requiredGates(trip, programVersion);
+    if (gates.length) {
+      checkCastle(graph, budget, world, from, to, gates);
+      continue;
+    }
     const result = graph.inspect(from, to, budget, world, fulfilled);
     assert.equal(result.state, 'blocked');
     if (directions.length) {

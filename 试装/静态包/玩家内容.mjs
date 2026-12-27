@@ -6,7 +6,7 @@ import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {originalPositions} from './地图校准.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
-import {graceSchema, groupsScenes, hasPassages, hasWaypoints, hasWyndhamSeal} from '../版本.mjs';
+import {graceSchema, groupsScenes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 import {ashenBridge} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
@@ -173,6 +173,12 @@ const roads = [
 
 const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
 const surveys = {
+  '1.0.0-alpha.30': {
+    tool: '1.0.0-alpha.29', routes: [makar, ...crossings, ...roads], edges: 179, directions: 117,
+    complete: 'addccf550ebde075d8a47e44a22b1cb7068c2957a986eaf4eefa281352aab59e',
+    references: '85bdeece545a8bf8e557b3ea60d660c82c89baa6db9b322a6c147700a9060cc2',
+    restrictions: 'a705ec2269069b6538d4202ab83aa47ea737af200da651bd7db4ee888980e52d',
+  },
   '1.0.0-alpha.29': {
     tool: '1.0.0-alpha.28', routes: [makar, ...crossings, ...roads], edges: 183, directions: 123,
     complete: '57f37bc98351b1c036a6de5b20eaa2cf8c0a2f0b5272d12e622957545e16a7d2',
@@ -511,7 +517,7 @@ async function checkBookmarks(pack, baseline, routes, sources) {
     const extra = [group];
     if (group === 'guides') {
       keep.push('denied');
-      if (pack.version.programVersion === '1.0.0-alpha.29') extra.push('assets', 'graces');
+      if (hasRestoredGraces(pack.version.programVersion)) extra.push('assets', 'graces');
       else keep.push('assets', 'graces');
       if (hasWaypoints(pack.version.programVersion)) {
         extra.push('travelPolicy');
@@ -697,7 +703,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     current = {...current, audience: expected.audience, inputs: expected.inputs, evidence: expected.evidence};
   }
   if (annotated) {
-    if (manifest.programVersion === '1.0.0-alpha.29') current = originalPositions(current, expected, graceNotes);
+    if (hasRestoredGraces(manifest.programVersion)) current = originalPositions(current, expected, graceNotes);
     const notes = checkGraceNotes(current, expected, graceNotes, manifest.programVersion);
     const names = checkRewardNames(current, expected, sources, rewardNames);
     const mapped = graceNotes.schema === 'grace-notes@2';
@@ -735,7 +741,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   const launchItems = await checkKeys(catalog.items.map(row => row.id));
   const routes = new Map();
   const counts = checkSources(await edition.registry('player-sources'), sources, catalog, routes,
-    manifest.programVersion === '1.0.0-alpha.29');
+    hasRestoredGraces(manifest.programVersion));
   const bookmarks = await checkBookmarks(edition, old, routes, sources);
   const variants = checkGraces(routes, graces);
   checkUniqueKeys(candidate.entries.keys(), routes.keys(), 'selected route');

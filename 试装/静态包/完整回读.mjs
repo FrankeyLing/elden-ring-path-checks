@@ -1,3 +1,4 @@
+import {hasRestoredGraces} from '../版本.mjs';
 import assert from 'node:assert/strict';
 import {readFile, readdir, realpath, lstat} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -92,7 +93,7 @@ async function openPack(root, hash, bytes, projected) {
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
   const passages = projected ? approvedPassages(manifest) : new Map();
-  if (projected && manifest.programVersion === '1.0.0-alpha.29') {
+  if (projected && hasRestoredGraces(manifest.programVersion)) {
     await measuredPassages(edition, originals, passages);
   }
   const entries = new Map();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {graceSchema, hasWaypoints} from '../版本.mjs';
+import {graceSchema, hasWaypoints, hasRestoredGraces} from '../版本.mjs';
 import {checkConnections} from './途经地点.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
@@ -35,7 +35,7 @@ async function graceLabels(page, version) {
   }));
   assert.equal(rows.length, 610);
   assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
-  assert.equal(rows.filter(row => row.disabled).length, version === '1.0.0-alpha.29' ? 191 : 200);
+  assert.equal(rows.filter(row => row.disabled).length, hasRestoredGraces(version) ? 191 : 200);
   const names = new Set(), repeated = new Set();
   for (const row of rows) {
     if (names.has(row.name)) repeated.add(row.name);

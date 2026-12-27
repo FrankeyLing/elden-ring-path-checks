@@ -14,6 +14,12 @@ export const cave = {
 
 // Only the mapped entries are valid controls. The catalog also contains namesakes.
 // 同名目录项不能代替地图上的赐福，四组行程都用已定位的编号。
+const castle = ['flag:10000800', 'flag:10008540'];
+export function requiredGates(trip, version) {
+  if (version !== '1.0.0-alpha.30' || trip.from !== shore) return [];
+  return trip.to === gate ? [...castle, 'stormveil:portcullis-open', 'flag:10000850'] : [...castle];
+}
+
 export const missing = [
   {from: shore, to: 'grace_stormveil_castle_main_gateside_chamber', names: ['利耶尼亚湖（湖边）', '门旁小屋']},
   {from: shore, to: gate, names: ['利耶尼亚湖（湖边）', '关卡前方']},

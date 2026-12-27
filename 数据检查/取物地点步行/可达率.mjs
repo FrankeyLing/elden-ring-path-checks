@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
+import {parseArgs} from 'node:util';
+import {missing as reported} from '../赐福间步行/龙墓洞窟.mjs';
 import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
 import {coverage, lostConnections} from './闭包.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
-const [pack, sha256, output, ...prior] = process.argv.slice(2);
+const {values, positionals} = parseArgs({allowPositionals: true, options: {
+  open: {type: 'string', multiple: true, default: []},
+}});
+const [pack, sha256, output, ...prior] = positionals;
+const fulfilled = new Set(values.open);
 assert(prior.length === 0 || prior.length === 2, 'Pass both PREVIOUS_PACK and PREVIOUS_SHA256');
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
 const edition = await openTrial(pack, sha256, {audience: 'public'});
@@ -13,6 +19,8 @@ const previous = prior.length && await openTrial(prior[0], prior[1], {audience: 
 assert.equal(edition.version.manifest, sha256);
 const catalog = await edition.registry('catalog');
 const book = await edition.registry('grace-walks');
+const known = new Set(Object.values(book.restrictions.gates).flat());
+for (const key of fulfilled) assert(known.has(key), 'Unknown gate: ' + key);
 const planes = ['M00', 'M01', 'M10'];
 const mapped = catalog.graces.filter(g => g.position);
 const sites = catalog.sources.flatMap(s => s.sites);
@@ -21,10 +29,6 @@ assert.deepEqual(new Set([...mapped, ...sites].map(x => x.position.layer)), new 
 
 // Retain the four field reports regardless of whether future maps resolve them.
 // 保留四个实测案例，后续版本打通路线时也照常重放。
-const shore = 'grace_liurnia_of_the_lakes_main_liurnia_lake_shore';
-const tower = 'grace_caelid_greyoll_s_dragonbarrow_lennes_rise';
-const controls = [[shore, 'grace_stormveil_castle_main_gateside_chamber'], [shore, 'grace_gatefront'],
-  [tower, 'grace_gatefront'], [tower, 'grace_church_of_plague']];
 
 function samples(layer, net, graph, graces, places) {
   const cases = new Map();
@@ -34,7 +38,7 @@ function samples(layer, net, graph, graces, places) {
     if (!cases.has(key) || cases.get(key).test === 'stratified') cases.set(key, {from, to, test});
   }
   if (layer === 'M00') {
-    for (const [from, to] of controls) {
+    for (const {from, to} of reported) {
       assert(graces.has(from) && graces.has(to));
       add(from, to, 'reported');
     }
@@ -57,7 +61,7 @@ function samples(layer, net, graph, graces, places) {
   const types = [[...graces], [...net.endpoints()].filter(id => places.has(id))];
   const grouped = Map.groupBy(types[1], id => places.get(id).access.origin);
   for (const {from, to, conditions} of net.roads()) {
-    if (conditions?.length || !grouped.has(from) || !grouped.has(to)) continue;
+    if (conditions?.some(id => !fulfilled.has(id)) || !grouped.has(from) || !grouped.has(to)) continue;
     const source = grouped.get(from).find(id => graph.descendants(graph.group.get(id)).has(graph.group.get(from)));
     const after = graph.descendants(graph.group.get(to));
     const target = grouped.get(to).find(id => after.has(graph.group.get(id)));
@@ -92,15 +96,15 @@ async function inspect(layer) {
   const places = new Map(sites.filter(s => s.position.layer === layer).map(s => [s.siteId, s]));
   const net = await openFootpaths(edition, layer);
   const {roads, counts} = checkRoads(net, graces, places, book);
-  const {graph, totals, componentsWithEndpoints} = coverage(net, graces, places);
-  const check = replay(edition, roads, places);
+  const {graph, totals, componentsWithEndpoints} = coverage(net, graces, places, fulfilled);
+  const check = replay(edition, roads, places, fulfilled);
   const results = [];
   for (const sample of samples(layer, net, graph, graces, places)) {
     const {from, to} = sample;
     const source = graph.group.get(from), target = graph.group.get(to);
     const missing = source === undefined || target === undefined;
     const expected = missing ? 'missing' : graph.descendants(source).has(target) ? 'available' : 'blocked';
-    const result = net.walk(from, to, new Set());
+    const result = net.walk(from, to, fulfilled);
     assert.equal(result.state, expected, from + ' → ' + to);
     const travel = result.state === 'available' ? await check(from, to, result) : {};
     if (sample.test === 'passage') assert(travel.switches > 0, from + ' → ' + to);
@@ -108,12 +112,12 @@ async function inspect(layer) {
   }
   const excluded = [...places.values()].filter(s => s.access.level === 'recorded').length;
   const terrain = graces.size + places.size - counts.endpoints - excluded;
-  const comparison = previous ? lostConnections(await openFootpaths(previous, layer), net, graph) : undefined;
+  const comparison = previous ? lostConnections(await openFootpaths(previous, layer), net, graph, fulfilled) : undefined;
   return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts, comparison,
     components: graph.components, componentsWithEndpoints, totals, samples: results};
 }
 
-const report = {version: edition.version, terrain: 'default', fulfilled: [], sites: sites.length,
+const report = {version: edition.version, terrain: 'default', fulfilled: [...fulfilled].sort(), sites: sites.length,
   mappedGraces: mapped.length, unlocatedGraces: catalog.graces.filter(g => !g.position).map(g => g.id), layers: {}};
 for (const layer of planes) {
   report.layers[layer] = await inspect(layer);
