@@ -56,7 +56,8 @@ class PlayerBundle(unittest.TestCase):
         counts = {"sources": 2, "claims": 2, "aliases": 1, "split": 1, "previousClaims": 2, "sequences": 6}
         report = {"sharedHash": plan["sharedHash"], "sharedGrants": counts, "consequenceHash": "1" * 64}
         current, old = "1.0.0-alpha.18", "1.0.0-alpha.17"
-        for version in (current, "1.0.0-alpha.19", "1.0.0-alpha.20", "1.0.0-alpha.21", "1.0.0-alpha.22"):
+        for version in (current, "1.0.0-alpha.19", "1.0.0-alpha.20", "1.0.0-alpha.21",
+                        "1.0.0-alpha.22", "1.0.0-alpha.23", "1.0.0-alpha.24"):
             audit.check_shared_grants(self.root, plan, report, version, inputs)
         audit.check_shared_grants(self.root, {}, {}, old, inputs)
         for args in ((plan, report, old, inputs), ({}, {}, current, inputs),

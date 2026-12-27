@@ -325,8 +325,10 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   const approved = review ? await withBellReview(catalog, sources, review, grants?.evidenceSha256) : catalog;
   const {catalog: expected, counts: sharedGrants} = grants
     ? withGrantReview(approved, sources, grants) : {catalog: approved};
-  if (grants) assert.deepEqual(sharedGrants, {sources: 33, claims: 28, aliases: 35, split: 3,
-    previousClaims: 38, sequences: 6}, 'Shared grant coverage');
+  const scenes = manifest.programVersion === '1.0.0-alpha.24';
+  if (grants) assert.deepEqual(sharedGrants, scenes
+    ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
+    : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   let current = table && await edition.registry('catalog');
   const annotations = {};
   if (annotated) {
@@ -341,6 +343,26 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     current = {...current, graces: notes.graces, sources: names.sources};
     annotations.graceNotes = notes.counts;
     annotations.rewardNames = names.counts;
+  }
+  if (scenes) {
+    const groups = new Map();
+    const checked = current.sources.map(source => {
+      const sites = source.sites.map(({sameSpot, ...site}) => {
+        const raw = sources.sites[site.siteId];
+        assert.equal(sameSpot, raw.sameSpot, site.siteId);
+        if (sameSpot) {
+          const maps = groups.get(sameSpot) ?? new Set();
+          maps.add(raw.map);
+          groups.set(sameSpot, maps);
+        }
+        return site;
+      });
+      return {...source, sites};
+    });
+    current = {...current, sources: checked};
+    assert.equal(groups.size, 3804);
+    assert([...groups.values()].every(maps => maps.size === 2));
+    annotations.sceneGroups = groups.size;
   }
   const categories = table ? checkCategories(current, expected, table, consequences) : undefined;
   const reviewed = consequences && Object.values(consequences.entries);

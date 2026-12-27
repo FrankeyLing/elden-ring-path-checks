@@ -79,6 +79,25 @@ function checkMausoleums(directory, item, choices) {
   return ids.length;
 }
 
+// All scene-specific bookmarks must remain reachable after ranking and pagination.
+// 列表按地点分页后，各个场景的原书签仍须可达。
+function checkScenes(directory, item, choices, size) {
+  const spots = new Map();
+  for (const row of choices) {
+    const key = row.site.sameSpot ?? row.site.siteId;
+    if (!spots.has(key)) spots.set(key, []);
+    spots.get(key).push(row.target);
+  }
+  const expected = [...spots.values()];
+  for (let offset = 0; offset < expected.length; offset += size) {
+    const page = directory.choicePage(item, {}, offset, size, {groupScenes: true});
+    assert.equal(page.total, expected.length, item);
+    const actual = page.rows.map(row => [row.target, ...(row.alternatives ?? []).map(peer => peer.target)]);
+    assert.deepEqual(actual, expected.slice(offset, offset + size), item);
+  }
+  return expected.length;
+}
+
 function verify(data, directory) {
   const missing = [], overdue = [], durations = [], missingSources = [];
   const indexes = {pages: 0, sites: 0, mausoleumPages: 0};
@@ -129,6 +148,11 @@ function verify(data, directory) {
     if (pageTest) {
       if (availableFirst) indexes.mausoleumPages += checkMausoleums(directory, item.id, choices);
       const pageSize = 50;
+      if (choices.some(({site}) => site.sameSpot)) {
+        const locations = checkScenes(directory, item.id, choices, pageSize);
+        indexes.groupedItems = (indexes.groupedItems ?? 0) + 1;
+        indexes.alternateRoutes = (indexes.alternateRoutes ?? 0) + choices.length - locations;
+      }
       for (let offset = 0; offset < Math.max(1, choices.length); offset += pageSize) {
         const page = directory.choicePage(item.id, {}, offset, pageSize);
         assert.equal(page.offset, offset);
