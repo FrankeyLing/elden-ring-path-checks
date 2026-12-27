@@ -6,6 +6,43 @@ function positive(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+// A partial drop must name only the rewards retained by the reviewed catalog.
+// 裁剪掉落清单后，说明中只能列出核准目录保留的奖励。
+function checkInstructions(source, original) {
+  const id = source.sourceId;
+  const partial = original.kind === '地图角色掉落' && original.rewards.length > source.items.length;
+  if (!partial) {
+    assert.equal(source.action, original.action, id + '.action');
+    assert.equal(source.finish, original.finish, id + '.finish');
+    return;
+  }
+  const kept = original.rewards.filter(r => source.items.includes(r.item));
+  checkUniqueKeys(kept.map(r => r.item), source.items, id);
+  const names = rows => rows.map(r => r.name).join('、');
+  assert(original.action.includes(names(original.rewards)), id);
+  assert.equal(source.action, original.action.replace(names(original.rewards), names(kept)), id + '.action');
+  assert.equal(source.finish, '查看获得物品的提示，确认已取得当前所选物品。', id + '.finish');
+}
+
+// Every flag on a multi-lot pickup must describe the same interaction and the same scene object.
+// 一次拾取涉及多个标志时，各行必须对应同一次交互和同一个场景物件。
+function checkPickup(source, entry, action, raw) {
+  const {items, rows, flags} = action;
+  const id = source.sourceId;
+  assert.equal(source.method, '固定拾取', id);
+  assert.equal(entry.actions.length, 1, id);
+  assert.deepEqual(items, source.items, id);
+  assert.equal(flags.length, items.length, id);
+  const sorted = [...rows].sort((a, b) => a - b);
+  assert(sorted.every((row, i) => row === sorted[0] + i), id);
+  const spot = raw.sites[entry.sites[0]]?.sameSpot;
+  assert(spot && entry.sites.every(site => raw.sites[site]?.sameSpot === spot), id);
+  const original = raw.sources[id];
+  assert.equal(original.kind, source.method, id);
+  assert.deepEqual(original.rewards.map(r => r.item), items, id);
+  assert(original.rewards.every(r => r.rate === undefined && !r.action), id);
+}
+
 // Rebuild the relation from old saved records. A split can never be a direct alias.
 // 以旧版实际保存的领取编号为起点重建映射。拆成多份的旧记录不能直接套用别名。
 function migration(records, grants, split) {
@@ -38,7 +75,7 @@ export function withGrantReview(old, raw, review) {
   assert.match(review.evidenceSha256, /^[a-f0-9]{64}$/);
   assert.equal(review.sourceSha256, old.inputs['player-sources'], 'Shared grant sources');
   const pending = new Map(Object.entries(review.entries));
-  const triggers = new Map(), grants = new Map(), records = new Map();
+  const triggers = new Map(), grants = new Map(), records = new Map(), lots = new Map();
   const sources = old.sources.map(source => {
     const id = source.sourceId;
     if (!pending.has(id)) return source;
@@ -46,10 +83,8 @@ export function withGrantReview(old, raw, review) {
     pending.delete(id);
     checkUniqueKeys(Object.keys(entry), ['fields', 'sites', 'actions'], id);
     assert.deepEqual(entry.fields, ['action', 'finish'], id);
-    for (const field of entry.fields) {
-      assert(typeof source[field] === 'string' && source[field].trim(), id);
-      assert.equal(source[field], raw.sources[id]?.[field], id + '.' + field);
-    }
+    assert(entry.fields.every(field => typeof source[field] === 'string' && source[field].trim()), id);
+    checkInstructions(source, raw.sources[id]);
     assert.deepEqual(entry.sites, raw.sources[id].sites, id);
     assert.deepEqual(entry.sites, source.sites.map(s => s.siteId), id);
     assert.equal(source.details.mode, 'group', id);
@@ -59,21 +94,36 @@ export function withGrantReview(old, raw, review) {
       const {kind, rows, flags, items, claimId, aliases} = action;
       assert(['lot', 'gesture'].includes(kind) && Array.isArray(items) && items.length, id);
       assert(Array.isArray(rows) && rows.length === items.length && rows.every(positive), id);
-      assert(Array.isArray(flags) && flags.length === (kind === 'lot' ? 1 : 0) && flags.every(positive), id);
+      assert.equal(new Set(rows).size, rows.length, id);
+      assert(Array.isArray(flags) && flags.every(positive) && new Set(flags).size === flags.length, id);
       assert(typeof claimId === 'string' && claimId && Array.isArray(aliases), id);
+      if (kind === 'lot') {
+        assert(flags.length > 0, id);
+        if (flags.length > 1) checkPickup(source, entry, action, raw);
+        if (claimId.startsWith('collection:')) assert(flags.length === 1 && claimId === 'collection:' + flags[0], id);
+        for (const [i, row] of rows.entries()) {
+          const slot = {flag: flags[i] ?? flags[0], item: items[i]};
+          if (lots.has(row)) assert.deepEqual(lots.get(row), slot, id);
+          lots.set(row, slot);
+        }
+      }
       if (kind === 'gesture') {
+        assert.equal(flags.length, 0, id);
         assert.equal(items.length, 1, id);
         const original = raw.sources[id].rewards.find(r => r.item === items[0]);
         assert.equal(rows[0], original?.param, id + ' gesture');
       }
-      const trigger = kind + ':' + (flags[0] ?? rows[0]);
-      assert.equal(triggers.get(trigger) ?? claimId, claimId, id);
-      triggers.set(trigger, claimId);
+      const events = (kind === 'gesture' ? rows : flags).map(n => kind + ':' + n);
+      for (const event of events) {
+        assert.equal(triggers.get(event) ?? claimId, claimId, id);
+        triggers.set(event, claimId);
+      }
       if (grants.has(claimId)) {
         const known = grants.get(claimId);
-        assert.equal(known.trigger, trigger, claimId);
+        checkUniqueKeys(known.events, events, claimId);
+        if (flags.length > 1) assert.deepEqual(events.map(event => known.items[known.events.indexOf(event)]), items, id);
         assert.deepEqual(known.aliases, aliases, claimId);
-      } else grants.set(claimId, {trigger, aliases, items});
+      } else grants.set(claimId, {events, aliases, items});
       for (const item of items) {
         assert(source.items.includes(item) && !rewardIds.has(item), id + ' ' + item);
         rewardIds.set(item, claimId);
@@ -92,7 +142,9 @@ export function withGrantReview(old, raw, review) {
       return {...reward, sharedId};
     });
     checkUniqueKeys(rewards.map(r => r.itemId), rewardIds.keys(), id);
-    const mode = new Set(rewardIds.values()).size > 1 ? 'item' : source.details.mode;
+    const splits = source.sites.some(site => Object.hasOwn(review.split, site.claimId)) ||
+      !source.sites.length && Object.hasOwn(review.split, source.taskClaimId);
+    const mode = splits ? 'item' : source.details.mode;
     return {...source, details: {...source.details, rewards, mode}};
   });
   assert(!pending.size, 'Unknown shared grant source: ' + pending.keys().next().value);

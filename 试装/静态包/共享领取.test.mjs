@@ -105,3 +105,52 @@ test('a gesture taught at either a site or a task uses the same original gesture
   raw.sources.task.rewards[0].param++;
   assert.throws(() => withGrantReview(old, raw, review), /task gesture/);
 });
+
+test('two guaranteed rows at one spot share a claim and neither flag can be reused', () => {
+  function run(mutate = () => {}) {
+    const {old, raw, review} = sample();
+    const pickup = old.sources[0], original = raw.sources.first;
+    pickup.method = original.kind = '固定拾取';
+    original.rewards = pickup.items.map(item => ({item}));
+    raw.sites = {hill: {sameSpot: 'hill'}};
+    const action = {kind: 'lot', rows: [11, 10], flags: [72, 71], items: [...pickup.items], claimId: 'hill', aliases: []};
+    review.entries.first.actions = [action];
+    review.split = {};
+    mutate(action, review.entries.other.actions[0], raw);
+    return withGrantReview(old, raw, review).catalog.sources[0].details;
+  }
+  const details = run();
+  assert.equal(details.mode, 'group');
+  assert.deepEqual(details.rewards.map(r => r.sharedId), ['hill', 'hill']);
+  for (const mutate of [
+    a => a.flags = [71, 71],
+    a => a.flags.push(73),
+    a => a.rows = [10, 12],
+    a => a.items.reverse(),
+    (a, other) => other.flags = [71],
+    (a, other) => other.rows = [10],
+    (a, other, raw) => delete raw.sites.hill.sameSpot,
+    (a, other, raw) => raw.sources.first.rewards[1].action = '再领取一次',
+  ]) assert.throws(() => run(mutate), assert.AssertionError);
+});
+
+test('a partial drop lists only retained items and keeps an existing collection', () => {
+  const {old, raw, review} = sample();
+  const source = old.sources[0];
+  const original = raw.sources.first;
+  original.kind = '地图角色掉落';
+  original.action = '死亡时可能留下笔记、花、铠甲。';
+  original.rewards = [{item: 'book', name: '笔记'}, {item: 'flower', name: '花'}, {item: 'armor', name: '铠甲'}];
+  source.action = '死亡时可能留下笔记、花。';
+  source.finish = '查看获得物品的提示，确认已取得当前所选物品。';
+  source.details.rewards[1].sharedId = 'collection:23';
+  review.entries.first.actions[1].claimId = 'collection:23';
+  review.entries.first.actions[0].aliases.push('hill');
+  review.entries.other.actions[0].aliases.push('hill');
+  review.split = {};
+  const run = () => withGrantReview(old, raw, review).catalog.sources[0].details;
+  assert.equal(run().mode, 'group');
+  assert.deepEqual(run().rewards.map(r => r.sharedId), ['road', 'collection:23']);
+  source.action = original.action;
+  assert.throws(run, assert.AssertionError);
+});
