@@ -9,6 +9,7 @@
     "test": "node --test",
     "audit:catalog": "node 数据检查/首发目录/逐件检索.mjs",
     "audit:walks": "node 数据检查/利耶尼亚/东门桥的桥柱/旧路线.mjs",
+    "audit:live": "node 试装/静态包/线上回读.mjs",
     "audit:packs": "node 试装/静态包/完整回读.mjs",
     "audit:map": "node 试装/浏览器/地图.mjs",
     "audit:browser": "node 试装/浏览器/双源试装.mjs",
