@@ -109,7 +109,7 @@ export async function measuredPassages(edition, originals, previous) {
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }
     passages.push([id, crossMap, moves]);
-    previous.set(id, {from, to, meters, relief, parts, links: proof.links, offsets, crossMap, sha256: proof.digest});
+    previous.set(id, {from, to, meters, relief, parts, floors, links: proof.links, offsets, crossMap, sha256: proof.digest});
   }
   for (const [key, actual] of [['shifts', changes], ['traces', records], ['passages', passages]]) {
     const [count, hash] = review[key];

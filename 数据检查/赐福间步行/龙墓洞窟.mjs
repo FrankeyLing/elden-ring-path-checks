@@ -34,8 +34,12 @@ const liurnia = 'grace_liurnia_of_the_lakes_main_divine_tower_of_liurnia';
 // Keep both the repeated destination and the repeated origin when the network grows.
 // 保留共用终点和共用起点的查询，路网扩展后继续检查两个方向。
 export const longTrips = [
-  {from: 'grace_liurnia_of_the_lakes_main_ranni_s_rise', to: capital, names: ['菈妮魔法师塔', '王城城墙前方']},
-  {from: repose, to: capital, names: ['安歇教堂', '王城城墙前方']},
-  {from: repose, to: liurnia, names: ['安歇教堂', '利耶尼亚神授塔']},
-  {from: liurnia, to: 'grace_deep_siofra_well', names: ['利耶尼亚神授塔', '希芙拉河的出口井']},
+  // Each direction counts measured legs and written directions separately.
+  // 去程和回程各列出轨迹段数与文字段数。
+  {from: 'grace_liurnia_of_the_lakes_main_ranni_s_rise', to: capital, names: ['菈妮魔法师塔', '王城城墙前方'],
+    outward: [9, 2], back: [10, 1]},
+  {from: repose, to: capital, names: ['安歇教堂', '王城城墙前方'], outward: [6, 3], back: [5, 4]},
+  {from: repose, to: liurnia, names: ['安歇教堂', '利耶尼亚神授塔'], outward: [12, 6], back: null},
+  {from: liurnia, to: 'grace_deep_siofra_well', names: ['利耶尼亚神授塔', '希芙拉河的出口井'],
+    outward: null, back: null},
 ];

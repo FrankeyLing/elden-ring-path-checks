@@ -120,12 +120,17 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   const {nodes, edges, directions = []} = book.waypoints;
   // A downhill walk may keep a landmark for the climb back. Check each direction separately.
   // 下行路段可保留返程地标。每个地标都要核对方向，防止把跳落倒放成上坡。
-  const oneWay = new Set(hasRestoredGraces(programVersion) ? ['grace-cb178fb2005e3e', 'grace-a66cc8430dc676'] : []);
   const mixed = programVersion === '1.0.0-alpha.32';
+  const oneWay = new Set();
+  if (hasRestoredGraces(programVersion)) {
+    oneWay.add('grace-a66cc8430dc676');
+    // The northbound route to Forest-Spanning Greatbridge now has its own surveyed ascent.
+    // 从三叉口北上穿林大桥已有独立的上行轨迹。
+    oneWay.add(mixed ? 'grace-ce4a6d0b8fb7e4' : 'grace-cb178fb2005e3e');
+  }
   if (mixed || programVersion === '1.0.0-alpha.31') {
     oneWay.add('grace-14d4c02d58752f');
     oneWay.add('grace-c1b8daaa3c1e5e');
-    if (mixed) oneWay.add('grace-ce4a6d0b8fb7e4');
   }
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));

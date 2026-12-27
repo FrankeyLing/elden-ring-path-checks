@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cave, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, longTrips, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 import {hasPassages, hasRestoredGraces} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
@@ -275,7 +275,42 @@ async function checkOverland(page, url) {
   }
 }
 
+// A short leg must fit the phone after confirmation, even inside a cross-region itinerary.
+// 玩家在跨区行程中确认封印后，短路段必须在手机上清晰可见。
+async function checkUnlockedView(open, url) {
+  const page = await open(phone);
+  const trip = longTrips.find(row => row.to.endsWith('_divine_tower_of_liurnia'));
+  const target = longTrips[0].to;
+  const section = page.locator('.waypoints [data-action="travel-walk"][data-to="' + target + '"]');
+  const image = page.locator('.erm-map img');
+  const zoom = () => image.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).a);
+  try {
+    await page.goto(url + '?' + new URLSearchParams(route(trip)));
+    await section.waitFor();
+    const overview = page.url();
+    const initial = await zoom();
+    await section.click();
+    await page.locator('#page [data-action="seal"][data-id="flag:1045520500"]').click();
+    await page.locator('#page [data-action="step"]').first().waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('destination'), target);
+    await page.waitForFunction(scale => {
+      const map = document.querySelector('.erm-map img');
+      return map && new DOMMatrix(getComputedStyle(map).transform).a > 2 * scale;
+    }, initial);
+    await page.goBack();
+    await section.waitFor();
+    assert.equal(page.url(), overview);
+    await page.waitForFunction(scale => {
+      const map = document.querySelector('.erm-map img');
+      return map && Math.abs(new DOMMatrix(getComputedStyle(map).transform).a - scale) < .001;
+    }, initial);
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkConnections(open, url, programVersion) {
+  if (programVersion === '1.0.0-alpha.32') await checkUnlockedView(open, url);
   const page = await open(phone);
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
   await go(route(cave));

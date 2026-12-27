@@ -379,6 +379,10 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
         assert.match(gap.detail, /高举符节.*洛德符节/, label);
         assert.equal(link.rise, link.rise > 0 ? 498.1297 : -498.2416, label);
         assert(span < .3, label);
+      } else if (gap.mechanism?.kind === 'towerPlatform') {
+        assert.match(gap.detail, /踏板.*平台.*开关/, label);
+        assert.equal(Math.abs(link.rise), 288.8092, label);
+        assert(Math.abs(span - 18.421) < .001, label);
       } else {
         assert.equal(gap.mechanism?.kind, 'dynasty', label);
         assert.match(gap.detail, /拉杆.*踏板/, label);
@@ -386,11 +390,31 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
         assert(Math.abs(span - 19.09) < .005, label);
       }
     } else if (link.kind === 'encounter_gate' || link.kind === 'switch_door') {
-      assert.match(gap.detail, link.kind === 'switch_door' ? /门/ : /战场|雾墙/, label);
       const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
-      if (link.kind === 'encounter_gate' && receipt.gaps.some(g => g.mechanism?.kind === 'dynasty')) {
+      const mechanism = gap.mechanism?.kind;
+      if (mechanism === 'questSeal') {
+        assert.equal(link.kind, 'switch_door', label);
+        assert.match(gap.detail, /菈妮魔法师塔.*封印.*解除/, label);
+        assert(Math.abs(span - .0852) < .001, label);
+        return;
+      }
+      assert.match(gap.detail, link.kind === 'switch_door' ? /门/ : /战场|雾墙/, label);
+      if (mechanism === 'doubleDoor') {
+        assert.equal(link.kind, 'switch_door', label);
+        assert.equal(gap.mechanism.flag, 34118540, label);
+        assert.match(gap.detail, /利耶尼亚神授塔.*双扇石门/, label);
+        assert(Math.abs(span - 7.5) < .001, label);
+      } else if (link.kind === 'encounter_gate' && receipt.gaps.some(g => g.mechanism?.kind === 'dynasty')) {
         assert.match(gap.detail, /蒙格/, label);
         assert(Math.abs(span - 2.05) < .005, label);
+      } else if (link.kind === 'encounter_gate' && mechanism === 'gate' && span > 2) {
+        // The batch digest pins each movement. Check the wide arch and arena independently.
+        // 每段位移已经过整批摘要核对。此处分别复核宽门洞与战场边界。
+        if (gap.detail.includes('罗蕾塔')) assert(Math.abs(span - 2.0968) < .001, label);
+        else {
+          assert.match(gap.detail, /穿过没有雾墙的门洞/, label);
+          assert(Math.abs(span - 2.0351) < .001, label);
+        }
       } else assert(span <= 2, label);
     } else if (offset) {
       const [x, y, z] = offset;
@@ -398,9 +422,13 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
       assert(Math.hypot(start[0] - end[0] - x, start[2] - end[2] - z) < .1, label);
     } else if (!link.offsetY) {
       const limit = link.kind === 'map_edge' ? .1 : .3;
-      if (link.kind === 'map_edge' && ['grace-8cf92a10e93a93', 'grace-f03fca504db062'].includes(id)) {
+      if (link.kind === 'map_edge' && Math.hypot(start[0] - end[0], start[2] - end[2]) >= limit) {
+        // Only the two surveyed seams straddle the decimal cutoff. Keep all three axes pinned.
+        // 两处已核对的接缝略超小数阈值。逐轴核对原始位移，保留其他接缝的距离限制。
+        const older = ['grace-8cf92a10e93a93', 'grace-f03fca504db062'].includes(id);
+        if (!older) assert(approval.floors && gap.detail.includes('坡'), label);
         assert.deepEqual([0, 1, 2].map(i => Math.abs(start[i] - end[i]).toFixed(4)),
-          ['0.0048', '0.0567', '0.0999'], label);
+          older ? ['0.0048', '0.0567', '0.0999'] : ['0.0312', '0.0058', '0.0952'], label);
         return;
       }
       assert(Math.hypot(start[0] - end[0], start[2] - end[2]) < limit, label);
@@ -837,8 +865,11 @@ export async function checkConnections(candidate, baseline, variants) {
       const approval = candidate.passages?.get(id);
       if (approval) {
         assert(!Object.hasOwn(old, id), id);
-        const parts = approval.parts.map(([tile, count]) => ({
-          floor: /^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile, reverse: false, anchors: Array(count).fill(null),
+        // Measured passages pin exact floors. Only legacy tile references use the shared outdoor frame.
+        // 实测通道按核准的支撑面逐段核对。旧表里的野外地块沿用统一坐标系。
+        const parts = approval.parts.map(([tile, count], index) => ({
+          floor: approval.floors?.[index] ?? (/^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile),
+          reverse: false, anchors: Array(count).fill(null),
         }));
         assert.deepEqual(proof, {routeId: id, digest: approval.sha256, canDepart: false, parts, links: approval.links}, id);
       } else {

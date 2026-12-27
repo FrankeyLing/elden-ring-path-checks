@@ -246,7 +246,7 @@ async function verify(world, fulfilled) {
   }
   for (const site of sites) assert.equal(!graph.pending(site.routeId, world, fulfilled), allowed(site.routeId), site.id);
   const samples = [];
-  async function checkPair(a, b) {
+  async function checkPair(a, b, expected) {
     const from = ids[a], to = ids[b];
     const result = graph.inspect(from, to, budget, world, fulfilled);
     assert.notEqual(result.state, 'budget');
@@ -255,6 +255,17 @@ async function verify(world, fulfilled) {
     assert(range.complete && range.costs.has(from) === (result.state === 'available'));
     assert.equal(range.conditional.has(from), ['locked', 'terrain'].includes(result.state));
     const sample = {from, to, state: result.state, meters: result.meters, legs: result.legs?.map(e => e.id)};
+    if (expected !== undefined && programVersion === '1.0.0-alpha.32') {
+      const legs = result.waypoints?.slice(0, -1);
+      const measured = legs?.filter(leg => leg.walk).length;
+      const written = legs?.filter(leg => leg.directions).length;
+      assert.equal(result.state, 'blocked');
+      assert.deepEqual(legs ? [measured, written] : null, expected, from + ' → ' + to);
+      if (legs) {
+        assert(legs.every(leg => Boolean(leg.walk) !== Boolean(leg.directions)));
+        sample.guide = {measured, written, requirements: legs.flatMap(leg => leg.requires ?? [])};
+      }
+    }
     samples.push(sample);
     const choices = byGrace.get(to);
     if (!choices) return;
@@ -282,10 +293,10 @@ async function verify(world, fulfilled) {
       }
     }
   }
-  for (const {from, to} of longTrips) {
+  for (const {from, to, outward, back} of longTrips) {
     assert(index.has(from) && index.has(to));
-    await checkPair(index.get(from), index.get(to));
-    await checkPair(index.get(to), index.get(from));
+    await checkPair(index.get(from), index.get(to), outward);
+    await checkPair(index.get(to), index.get(from), back);
   }
   const verifiedReturns = [];
   for (const [id, meters] of Object.entries(returns)) {
