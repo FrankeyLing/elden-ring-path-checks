@@ -236,6 +236,9 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     oneWay.add('grace-14d4c02d58752f');
     oneWay.add('grace-c1b8daaa3c1e5e');
   }
+  // The ledge north of Moorth Ruins permits a descent only. The return retains its place names.
+  // 穆斯废墟北侧的岩台只能向下跳，返程保留地名参考。
+  if (programVersion === '1.0.0-alpha.38') oneWay.add('grace-7d267deee6ca91');
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
