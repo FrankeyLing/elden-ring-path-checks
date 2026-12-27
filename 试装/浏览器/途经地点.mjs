@@ -1,11 +1,35 @@
 import assert from 'node:assert/strict';
 import {cave, missing} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {hasPassages} from '../版本.mjs';
+import {downloadProgress} from './周目文件.mjs';
 
 const route = ({from, to}) => ({page: 'explore', from, destination: to});
 const expected = {grace: cave.names, item: cave.names, transfers: missing.map(row => row.names)};
 
-export function verifyConnections(record) {
-  assert.deepEqual(record, expected);
+const makar = 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar';
+const coffin = 'grace_altus_plateau_main_abandoned_coffin';
+const lake = 'grace_limgrave_main_agheel_lake_north';
+const gate = 'grace_gatefront';
+const fruit = {page: 'guide', from: cave.via, item: 'item_rowa_fruit', site: 'site-44bf05b4b203258e7744'};
+const phone = {width: 390, height: 844};
+
+export function verifyConnections(record, programVersion) {
+  if (!hasPassages(programVersion)) return assert.deepEqual(record, expected);
+  const {lift, passages, mixed, ...core} = record;
+  assert.deepEqual(core, expected);
+  assert(Number.isInteger(lift.meters) && lift.meters >= 100 && lift.meters < 150);
+  assert(Number.isInteger(lift.steps) && lift.steps >= 4);
+  assert.equal(lift.next, '亚坛高原');
+  assert.equal(passages.length, missing.length);
+  for (const [i, {names, condition}] of passages.entries()) {
+    assert.deepEqual([names[0], names.at(-1)], missing[i].names);
+    const dragonbarrow = missing[i].from === cave.from;
+    const via = missing[i].to === gate ? '龙墓西方' : '法洛斯要塞';
+    assert(names.includes(dragonbarrow ? via : '傍湖断崖'));
+    assert.equal(condition, dragonbarrow ? '骑马' : '葛瑞克');
+  }
+  assert.deepEqual(mixed, {lit: [cave.from, gate].sort(), transfer: ['雷恩魔法师塔', '关卡前方'],
+    supplemented: [cave.via, gate].sort()});
 }
 
 async function preview(page, params) {
@@ -31,8 +55,8 @@ async function preview(page, params) {
 
 // Start each trip with an empty profile so a previous confirmation cannot unlock the next trip.
 // 每趟行程都使用空白进度，以免上次确认的赐福让下次操作跳过登记。
-async function confirmTrip(open, url, trip) {
-  const page = await open({width: 390, height: 844});
+async function confirmTrip(open, url, trip, passages) {
+  const page = await open(phone);
   await page.goto(url + '?' + new URLSearchParams(route(trip)));
   const panel = page.locator('#page');
   const card = panel.locator('.grace-travel');
@@ -42,29 +66,163 @@ async function confirmTrip(open, url, trip) {
   assert.match(await confirm.innerText(), /两端已点亮/);
   const current = page.url();
   async function noWalk() {
-    await panel.locator('.callout.warn').waitFor();
-    assert.equal(await panel.locator('.waypoints, [data-action="destination"]').count(), 0);
+    assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
     assert.equal(page.url(), current);
+    const block = panel.locator('.waypoints');
+    if (!passages) {
+      await panel.locator('.callout.warn').waitFor();
+      assert.equal(await block.count(), 0);
+      return;
+    }
+    await block.waitFor();
+    const text = await block.innerText();
+    assert.match(text, /沿途走法.*不用传送/);
+    assert.doesNotMatch(text, /\d+\s*米/);
+    const conditions = (await block.locator('.passage-condition').allInnerTexts()).join(' ');
+    assert.match(conditions, trip.from === cave.from ? /灵马|骑马/ : /葛瑞克/);
+    if (trip.from !== cave.from && trip.to === gate) assert.match(conditions, /铁闸.*玛尔基特/);
+    assert(await block.locator('li .directions').count() > 0);
+    const undocumented = block.locator('li:not(:last-child)').filter({
+      hasNot: page.locator('.directions, [data-action="travel-walk"]')
+    });
+    assert.equal(await undocumented.count(), 0, trip.names.join(' → '));
+    const names = await block.locator('li .waypoint-name').allInnerTexts();
+    return {names, condition: text.match(/骑马|葛瑞克/)?.[0]};
   }
-  await noWalk();
+  const evidence = await noWalk();
+  if (passages) {
+    passages.push(evidence);
+    const part = panel.locator('.waypoints [data-action="travel-walk"]').first();
+    const {from, to} = await part.evaluate(button => ({...button.dataset}));
+    await part.click();
+    await panel.locator('[data-action="step"]').first().waitFor();
+    const query = new URL(page.url()).searchParams;
+    assert.equal(query.get('from'), from);
+    assert.equal(query.get('destination'), to);
+    await page.goBack();
+    await confirm.waitFor();
+    assert.deepEqual(await noWalk(), evidence);
+  }
   assert.equal(await legs.count(), 0);
   await confirm.click();
   await panel.locator('[data-travel="available"] .transfer-leg').waitFor();
   assert.equal(await legs.count(), 1);
   const names = await legs.locator('.waypoint-name').allInnerTexts();
   assert.deepEqual(names, trip.names);
-  await noWalk();
+  assert.deepEqual(await noWalk(), evidence);
   await card.locator('[data-action="availability"]').click();
   await confirm.waitFor();
   assert.doesNotMatch(await confirm.innerText(), /点亮/);
   assert.equal(await legs.count(), 0);
-  await noWalk();
+  assert.deepEqual(await noWalk(), evidence);
   await page.close();
   return names;
 }
 
-export async function checkConnections(open, url) {
-  const page = await open({width: 390, height: 844});
+// Keep the lift's vertical travel separate from the walk on either side.
+// 分开核对升降机的垂直行程和两端的步行距离。
+async function climb(open, url) {
+  const page = await open(phone);
+  const panel = page.locator('#page');
+  const go = (from, to) => page.goto(url + '?' + new URLSearchParams(route({from, to})));
+  const destination = panel.locator('[data-action="destination"]');
+  await go(makar, coffin);
+  const label = await destination.innerText();
+  await destination.click();
+  await panel.getByRole('heading', {name: '弃置棺材', exact: true}).waitFor();
+  const lift = panel.locator('[data-action="step"]').filter({hasText: '乘升降机上行'});
+  await lift.waitFor();
+  const body = await panel.innerText();
+  const [, distance, count] = body.match(/(\d+) 米\s*·\s*(\d+) 步/) ?? [];
+  assert(distance && count && label.includes(distance + ' 米'));
+  const steps = Number(count);
+  assert.match(body, /马卡尔[\s\S]*乘升降机上行约 125 米[\s\S]*上层[\s\S]*弃置棺材/);
+  await lift.click();
+  await panel.getByText(/拉杆.*平台/).first().waitFor();
+  await page.getByRole('button', {name: '下一步'}).click();
+  const title = panel.locator('.step h2');
+  await title.filter({hasText: '升降机上层'}).waitFor();
+  await panel.locator('[data-action="all"]').click();
+  await panel.getByRole('button', {name: '查看最后一步'}).click();
+  await title.filter({hasText: /抵达.*弃置棺材/}).waitFor();
+  await panel.getByText('第 ' + steps + ' / ' + steps + ' 步', {exact: false}).waitFor();
+  await panel.locator('[data-action="depart"][data-id="' + coffin + '"]').click();
+  await panel.locator('[data-action="destination"][data-id="grace_altus_plateau"]').click();
+  await panel.locator('[data-action="step"]').first().waitFor();
+  const next = await panel.getByRole('heading', {name: '亚坛高原', exact: true}).innerText();
+  assert.match(await panel.innerText(), /从「弃置棺材」出发/);
+  await go(coffin, makar);
+  await panel.locator('.grace-travel').waitFor();
+  assert.equal(await destination.count(), 0);
+  await page.close();
+  return {meters: Number(distance), steps, next};
+}
+
+async function savedGraces(page, url) {
+  await page.goto(url + '?page=cycle');
+  const {records} = JSON.parse(await downloadProgress(page));
+  assert(records.every(row => row.kind === 'grace' && row.history.length === 1 && row.history[0].value === true));
+  return records.map(row => row.id).sort();
+}
+
+// Check actual exports so a temporary permission cannot silently light either endpoint.
+// 用实际导出的周目核对，避免临时允许传送时自动登记行程起点或终点。
+async function transferBetweenWalks(open, url) {
+  const page = await open(phone);
+  const panel = page.locator('#page');
+  const action = (name, id) => panel.locator('[data-action="' + name + '"]' + (id ? '[data-id="' + id + '"]' : ''));
+  const go = params => page.goto(url + '?' + new URLSearchParams(params));
+  await go(fruit);
+  await action('graces').click();
+  for (const id of [cave.from, gate]) {
+    const mark = action('lit', id);
+    await mark.click();
+    await mark.and(page.locator('[aria-checked=true]')).waitFor();
+  }
+  const fork = action('origin', cave.via);
+  await fork.locator('.via-travel').filter({hasText: /允许后.*传送 1 次.*步行 813 米/}).waitFor();
+  await fork.click();
+  const prompt = panel.locator('.travel-confirm');
+  const preview = prompt.locator('.travel-preview');
+  await preview.filter({hasText: /610 米.*雷恩魔法师塔.*关卡前方.*203 米/}).waitFor();
+  assert.equal(await action('confirm-travel').count(), 0);
+  await action('availability').click();
+  const travel = action('mode', 'travel');
+  await travel.and(page.locator('[aria-pressed=true]')).waitFor();
+  assert.match(await travel.innerText(), /步行 813 米[\s\S]*传送 1 次/);
+  assert.equal(new URL(page.url()).searchParams.get('site'), fruit.site);
+  await action('availability').click();
+  await preview.waitFor();
+  assert(await travel.isDisabled());
+  await go(route({from: cave.via, to: lake}));
+  await preview.filter({hasText: /610 米.*雷恩魔法师塔.*关卡前方.*193 米/}).waitFor();
+  assert.doesNotMatch(await action('confirm-travel').innerText(), /点亮/);
+  await action('confirm-travel').click();
+  await panel.locator('.walking-leg').nth(1).waitFor();
+  const transfer = await panel.locator('.transfer-leg .waypoint-name').allInnerTexts();
+  await action('availability').click();
+  await preview.waitFor();
+  assert.equal(await panel.locator('.transfer-leg').count(), 0);
+  const lit = await savedGraces(page, url);
+  await page.close();
+
+  const other = await open(phone);
+  await other.goto(url + '?page=graces');
+  const known = other.locator('#page [data-action="lit"][data-id="' + gate + '"]');
+  await known.click();
+  await known.and(other.locator('[aria-checked=true]')).waitFor();
+  await other.goto(url + '?' + new URLSearchParams(route({from: cave.via, to: lake})));
+  const add = other.locator('#page [data-action="confirm-travel"]');
+  assert.match(await add.innerText(), /龙墓的岔路.*点亮/);
+  await add.click();
+  await other.locator('.grace-travel[data-travel="available"] .transfer-leg').waitFor();
+  const supplemented = await savedGraces(other, url);
+  await other.close();
+  return {lit, transfer, supplemented};
+}
+
+export async function checkConnections(open, url, programVersion) {
+  const page = await open(phone);
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
   await go(route(cave));
   const grace = await preview(page, route(cave));
@@ -87,8 +245,14 @@ export async function checkConnections(open, url) {
   await page.close();
 
   const transfers = [];
-  for (const trip of missing) transfers.push(await confirmTrip(open, url, trip));
+  const passages = hasPassages(programVersion) ? [] : undefined;
+  for (const trip of missing) transfers.push(await confirmTrip(open, url, trip, passages));
   const result = {grace, item, transfers};
-  verifyConnections(result);
+  if (passages) {
+    result.passages = passages;
+    result.lift = await climb(open, url);
+    result.mixed = await transferBetweenWalks(open, url);
+  }
+  verifyConnections(result, programVersion);
   return result;
 }

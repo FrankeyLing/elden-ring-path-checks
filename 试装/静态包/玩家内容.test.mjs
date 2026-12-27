@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkCategories, checkConnections, checkGraces, checkTrace} from './玩家内容.mjs';
+import {
+  approvedPassages, checkCategories, checkConnections, checkGraces, checkPassageTrace, checkTrace, withPassages,
+} from './玩家内容.mjs';
 
 const id = 'walk-ruins';
 const walk = {
@@ -106,6 +108,86 @@ test('Connections may only replace the digest with that of the current trace', a
   const missing = fixture('new');
   missing.entries.set('walk-other', {sha256: 'other', prefix: 'ab'});
   await assert.rejects(checkConnections(missing, old, new Set()), /walk-other/);
+});
+
+const release = {programVersion: '1.0.0-alpha.26', toolVersion: '1.0.0-alpha.25'};
+
+test('Only the surveyed direction may extend the original grace book', () => {
+  assert.equal(approvedPassages({programVersion: '1.0.0-alpha.25'}).size, 0);
+  assert.throws(() => approvedPassages({...release, toolVersion: '1.0.0-alpha.24'}));
+  const passages = approvedPassages(release);
+  assert.deepEqual([...passages.keys()], ['grace-f2ac69fc634085']);
+  const [[key, {from, to}]] = passages;
+  const old = {routes: {road: [from, 'gate', 10, 2]}, pairs: {[from]: {gate: 'road'}}, crater: {}};
+  const book = withPassages(old, passages);
+  assert.deepEqual(book.routes[key], [from, to, 122, 10]);
+  assert.deepEqual(book.pairs, {[from]: {gate: 'road', [to]: key}});
+  assert.deepEqual(old.pairs[from], {gate: 'road'});
+  assert.throws(() => withPassages(book, passages), /grace-/);
+  assert.throws(() => withPassages({...old, pairs: book.pairs}, passages), /grace-/);
+  const starts = new Map();
+  checkGraces(starts, book);
+  assert.equal(starts.get(key), from);
+});
+
+test('The lift joins two calibrated walks and contributes no walking distance', () => {
+  const [[key, survey]] = approvedPassages(release);
+  const points = (n, length, y) => Array.from({length: n}, (_, i) => [i * length / (n - 1), y, 0]);
+  const frames = new Map([['m39_20_00_00', [{panel: 'M00', pixel: [7, 8], position: [2, 0, 2]}]]]);
+  const trace = {
+    id: key, origin: survey.from, receipt: {crossMap: true, gaps: [{reason: 'paired_lift'}]},
+    guide: {steps: [[0, 0], [0, 6], [0, 14], [1, 0], [1, 11], [1, 17]], labels: Array(6), length: 122, relief: 10},
+    parts: [
+      {frame: {layer: 'M00', point: [5, 10]}, points: points(15, 50, 0)},
+      {frame: {layer: 'M00', point: [-7168, 16640]}, points: points(18, 72, 290.6011)},
+    ],
+  };
+  checkPassageTrace(trace, survey, {frames});
+  for (const change of [
+    row => row.origin = survey.to,
+    row => row.guide.steps.splice(2, 1),
+    row => row.guide.steps[2][1]--,
+    row => row.guide.length += 125,
+    row => row.parts[0].frame.point[0]++,
+    row => row.parts[1].frame.layer = 'M01',
+    row => row.parts[1].points.at(-1)[0]++,
+    row => row.parts[1].points.forEach(point => point[1]++),
+    row => row.receipt.gaps[0].reason = 'map_edge',
+  ]) {
+    const changed = structuredClone(trace);
+    change(changed);
+    assert.throws(() => checkPassageTrace(changed, survey, {frames}), /grace-/);
+  }
+});
+
+test('Only the pinned passage proof is accepted outside the original inventory', async () => {
+  const passages = approvedPassages(release);
+  const [[key, {sha256}]] = passages;
+  const proof = {
+    routeId: key, digest: sha256, canDepart: false,
+    links: [{kind: 'paired_lift', forward: true, reverse: false, meters: 0, rise: 125.0011, offsetY: 165.6}],
+    parts: [{floor: 'm39_20_00_00', reverse: false, anchors: Array(15).fill(null)},
+      {floor: 'm60', reverse: false, anchors: Array(18).fill(null)}],
+  };
+  const pack = record => ({
+    manifest: {resources: {'connections/6c': {}}}, passages,
+    edition: {resource: async () => Buffer.from(JSON.stringify(record ? {[key]: record} : {}))},
+    entries: new Map(record ? [[key, {prefix: '6c', sha256: record.digest}]] : []),
+  });
+  const check = (row, old) => checkConnections(pack(row), pack(old), new Set());
+  assert.equal(await check(proof), 1);
+  await assert.rejects(check(proof, proof), /grace-/);
+  for (const change of [
+    row => row.digest = '0'.repeat(64),
+    row => row.canDepart = true,
+    row => row.links[0].reverse = true,
+    row => row.links[0].meters = 125,
+    row => row.parts[1].anchors[0] = 'junction',
+  ]) {
+    const changed = structuredClone(proof);
+    change(changed);
+    await assert.rejects(check(changed), /grace-/);
+  }
 });
 
 test('A crater walk is required at the original grace but cannot be used as a junction', async () => {

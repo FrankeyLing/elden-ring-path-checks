@@ -5,7 +5,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
-import {checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
+import {approvedPassages, checkPassageTrace, checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
 assert(args.length >= 5 && args.every(Boolean),
@@ -86,6 +86,7 @@ async function openPack(root, hash, bytes, projected) {
   const edition = await openTrial(root, hash, {reference: root === reference, bytes, indexes});
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
+  const passages = projected ? approvedPassages(manifest) : new Map();
   const entries = new Map();
   for (const [name, ref] of Object.entries(manifest.resources)) {
     if (!name.startsWith('routes/')) continue;
@@ -94,7 +95,12 @@ async function openPack(root, hash, bytes, projected) {
     for (const [id, row] of Object.entries(JSON.parse(Buffer.from(raw)))) {
       assert(!entries.has(id), 'Duplicate route: ' + id);
       const original = originals.get(id);
-      assert(original, id);
+      const approval = passages.get(id);
+      if (approval) {
+        assert(!original, 'Passage replaces original route: ' + id);
+        assert.equal(row.sha256, approval.sha256, id);
+        assert.equal(row.origin, approval.from, id);
+      } else assert(original, id);
       if (!projected) {
         assert.equal(row.sha256, original.sha256, id);
         assert.equal(row.size, original.bytes, id);
@@ -104,7 +110,7 @@ async function openPack(root, hash, bytes, projected) {
   }
   if (!projected) assert.equal(entries.size, originals.size);
   assert.equal(entries.size, manifest.statistics.routes);
-  return {manifest, edition, entries};
+  return {manifest, edition, entries, passages};
 }
 
 const rawManifest = await compare('manifest.json');
@@ -171,7 +177,9 @@ for (const [key, rows] of packs) {
     assert.equal(row.unpacked, unpacked, row.id);
     assert.equal(row.pack.size, bytes.length, row.id);
     const walk = await edition.route(row.id, origin);
-    if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), evidence);
+    const approval = candidate.passages.get(row.id);
+    if (approval) checkPassageTrace(walk, approval, evidence);
+    else if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), evidence);
     position += row.size;
     if (++routes % 5000 === 0) console.error('Verified', routes);
   }

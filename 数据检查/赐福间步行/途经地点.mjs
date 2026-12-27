@@ -50,7 +50,7 @@ export function checkTravel(graph, policy, mapped, budget) {
 // Only direct walks from this particular world can join the reviewed references.
 // 只有当前地形和封印允许的步行段才能与参考地点接续。
 export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled}) {
-  const {nodes, edges} = book.waypoints;
+  const {nodes, edges, directions = []} = book.waypoints;
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
@@ -63,7 +63,15 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(!book.pairs[a]?.[b] && !book.pairs[b]?.[a], 'Conflicting reference ' + a + ' → ' + b);
     links.get(a).add(b);
   }
+  for (const [a, b, text, requires] of directions) {
+    assert(a !== b && links.has(a) && links.has(b) && !book.pairs[a]?.[b], a + ' → ' + b);
+    assert(text && Array.isArray(requires) && requires.every(Boolean));
+    links.get(a).add(b);
+  }
   let viaLandmark = 0;
+  const guides = {main: 0, shadow: 0};
+  const withRequirements = {main: 0, shadow: 0};
+  const mounted = {main: 0, shadow: 0};
   const totals = {main: 0, shadow: 0};
   const realm = i => mapped[i].position.layer === 'M10' ? 'shadow' : 'main';
   for (const [i, from] of ids.entries()) {
@@ -97,16 +105,27 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
         else assert.equal(name, nodes[id], label);
       }
       if (path.some(id => !position.has(id))) viaLandmark++;
+      const legs = result.waypoints.slice(0, -1);
+      if (legs.every(point => point.directions || point.walk)) {
+        const area = realm(i);
+        guides[area]++;
+        const conditions = legs.flatMap(point => point.requires ?? []);
+        if (conditions.length) withRequirements[area]++;
+        if (conditions.some(text => text.includes('灵马'))) mounted[area]++;
+      }
       totals[realm(i)]++;
     }
   }
   for (const {from, to} of missing) {
     const result = graph.inspect(from, to, budget, world, fulfilled);
     assert.equal(result.state, 'blocked');
-    assert.equal(result.waypoints, undefined);
+    if (directions.length) {
+      assert(result.waypoints.slice(0, -1).every(point => point.directions || point.walk));
+      assert(result.waypoints.some(point => point.requires?.length));
+    } else assert.equal(result.waypoints, undefined);
   }
   const test = graph.inspect(cave.from, cave.to, budget, world, fulfilled);
   assert.deepEqual(test.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
   assert(viaLandmark > 0);
-  return {...totals, viaLandmark};
+  return {...totals, viaLandmark, ...(directions.length ? {guides, withRequirements, mounted} : {})};
 }

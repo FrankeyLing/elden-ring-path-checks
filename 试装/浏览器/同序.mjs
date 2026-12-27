@@ -142,6 +142,6 @@ export async function recordParity({url, open, pin, snapshotId}) {
   await page.locator('nav [data-action="cycle"]').click();
   result.progress = progressEvidence(await downloadProgress(page), snapshotId);
   await page.close();
-  if (hasWaypoints(pin.programVersion)) result.connections = await checkConnections(open, url);
+  if (hasWaypoints(pin.programVersion)) result.connections = await checkConnections(open, url, pin.programVersion);
   return result;
 }

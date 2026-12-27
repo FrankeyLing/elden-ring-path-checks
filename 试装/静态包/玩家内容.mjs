@@ -5,9 +5,24 @@ import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
-import {graceSchema, groupsScenes, hasWaypoints, hasWyndhamSeal} from '../版本.mjs';
+import {graceSchema, groupsScenes, hasPassages, hasWaypoints, hasWyndhamSeal} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 import {ashenBridge} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+
+// New surveys must be pinned independently of the candidate and must never replace an old route.
+// 新增实测路线采用独立复核的摘要，不能替换旧包里的任何路线。
+export function approvedPassages({programVersion, toolVersion}) {
+  if (!hasPassages(programVersion)) return new Map();
+  assert.equal(toolVersion, '1.0.0-alpha.25', 'passage survey edition');
+  return new Map([['grace-f2ac69fc634085', {
+    from: 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar',
+    to: 'grace_altus_plateau_main_abandoned_coffin', meters: 122, relief: 10,
+    sha256: 'ee3240a69bc1122cd83b1154e85f9728d765fe639b97434836aaf2e6e0694d65',
+    parts: [['m39_20_00_00', 'm39_20_00_00', 15], ['m60_37_51_00', 'm60', 18]],
+    links: [{kind: 'paired_lift', forward: true, reverse: false, meters: 0, rise: 125.0011, offsetY: 165.6}],
+    steps: [[0, 0], [0, 6], [0, 14], [1, 0], [1, 11], [1, 17]],
+  }]]);
+}
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
 // 每层都只允许删去约定的字段，漏掉指引或夹带内部资料都会报错。
@@ -54,6 +69,32 @@ function checkFrame(frame, tile, evidence, label) {
     assert.equal(frame.layer, panel, label);
     assert(Math.hypot(x + position[0] - pixel[0], y - position[2] - pixel[1]) < .003, label);
   }
+}
+
+// The reader checks the pinned bytes. Check map registration and walk distance on each side of the lift.
+// 读取器已按摘要核对原始字节。这里分别检查升降机两端的底图定位和步行距离。
+export function checkPassageTrace(walk, approval, {frames}) {
+  const {id, origin, parts, guide, receipt} = walk;
+  assert.equal(origin, approval.from, id);
+  assert.equal(receipt.crossMap, true, id);
+  assert.deepEqual(guide.steps.map(step => step.slice(0, 2)), approval.steps, id);
+  assert.equal(guide.labels.length, approval.steps.length, id);
+  assert.equal(guide.relief, approval.relief, id);
+  let meters = 0;
+  parallel(parts, approval.parts, id, ({frame, points}, [tile, , count], label) => {
+    checkFrame(frame, tile, frames, label);
+    assert.equal(points.length, count, label);
+    for (let i = 1; i < points.length; i++) {
+      meters += Math.hypot(...points[i].map((n, axis) => n - points[i - 1][axis]));
+    }
+  });
+  assert.equal(Math.round(meters), approval.meters, id);
+  assert.equal(guide.length, approval.meters, id);
+  parallel(receipt.gaps, approval.links, id, (gap, link, label, i) => {
+    assert.equal(gap.reason, link.kind, label);
+    const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
+    assert(Math.abs(start[1] - end[1] - link.offsetY - link.rise) < .0001, label);
+  });
 }
 
 // In the full reference, map instructions 26 and 27 bind the two actors to the same flag.
@@ -308,9 +349,21 @@ export function checkCategories(current, old, table, consequences) {
   return counts;
 }
 
-async function checkWalkBook(edition, baseline) {
+export function withPassages(book, passages) {
+  if (!passages.size) return book;
+  const pairs = {...book.pairs}, routes = {...book.routes};
+  for (const [id, {from, to, meters, relief}] of passages) {
+    assert(!Object.hasOwn(routes, id) && !Object.hasOwn(pairs[from] ?? {}, to), id);
+    routes[id] = [from, to, meters, relief];
+    pairs[from] = {...pairs[from], [to]: id};
+  }
+  return {...book, pairs, routes};
+}
+
+async function checkWalkBook({edition, passages}, baseline) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
-  assert.deepEqual(walks, await baseline.registry('grace-walks'), 'grace-walks');
+  const expected = withPassages(await baseline.registry('grace-walks'), passages);
+  assert(isDeepStrictEqual(walks, expected), 'grace-walks');
   const required = hasWaypoints(edition.version.programVersion);
   assert.equal(waypoints !== undefined, required, 'waypoint edition');
   if (required || restrictions !== undefined) {
@@ -318,14 +371,25 @@ async function checkWalkBook(edition, baseline) {
     assert.equal(await digest(Buffer.from(JSON.stringify(restrictions))),
       'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
   }
-  if (!required) return;
+  if (!required) return expected;
   // Check the reviewed subset against the original direction and conditions, independent of the packer.
   // 根据原始路网逐项核实方向和通行条件，独立检查选入玩家包的参考路段。
-  assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))),
+  let original = waypoints;
+  if (hasPassages(edition.version.programVersion)) {
+    assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))),
+      '340fc7a4d8dcc2e69d0fa4aa2256484a64b6fefb7636b0fd2d5e9be6304b88d8', 'passage directions');
+    const {edges, nodes, directions} = waypoints;
+    const used = new Set(edges.flat());
+    original = {edges, nodes: Object.fromEntries(Object.entries(nodes).filter(([id]) => used.has(id)))};
+    assert.equal(Object.keys(nodes).length - Object.keys(original.nodes).length, 14, 'new landmarks');
+    assert.equal(directions.length, 139, 'new directions');
+  }
+  assert.equal(await digest(Buffer.from(JSON.stringify(original))),
     '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1', 'reviewed waypoints');
   const {edges} = await baseline.registry('player-search');
   const open = new Set(edges.filter(([, , gates]) => !gates.length).map(([from, to]) => JSON.stringify([from, to])));
   for (const pair of waypoints.edges) assert(open.has(JSON.stringify(pair)), pair.join(' → '));
+  return expected;
 }
 
 export async function checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames) {
@@ -344,9 +408,9 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   fields(manifest, baseline.manifest, same, 'manifest', changed);
   const keys = Object.keys(baseline.manifest.resources).filter(key => !['player-search', 'walk-index'].includes(key));
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
+  const graces = await checkWalkBook(candidate, old);
   for (const key of keys) {
     if (key === 'catalog' && table) continue;
-    if (key === 'grace-walks') await checkWalkBook(edition, old);
     if (['catalog', 'featured'].includes(key) || key.startsWith('maps/')) {
       assert.equal(Buffer.compare(await edition.resource(key), await old.resource(key)), 0, key);
     }
@@ -401,17 +465,18 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   const routes = new Map();
   const counts = checkSources(await edition.registry('player-sources'), sources, catalog, routes);
   const bookmarks = await checkBookmarks(edition, old, routes, sources);
-  const graces = await old.registry('grace-walks');
   const variants = checkGraces(routes, graces);
   checkUniqueKeys(candidate.entries.keys(), routes.keys(), 'selected route');
   for (const [key, origin] of routes) {
     assert.equal(candidate.entries.get(key).origin, origin, key);
-    assert.equal(baseline.entries.get(key)?.origin, origin, key);
+    if (candidate.passages.has(key)) assert(!baseline.entries.has(key), key);
+    else assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
   return {launchItems, categories, sharedGrants, ...annotations, ...(reviewed && {consequences: reviewed.length,
     relatedItems: reviewed.reduce((sum, row) => sum + row.related.length, 0)}),
-    selected: routes.size, omitted: baseline.entries.size - routes.size,
+    selected: routes.size, omitted: baseline.entries.size + candidate.passages.size - routes.size,
+    ...(candidate.passages.size && {added: [...candidate.passages.keys()]}),
     bookmarks, graces: Object.keys(graces.routes).length, variants: variants.size, connections, ...counts};
 }
 
@@ -426,9 +491,17 @@ export async function checkConnections(candidate, baseline, variants) {
       assert(!variants.has(id), 'Unexpected proof on variant: ' + id);
       assert(!covered.has(id) && proof.routeId === id, id);
       assert.equal(proof.digest, candidate.entries.get(id)?.sha256, id);
-      assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
       assert.equal(key.slice(-2), candidate.entries.get(id).prefix, id);
-      assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
+      const approval = candidate.passages?.get(id);
+      if (approval) {
+        assert(!Object.hasOwn(old, id), id);
+        const parts = approval.parts.map(([, floor, count]) => ({floor, reverse: false, anchors: Array(count).fill(null)}));
+        assert.deepEqual(proof, {routeId: id, digest: approval.sha256, canDepart: false, parts, links: approval.links}, id);
+      } else {
+        assert(Object.hasOwn(old, id), id);
+        assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
+        assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
+      }
       covered.add(id);
     }
   }
