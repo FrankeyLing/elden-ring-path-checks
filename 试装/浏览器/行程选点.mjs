@@ -30,18 +30,21 @@ export async function verifyItinerary(open, url, report, capture) {
     assert.equal(await page.evaluate(async () => 'itinerary' in await import('./player/views/elements.js')), false);
     assert.equal(await action('grace-layer').count(), 0);
     report.itinerary = 'legacy-no-grace-layers';
+    await page.close();
     return;
   }
   await action('origin', cave).click();
   await action('reset-origin').waitFor();
-  await page.locator('.erm-map[data-plane="M10"] [data-tool="minus"]').click();
+  const zoomOut = page.locator('.erm-map[data-plane="M10"] [data-tool="minus"]');
+  await zoomOut.waitFor();
+  if (!await pin.isVisible()) await zoomOut.click();
   await pin.click();
   const source = action('source', pickup).filter({hasText: '瘤脂'});
   await source.waitFor();
   assert.equal(query('from'), cave);
   assert.equal(query('destination'), bridge);
   await source.click();
-  await panel.getByRole('heading', {name: '瘤脂', exact: true}).waitFor();
+  await panel.locator('.itinerary').getByRole('heading', {name: '瘤脂', exact: true}).waitFor();
   await checkTarget(cave);
 
   await action('graces').click();
@@ -70,4 +73,5 @@ export async function verifyItinerary(open, url, report, capture) {
   await action('mode', 'walk').filter({hasText: '步行 38 米'}).waitFor();
   await checkTarget(bridge);
   report.cases.push('itinerary-pickup', 'itinerary-walking-origins');
+  await page.close();
 }

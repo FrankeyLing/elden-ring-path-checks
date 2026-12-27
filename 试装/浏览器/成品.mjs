@@ -8,6 +8,7 @@ import {webDigest} from './网页清单.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
+import {verifyItinerary} from './行程选点.mjs';
 import {verifyComparison} from './走法.mjs';
 import {checkSharedSeal} from './共用封印.mjs';
 import {checkLoadout, checkHeadband} from './开局装备.mjs';
@@ -813,7 +814,7 @@ async function warning(url) {
   // 从试装站点以外的核查包读取已撤回的提示，只把这一处步骤传给页面。
   const root = projected ? realpathSync(evidence) : pack;
   const pin = site.configuration.pin;
-  const edition = await openEdition(key => readFileSync(join(root, key)), projected ? {...pin,
+  const edition = await openEdition(key => readFileSync(join(root, key)), projected ? {...pin, audience: 'internal',
     programVersion: JSON.parse(readFileSync(join(root, 'manifest.json'))).programVersion,
     manifest: {sha256: evidenceHash, size: readFileSync(join(root, 'manifest.json')).length}} : pin);
   assert.equal(edition.version.snapshotId, manifest.snapshotId);
@@ -858,6 +859,7 @@ try {
   browser = await launch();
   const {url, configuration} = site;
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  await verifyItinerary(open, url, report, capture);
   await verifyLayout(open, url, report, capture);
   report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId});
   assert.equal(await webDigest(web), report.webDigest, 'Web files changed during the trial');

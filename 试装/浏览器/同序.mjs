@@ -104,7 +104,16 @@ export async function recordParity({url, open, pin, snapshotId}) {
   await page.goto(url + '?page=guide&item=weapon_sword_of_st_trina&from=grace_first_step');
   await action('graces').click();
   await action('lit', 'grace_first_step').waitFor();
-  if (graceSchema(pin.programVersion) === 'grace-notes@2') result.graceLabels = await graceLabels(page);
+  if (graceSchema(pin.programVersion) === 'grace-notes@2') {
+    // The pickup's map opens first. Compare all records, including unmapped aliases, across both builds.
+    // 默认先打开领取点所在分区。切到全部后再比对两端的所有记录，包括没有位置的旧名。
+    const all = action('grace-layer', 'all');
+    if (await all.count()) {
+      await all.click();
+      await page.locator('#page [role="status"]').filter({hasText: '共 610 处'}).waitFor();
+    }
+    result.graceLabels = await graceLabels(page);
+  }
   for (const id of ['grace_first_step', 'grace_caelem_ruins']) {
     const toggle = action('lit', id);
     await toggle.click();
