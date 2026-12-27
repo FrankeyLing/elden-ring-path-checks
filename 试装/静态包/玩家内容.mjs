@@ -179,6 +179,15 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.37': {
+    tool: '1.0.0-alpha.36', routes: [makar, ...crossings, ...roads], edges: 139, directions: 207,
+    complete: '3ba820c715123746ab50855ef8c26224d0c1455d1589ac79662e8b3681a00203',
+    references: '8c177f43ae5b23d63b1d3a9802972f57cce16a22e96b027bbad198900d9c1cd0',
+    restrictions: '0b31f4082dddca79fe59f172e88b219570d3a844cbd73ac8a74ba34f972b6141',
+    notices: [46, 'ac2a6108bb4ed3e145d5849f1d08a99f80443b3c5f3ad01d0438426cd2d02129'],
+    pickups,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.36': {
     tool: '1.0.0-alpha.35', routes: [makar, ...crossings, ...roads], edges: 139, directions: 210,
     complete: 'cc91af1ac4d1338952d60709f4510dac9ce82156baad7fdf072336e5d61deca9',
@@ -405,20 +414,24 @@ const coast = [
   ['stone_steps', [-9252, 21982, -44435], /右前方.*跳.*站稳.*左前方.*跳.*第二级/],
 ];
 
-// A landing can carry two actions at the same position. It adds no walking distance.
-// 落脚后可在同一地点先站稳再衔接下一个动作，这两步不增加步行距离。
+// The first anchor marks the landing. The second starts the next action at the same position.
+// 玩家在第一个标记处落脚，再从原地的第二个标记开始下一步动作。
+function stationarySteps({parts, guide}, index, id) {
+  const {points} = parts[index];
+  assert.equal(points.length, 2, id);
+  assert.deepEqual(points[0], points[1], id);
+  const steps = guide.steps.filter(step => step[0] === index);
+  assert.deepEqual(steps.map(step => step[1]), [0, 1], id);
+  return steps;
+}
+
 export function checkCoastalStops({parts, guide}) {
   assert.equal(guide.length, 469, coastId);
   for (const [i, title, cue, onward] of [
     [1, '在小平台上站稳', /站稳.*朝南.*平地/, /朝南.*跳.*平地/],
     [2, '在门洞前站稳', /原地.*南侧.*大厅/, /南侧入口.*大厅/],
   ]) {
-    const {points} = parts[i];
-    assert.equal(points.length, 2, coastId);
-    assert.deepEqual(points[0], points[1], coastId);
-    const steps = guide.steps.filter(step => step[0] === i);
-    assert.deepEqual(steps.map(step => step[1]), [0, 1], coastId);
-    const [stop, next] = steps;
+    const [stop, next] = stationarySteps({parts, guide}, i, coastId);
     assert.equal(stop[3], title, coastId);
     assert.match(stop[4], cue, coastId);
     assert.doesNotMatch(stop.slice(3).join(''), /向北|沿亮线|走约|前进/, coastId);
@@ -591,12 +604,40 @@ function catacombGaps(gaps) {
     {...gap, mechanism: {...gap.mechanism, flag: 30070570}} : gap);
 }
 
+// The signed comparison covers the text. Independently check which step could change and recalculate the distance.
+// 摘要覆盖全部文字。这里再核对可改动的步骤，并从原始坐标重算里程。
+function recordedGuide(value, source, review, frames) {
+  const {id, parts, guide} = source;
+  const steps = guide.steps.slice();
+  let count = 0;
+  const spans = parts.map(({points}, i) => {
+    if (points.length === 2 && isDeepStrictEqual(points[0], points[1])) {
+      const [before, next] = stationarySteps(source, i, id);
+      const [after] = stationarySteps(value, i, id);
+      const index = steps.indexOf(before);
+      assert.equal(steps[index + 1], next, id);
+      assert.equal(before.length, 7, id);
+      assert.deepEqual(after.slice(0, 3), before.slice(0, 3), id);
+      assert.equal(after.length, 7, id);
+      assert(after.slice(3).every(word => typeof word === 'string' && word.trim()), id);
+      assert.match(after[3], /站稳|停稳/, id);
+      steps[index] = after;
+      count++;
+    }
+    return [null, points.length, guide.steps.filter(step => step[0] === i).length];
+  });
+  assert.equal(count, review.stops, id);
+  assert.equal(guide.length, review.meters + count, id);
+  checkSpans(value, {from: review.origin, meters: review.meters, relief: guide.relief, parts: spans, crossMap: false}, frames);
+  return {...guide, length: review.meters, steps};
+}
+
 export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
   // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
-  const landing = pickup && checkPickupLanding(value, source, pickup);
+  const landing = pickup && !pickup.stops && checkPickupLanding(value, source, pickup);
   if (landing) checkSpans(value, landing.approved, frames);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
   const nested = [...parts, 'guide', 'receipt'];
@@ -612,7 +653,10 @@ export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
   }
   const guideKeys = ['steps', 'labels', 'levels', 'length', 'relief'];
   if (landing) checkUniqueKeys(Object.keys(value.guide), guideKeys, key + '.guide');
-  else fields(value.guide, source.guide, guideKeys, key + '.guide');
+  else {
+    const expected = pickup?.stops ? recordedGuide(value, source, pickup, frames) : source.guide;
+    fields(value.guide, expected, guideKeys, key + '.guide');
+  }
   if (source.retrace) fields(value.retrace, source.retrace, ['steps', 'labels', 'length'], key + '.retrace');
 
   const receipt = source.receipt;
@@ -898,6 +942,33 @@ async function checkWalkBook({edition, passages}, baseline) {
   return expected;
 }
 
+// Bind each distance correction to the original site, its recorded status and both route files.
+// 每处里程修订都要核对原地点、登记等级和修改前后的路线文件。
+async function reviewRecordedStops(current, original, candidate, baseline, review, stops) {
+  const previous = new Map(original.sources.flatMap(row => row.sites.map(site => [site.siteId, site.access])));
+  const bindings = [];
+  let total = 0;
+  const sources = current.sources.map(row => ({...row, sites: row.sites.map(site => {
+    const before = previous.get(site.siteId);
+    const {level, routeId, origin, meters} = site.access;
+    if (level !== 'recorded' || before?.meters === meters) return site;
+    assert.equal(before?.level, 'recorded', site.siteId);
+    assert.deepEqual(site.access, {...before, meters}, routeId);
+    const count = before.meters - meters;
+    assert(Number.isSafeInteger(count) && count > 0 && !stops.has(routeId), routeId);
+    const hashes = [baseline, candidate].map(pack => pack.entries.get(routeId).sha256);
+    bindings.push([routeId, [row.sourceId, site.siteId, origin, before.meters, meters, ...hashes]]);
+    stops.set(routeId, {origin, meters, stops: count});
+    total += count;
+    return {...site, access: before};
+  })}));
+  assert.equal(stops.size, review.routes, 'recorded routes');
+  assert.equal(total, review.stops, 'stationary positions');
+  const ordered = Object.fromEntries(bindings.sort(([a], [b]) => a < b ? -1 : 1));
+  assert.equal(await digest(Buffer.from(JSON.stringify(ordered))), review.bindings, 'recorded stops');
+  return {...current, sources};
+}
+
 export async function checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames) {
   if (consequences !== undefined) assert(table && review, 'Consequences require category and bell reviews');
   const {edition, manifest} = candidate;
@@ -933,6 +1004,12 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   let current = table && await edition.registry('catalog');
   const annotations = {};
+  const stops = new Map();
+  const stationary = surveys[manifest.programVersion]?.stationary;
+  if (stationary) {
+    current = await reviewRecordedStops(current, expected, candidate, baseline, stationary, stops);
+    annotations.stationary = {routes: stationary.routes, stops: stationary.stops};
+  }
   const pickups = surveys[manifest.programVersion]?.pickups;
   if (pickups) {
     current = await reviewPickupSites(current, expected, pickups, candidate.pickups);
@@ -993,6 +1070,12 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     else assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
+  // Recorded stops keep their old junctions. Include them only after the unchanged proofs have passed.
+  // 原地站位沿用旧的接续凭据。逐项核对凭据后，再登记需要复核里程的路线。
+  for (const [id, record] of stops) {
+    assert(!candidate.pickups.has(id), id);
+    candidate.pickups.set(id, record);
+  }
   return {launchItems, categories, sharedGrants, ...annotations, ...(reviewed && {consequences: reviewed.length,
     relatedItems: reviewed.reduce((sum, row) => sum + row.related.length, 0)}),
     selected: routes.size, omitted: baseline.entries.size + candidate.passages.size - routes.size,

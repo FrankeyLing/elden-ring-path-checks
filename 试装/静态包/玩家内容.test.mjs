@@ -39,6 +39,38 @@ test('Keep both directions, the fog seal and its exact cost', () => {
   }
 });
 
+test('A recorded stop keeps both anchors, the next action and every nonzero span', () => {
+  const archived = {
+    id, origin: 'gate', parts: [{points: [[1, 0, 0], [1, 0, 0]]}, {points: [[2, 0, 0], [5, 0, 0]]}],
+    guide: {length: 4, relief: 0, labels: ['平台', '门', '路', '终点'], steps: [
+      [0, 0, 0, '前进', '走约一米', '转向', '返回'], [0, 1, 0, '开门', '按下开关', '衔接'],
+      [1, 0, 0, '前进'], [1, 1, 0, '到达'],
+    ]},
+    receipt: {gaps: [{reason: 'gate', detail: '开门'}]},
+  };
+  const record = {origin: 'gate', meters: 3, stops: 1};
+  const current = structuredClone(archived);
+  current.guide.length = 3;
+  current.guide.steps[0] = [0, 0, 0, '在门前站稳', '原地转身', '看向开关', '返回'];
+  assert.equal(checkTrace(current, archived, {}, record), undefined);
+  assert.throws(() => checkTrace(current, archived));
+  assert.throws(() => checkTrace(current, archived, {}, {...record, stops: 2}));
+  for (const change of [
+    row => row.guide.length++,
+    row => row.guide.steps[0][1]++,
+    row => row.guide.steps[0][3] = '继续前进',
+    row => row.guide.steps[0][4] = ' ',
+    row => row.guide.steps[1][4] = '跳过开关',
+    row => row.guide.steps[2][3] = '跳下',
+    row => row.parts[0].points[1][0] += .01,
+    row => row.receipt.gaps[0].reason = 'walk',
+  ]) {
+    const changed = structuredClone(current);
+    change(changed);
+    assert.throws(() => checkTrace(changed, archived, {}, record));
+  }
+});
+
 test('Check both Wyndham Catacombs actors without granting the nearby ruins', () => {
   const original = structuredClone(walk);
   original.id = 'walk-60c5cd005a7a20';
@@ -186,6 +218,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.34', '1.0.0-alpha.33', '1.0.0-alpha.32'],
     ['1.0.0-alpha.35', '1.0.0-alpha.34', '1.0.0-alpha.33'],
     ['1.0.0-alpha.36', '1.0.0-alpha.35', '1.0.0-alpha.34'],
+    ['1.0.0-alpha.37', '1.0.0-alpha.36', '1.0.0-alpha.35'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

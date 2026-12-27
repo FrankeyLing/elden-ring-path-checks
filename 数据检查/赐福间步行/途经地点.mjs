@@ -105,12 +105,23 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
     ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
   );
-  const coast = version === '1.0.0-alpha.36';
+  const keep = version === '1.0.0-alpha.37';
+  const coast = keep || version === '1.0.0-alpha.36';
   if (coast) cases.push(
     ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave', 'grace_limgrave_main_church_of_dragon_communion', true],
     ['flag:32070560', '盖尔坑道后门', 'grace_caelid_gael_tunnel', 'grace_limgrave_rear_gael_tunnel_entrance'],
   );
-  assert.equal(all.size, coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
+  if (keep) cases.push(
+    ['flag:20000800', '神兽舞狮', 'grace_land_of_the_tower_belurat_tower_settlement_stagefront', 'grace_belurat_theatre_divine_beast'],
+    ['flag:21010800', '梅瑟莫', 'grace_shadow_keep_specimen_storehouse_dark_chamber_entrance', 'grace_shadow_keep_messmer_dark_chamber'],
+  );
+  if (keep) {
+    for (const end of ['west_capital_rampart', 'fortified_manor_first_floor']) {
+      cases.push(['flag:11000540', '双扇门', 'grace_avenue_balcony',
+        'grace_leyndell_royal_capital_main_' + end, false, ['flag:1045520500']]);
+    }
+  }
+  assert.equal(all.size, keep ? 33 : coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
   if (version !== '1.0.0-alpha.33') {
     assert(directed.has('grace_ancestral_woods>grace_aqueduct_facing_cliffs'));
@@ -129,10 +140,9 @@ function checkSeals(graph, book, world, budget, version) {
       assert(!directed.has(end + '>' + start));
     }
   }
-  for (const [flag, label, a, b, oneWay] of cases) {
+  for (const [flag, label, a, b, oneWay, preceding = []] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
-    const others = new Set(all);
-    others.delete(flag);
+    const required = [...preceding, flag];
     const directions = [[a, b]];
     if (oneWay) {
       assert.equal(book.pairs[b]?.[a], undefined, flag);
@@ -140,11 +150,15 @@ function checkSeals(graph, book, world, budget, version) {
     } else directions.push([b, a]);
     for (const [from, to] of directions) {
       const id = book.pairs[from][to];
-      assert.deepEqual(book.restrictions.gates[id], [flag], id);
-      const locked = graph.inspect(from, to, budget, world, others);
-      assert.equal(locked.state, 'locked', id);
-      assert.deepEqual(locked.gates, [flag], id);
-      const open = graph.inspect(from, to, budget, world, new Set([flag]));
+      assert.deepEqual(book.restrictions.gates[id], required, id);
+      for (const missing of required) {
+        const others = new Set(all);
+        others.delete(missing);
+        const locked = graph.inspect(from, to, budget, world, others);
+        assert.equal(locked.state, 'locked', id);
+        assert.deepEqual(locked.gates, [missing], id);
+      }
+      const open = graph.inspect(from, to, budget, world, new Set(required));
       assert.equal(open.state, 'available', id);
       assert.deepEqual(open.legs.map(leg => leg.id), [id], id);
     }
@@ -212,7 +226,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(!links.has(id) && /\p{Script=Han}/u.test(name), id);
     links.set(id, new Set());
   }
-  const open = programVersion === '1.0.0-alpha.36' ? openDetours(links, directions) : undefined;
+  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37'].includes(programVersion) ? openDetours(links, directions) : undefined;
   const detours = {main: 0, shadow: 0};
   for (const [a, b] of edges) {
     assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
@@ -233,7 +247,8 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     links.get(a).add(b);
   }
   const preview = mixed ? previewLinks(graph, book, world, fulfilled, ids) : undefined;
-  let viaLandmark = 0, conditionalGuides = 0;
+  const partial = programVersion === '1.0.0-alpha.37';
+  let viaLandmark = 0, conditionalGuides = 0, conditionalReferences = 0;
   const guides = {main: 0, shadow: 0};
   const withRequirements = {main: 0, shadow: 0};
   const mounted = {main: 0, shadow: 0};
@@ -246,9 +261,16 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     for (const at of seen) for (const next of links.get(at)) seen.add(next);
     const guided = new Set([from]);
     if (preview) for (const at of guided) for (const next of preview.links.get(at)) guided.add(next);
+    // Follow all known references separately so a missing guide cannot hide a gated walk.
+    // 单独遍历含地名的参考路线，检查缺少走法时带条件的轨迹是否仍可见。
+    const candidates = seen.union(guided);
+    if (partial) for (const at of candidates) {
+      for (const next of links.get(at)) candidates.add(next);
+      for (const next of preview.links.get(at)) candidates.add(next);
+    }
     const range = graph.walkingRange(from, false, budget, world, fulfilled);
     assert(range.complete);
-    for (const to of seen.union(guided)) {
+    for (const to of candidates) {
       if (to === from || !position.has(to)) continue;
       const label = from + ' → ' + to;
       const j = position.get(to);
@@ -291,8 +313,13 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       }
       if (path.some(id => !position.has(id))) viaLandmark++;
       if (conditional) {
-        assert(guided.has(to) && legs.every(point => point.directions || point.walk), label);
-        conditionalGuides++;
+        if (legs.every(point => point.directions || point.walk)) {
+          assert(guided.has(to), label);
+          conditionalGuides++;
+        } else {
+          assert(partial && !guided.has(to) && legs.some(point => point.walk), label);
+          conditionalReferences++;
+        }
         continue;
       }
       if (legs.every(point => point.directions || point.walk)) {
@@ -332,5 +359,6 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   }
   assert(viaLandmark > 0);
   return {...totals, viaLandmark, ...(open ? {detours} : {}), ...(mixed ? {conditionalGuides} : {}),
+    ...(partial ? {conditionalReferences} : {}),
     ...(directions.length ? {guides, withRequirements, mounted} : {})};
 }
