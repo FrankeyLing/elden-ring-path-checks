@@ -263,7 +263,7 @@ export async function checkConnections(open, url, programVersion) {
   assert.equal(params.get('from'), cave.to);
   assert.equal(params.get('site'), cave.site);
   assert.equal(params.get('item'), cave.item);
-  if (programVersion === '1.0.0-alpha.27') await checkOverland(page, url);
+  if (['1.0.0-alpha.27', '1.0.0-alpha.28'].includes(programVersion)) await checkOverland(page, url);
   await page.close();
 
   const transfers = [];

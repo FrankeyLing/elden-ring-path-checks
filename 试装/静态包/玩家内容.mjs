@@ -78,8 +78,106 @@ const crossings = [
   }],
 ];
 
+const roads = [
+  ['grace-0bde1f04f62574', {
+    from: 'grace_land_of_the_tower_belurat_tower_settlement_small_private_altar', to: 'grace_belurat_tower_settlement',
+    meters: 170, relief: 17, sha256: '2dcde03600dc1b5e2e95284ff9a7a6c737f260b489c3a7936e7eb7aee5bfdcbb',
+    parts: [['m20_00_00_00', 29, 7]],
+    links: [],
+  }],
+  ['grace-0be750aa618e13', {
+    from: 'grace_belurat_tower_settlement', to: 'grace_land_of_the_tower_belurat_tower_settlement_small_private_altar',
+    meters: 170, relief: 17, sha256: 'a610415e2ca410647ccd8bd7d4a7d81fcd353e2a9fe8c2b1053cd1735c1212cc',
+    parts: [['m20_00_00_00', 29, 7]],
+    links: [],
+  }],
+  ['grace-12f6c919a82cdf', {
+    from: 'grace_castle_front', to: 'grace_shadow_realm_ruined_forge_lava_intake',
+    meters: 477, relief: 44, sha256: '3dee0a7670aa1d946edd08ee9e8f9ab77756930e22be3ecd657ff24296db91e4',
+    parts: [['m61_47_44_00', 54, 15], ['m42_00_00_00', 4, 2]],
+    offset: [-12416, 0, -10880],
+    links: [{kind: 'map_edge', forward: true, reverse: false, meters: 0, rise: 0.0005}],
+  }],
+  ['grace-17e3ea5d19f87f', {
+    from: 'grace_mountaintops_of_the_giants_hidden_path_to_the_haligtree', to: 'grace_consecrated_snowfield',
+    meters: 159, relief: 18, sha256: 'e71c5ca51c26ad1da35c12be229db945060a4b324e6c090ae622a81fded8d97b',
+    parts: [['m30_20_00_00', 5, 2], ['m60_49_54_00', 19, 6]],
+    offset: [12672, 0, 13952],
+    links: [{kind: 'map_edge', forward: true, reverse: false, meters: 0, rise: -0.0003}],
+  }],
+  ['grace-51f4d9cfcde02f', {
+    from: 'grace_limgrave_main_agheel_lake_north', to: 'grace_limgrave_main_murkwater_coast',
+    meters: 298, relief: 10, sha256: 'df41311326c76d6b4fb7007869754e96f661dbbca25a1b07fad18bb6ca15b5c2',
+    parts: [['m60_43_37_00', 46, 10], ['m60_43_38_00', 2, 2]],
+    horizontal: 3.73, links: [{kind: 'native_transfer', forward: true, reverse: true, meters: 0, rise: -1.0435}],
+  }],
+  ['grace-7cba27c141f641', {
+    from: 'grace_shadow_realm_ruined_forge_lava_intake', to: 'grace_castle_front',
+    meters: 477, relief: 44, sha256: '0ca98068bd964a257012d54f8777ac36fe3f50708e1adc5bebeb6c9d2b845908',
+    parts: [['m42_00_00_00', 4, 2], ['m61_48_42_00', 50, 15]],
+    offset: [12416, 0, 10880],
+    links: [{kind: 'map_edge', forward: true, reverse: false, meters: 0, rise: -0.0005}],
+  }],
+  ['grace-7f5b378f81f723', {
+    from: 'grace_castle_sol_main_gate', to: 'grace_mountaintops_of_the_giants_snow_valley_ruins_overlook',
+    meters: 727, relief: 81, sha256: '0439de5f63587e3b0ab4bfd8db9fe91b905141d4e308970f15e1adfb6521a7b2',
+    parts: [['m60_51_57_00', 85, 24]],
+    links: [],
+  }],
+  ['grace-8404c99ab15849', {
+    from: 'grace_mountaintops_of_the_giants_snow_valley_ruins_overlook', to: 'grace_castle_sol_main_gate',
+    meters: 728, relief: 81, sha256: '1efcc4da5263d71606d77a421519e82363b7082ca64459cf867c58488414ed09',
+    parts: [['m60_51_57_00', 80, 21]],
+    links: [],
+  }],
+  ['grace-92b0842d3af30d', {
+    from: 'grace_shadow_keep_storehouse_seventh_floor', to: 'grace_shadow_keep_storehouse_fourth_floor',
+    meters: 348, relief: 30, sha256: 'b9f54d8bd08a4c1b710dda3a04c12e47deb53711d849ad09960645f761e05de8',
+    parts: [['m21_01_00_00', 60, 17]],
+    links: [],
+  }],
+  ['grace-a6b19e760aec41', {
+    from: 'grace_limgrave_main_murkwater_coast', to: 'grace_limgrave_main_agheel_lake_north',
+    meters: 298, relief: 10, sha256: '9b9f54ceca1f4b9f48cc810fa5f23b09ac85b562fd0c4424f1ba56f5f2cf0a6a',
+    parts: [['m60_43_38_00', 2, 2], ['m60_43_38_00', 46, 11]],
+    horizontal: 3.73, links: [{kind: 'native_transfer', forward: true, reverse: true, meters: 0, rise: 1.0435}],
+  }],
+  ['grace-bea6fd08b9e132', {
+    from: 'grace_castle_sol_main_gate', to: 'grace_church_of_eclipse',
+    meters: 306, relief: 20, sha256: '5dc9f28d2c526ebaff38db8f2b733a143dc411f4cb2cff4073365c0d034a836a',
+    parts: [['m60_51_57_00', 74, 14]],
+    links: [],
+  }],
+  ['grace-ea79ea39982188', {
+    from: 'grace_church_of_eclipse', to: 'grace_castle_sol_main_gate',
+    meters: 305, relief: 20, sha256: '8d4c9ffe28e670273e59fabadf88def6536b61e2a80858469211f87e3826fd50',
+    parts: [['m60_51_57_00', 78, 12]],
+    links: [],
+  }],
+  ['grace-f05f90f3206965', {
+    from: 'grace_stormhill_shack', to: 'grace_limgrave_stormhill_castleward_tunnel',
+    meters: 305, relief: 56, sha256: '2e57cacd9ab7bf3a223d0a2312bd2258f9db8bce0ab8416d9cfd57e4ab113081',
+    parts: [['m60_41_38_00', 27, 10], ['m10_00_00_00', 8, 3]],
+    offset: [-10499.383, -273.608, -9829.669],
+    links: [{kind: 'map_edge', forward: true, reverse: false, meters: 0, rise: 0.0019, offsetY: -273.608}],
+  }],
+  ['grace-f31a97459469a8', {
+    from: 'grace_limgrave_stormhill_castleward_tunnel', to: 'grace_stormhill_shack',
+    meters: 304, relief: 56, sha256: '242c6f054fbd645011e5ab588cfb954fa66f49550a8f121a3473789b9b554274',
+    parts: [['m10_00_00_00', 8, 3], ['m60_41_38_00', 28, 11]],
+    offset: [10499.383, 273.608, 9829.669],
+    links: [{kind: 'map_edge', forward: true, reverse: false, meters: 0, rise: -0.0019, offsetY: 273.608}],
+  }],
+];
+
 const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
 const surveys = {
+  '1.0.0-alpha.28': {
+    tool: '1.0.0-alpha.27', routes: [makar, ...crossings, ...roads], edges: 198, directions: 134,
+    complete: '8133cc24a5eeacd38c94686abb005b64997e55868a3184eac0d2e516788589f7',
+    references: '1ec115c05ffa8b4a819b0ee206b1689c06a7b64db3b312df5807b29f7ef11f2c',
+    restrictions: 'ca1738759ecc2dbfb94224ae544725e09da9d5f9db076e890645b2a7ab5df3b9',
+  },
   '1.0.0-alpha.26': {
     tool: '1.0.0-alpha.25', routes: [makar], edges: 207, directions: 139,
     complete: '340fc7a4d8dcc2e69d0fa4aa2256484a64b6fefb7636b0fd2d5e9be6304b88d8',
@@ -158,14 +256,15 @@ function checkLanding(part, point, grace, label) {
 export function checkPassageTrace(walk, approval, {frames, graces}) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
-  assert.equal(receipt.crossMap, true, id);
+  const crossing = approval.parts.length > 1;
+  assert.equal(receipt.crossMap, crossing ? true : undefined, id);
   assert.equal(receipt.gaps.length + 1, parts.length, id);
   if (approval.steps) assert.deepEqual(guide.steps.map(step => step.slice(0, 2)), approval.steps, id);
   assert.equal(guide.labels.length, guide.steps.length, id);
   let meters = 0, relief = 0, marker = 0;
   parallel(parts, approval.parts, id, (part, [tile, count, instructions], label, i) => {
-    checkUniqueKeys(Object.keys(part), ['frame', 'points'], label);
-    checkFrame(part.frame, tile, frames, label);
+    checkUniqueKeys(Object.keys(part), crossing ? ['frame', 'points'] : ['points'], label);
+    if (crossing) checkFrame(part.frame, tile, frames, label);
     const {points} = part;
     assert.equal(points.length, count, label);
     assert(points.every(p => p.length === 3 && p.every(Number.isFinite)), label);
@@ -194,13 +293,35 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   assert.equal(guide.length, meters, id);
   assert.equal(Math.round(relief), approval.relief, id);
   assert.equal(guide.relief, approval.relief, id);
-  checkLanding(parts[0], parts[0].points[0], graces[approval.from], id);
-  checkLanding(parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
+  // A continuous walk uses the same source frame for both endpoints.
+  // 连续步行段的起终点共用原始坐标系，独立用物品锚点校准。
+  let single;
+  if (!crossing) {
+    const tile = approval.parts[0][0];
+    const sample = frames.get(tile)?.[0];
+    if (/^m6[01]_/.test(tile)) {
+      single = {frame: {layer: tile.startsWith('m60') ? 'M00' : 'M10', point: [-7168, 16640]}};
+    } else {
+      assert(sample, id);
+      const {position, pixel, panel} = sample;
+      single = {frame: {layer: panel, point: [pixel[0] - position[0], pixel[1] + position[2]]}};
+    }
+    checkFrame(single.frame, tile, frames, id);
+  }
+  checkLanding(single ?? parts[0], parts[0].points[0], graces[approval.from], id);
+  checkLanding(single ?? parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
   parallel(receipt.gaps, approval.links, id, (gap, link, label, i) => {
     assert.equal(gap.reason, link.kind, label);
     const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
-    if (!link.offsetY) {
+    if (link.kind === 'native_transfer') {
+      assert(Math.abs(Math.hypot(start[0] - end[0], start[2] - end[2]) - approval.horizontal) <= .005, label);
+      assert.match(gap.detail, /跳/, label);
+    } else if (approval.offset) {
+      const [x, y, z] = approval.offset;
+      assert.equal(y, link.offsetY ?? 0, label);
+      assert(Math.hypot(start[0] - end[0] - x, start[2] - end[2] - z) < .1, label);
+    } else if (!link.offsetY) {
       const limit = link.kind === 'map_edge' ? .1 : .3;
       assert(Math.hypot(start[0] - end[0], start[2] - end[2]) < limit, label);
     }
@@ -479,7 +600,7 @@ async function checkWalkBook({edition, passages}, baseline) {
   if (required || restrictions !== undefined) {
     assert(restrictions, 'missing walk restrictions');
     assert.equal(await digest(Buffer.from(JSON.stringify(restrictions))),
-      'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
+      surveys[edition.version.programVersion]?.restrictions ?? 'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
   }
   if (!required) return expected;
   // Check the reviewed subset against the original direction and conditions, independent of the packer.

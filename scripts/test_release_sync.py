@@ -65,7 +65,7 @@ class ReleaseSync(unittest.TestCase):
                   "programVersion": "1.0.0-alpha.25"}
         plan = {"publication": "publication.json"}
         with patch.object(sync, "git", return_value=raw):
-            for version in ("1.0.0-alpha.25", "1.0.0-alpha.26", "1.0.0"):
+            for version in ("1.0.0-alpha.25", "1.0.0-alpha.26", "1.0.0-alpha.27", "1.0.0"):
                 with self.subTest(version=version), self.assertRaisesRegex(ValueError, "Waypoint review mismatch"):
                     sync.check_inputs(self.root, self.root, dict(record, programVersion=version), plan)
             for value in (None, "a" * 64):

@@ -26,10 +26,30 @@ const sites = catalog.sources.flatMap(source => source.sites.map(({siteId, posit
   ({id: siteId, layer: position.layer, items: eligibleItems ?? source.items, ...access})));
 assert.equal(new Set(sites.map(s => s.id)).size, sites.length);
 assert(sites.every(s => index.has(s.origin) && s.items.length && ['walk', 'recorded', 'here'].includes(s.level)));
-const layers = {main: ['M00', 'M01'], surface: ['M00'], underground: ['M01'], shadow: ['M10']};
+const planes = {surface: ['M00'], underground: ['M01'], shadow: ['M10']};
+const layers = {...planes, main: [...planes.surface, ...planes.underground]};
+assert.deepEqual(new Set(mapped.map(g => g.position.layer)), new Set(Object.values(planes).flat()));
 const ratio = (n, total) => ({n, total, percent: total ? Number((n * 100 / total).toFixed(5)) : null});
 const budget = 300000;
 const byGrace = Map.groupBy(sites, site => site.origin);
+
+// A group shares the same missing destinations. Keep direction and every isolated origin.
+// 缺少相同终点的起点可以合并列出。保留方向和全部孤立的起点。
+function missingWalks(dist, layer, coverage) {
+  const nodes = mapped.flatMap((g, i) => g.position.layer === layer ? [i] : []);
+  const groups = new Map();
+  for (const i of nodes) {
+    const targets = nodes.filter(j => !Number.isFinite(dist[i][j]));
+    if (!targets.length) continue;
+    const key = targets.join(',');
+    if (!groups.has(key)) groups.set(key, {origins: [], destinations: targets.map(j => ids[j])});
+    groups.get(key).origins.push(ids[i]);
+  }
+  const missing = [...groups.values()];
+  const count = missing.reduce((n, group) => n + group.origins.length * group.destinations.length, 0);
+  assert.equal(count + coverage.pairs.n, coverage.pairs.total);
+  return {count, missing};
+}
 
 // Map proximity selects cases only. A cliff or a different floor may separate adjacent pins.
 // 平面距离只用于抽样，地图上相邻的标记之间可能隔着悬崖或楼层。
@@ -287,12 +307,16 @@ async function verify(world, fulfilled) {
     assert.deepEqual(hint.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
   }
   const travel = withTravel(dist, world, fulfilled, allowed);
-  return {comparisons, verifiedReturns, samples, waypoints, travel,
-    coverage: Object.fromEntries(Object.entries(layers).map(([name, scope]) => [name, summarize(scope, dist, direct, allowed)]))};
+  const coverage = Object.fromEntries(Object.entries(layers).map(([name, scope]) =>
+    [name, summarize(scope, dist, direct, allowed)]));
+  const gaps = Object.fromEntries(Object.entries(planes).map(([name, [layer]]) =>
+    [name, missingWalks(dist, layer, coverage[name])]));
+  return {comparisons, verifiedReturns, samples, waypoints, travel, coverage, gaps};
 }
 
 const report = {version, conditions: {}, mapped: ids.length, registered: catalog.graces.length, sites: sites.length,
   items: catalog.items.length, mapItems: new Set(sites.flatMap(s => s.items)).size, seals: [...seals], cases: {}};
+report.unlocated = catalog.graces.filter(g => !g.position).map(g => g.id);
 report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget);
 report.neighbours = neighbours();
 for (const world of [undefined, 'intact', 'crater']) {

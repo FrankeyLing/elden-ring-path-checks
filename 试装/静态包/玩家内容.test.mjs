@@ -170,6 +170,15 @@ test('The lift joins two calibrated walks and contributes no walking distance', 
 
 const expanded = {programVersion: '1.0.0-alpha.27', toolVersion: '1.0.0-alpha.26'};
 
+test('The road survey retains earlier traces without inventing the missing return', () => {
+  const roads = approvedPassages({programVersion: '1.0.0-alpha.28', toolVersion: '1.0.0-alpha.27'});
+  assert.equal(roads.size, 23);
+  for (const [key, row] of approvedPassages(expanded)) assert.deepEqual(roads.get(key), row);
+  const book = withPassages({routes: {}, pairs: {}}, roads);
+  assert.equal([...roads.values()].filter(r => !book.pairs[r.to]?.[r.from]).length, 3);
+  assert.equal([...roads.values()].filter(r => !r.links.length).length, 7);
+});
+
 test('The expanded survey preserves the first lift and pins each new return independently', () => {
   const passages = approvedPassages(expanded);
   assert.equal(passages.size, 9);
