@@ -41,7 +41,7 @@ assert.equal(audience, audienceName);
 assert(Number.isSafeInteger(manifest.size) && manifest.size > 0);
 const historical = /^1\.0\.0-alpha\.(?:[1-9]|1\d|20)$/.test(programVersion);
 if (graceSchema(programVersion) === 'grace-notes@2') assert.match(parity.graceLabels, /^[a-f0-9]{64}$/);
-if (hasWaypoints(programVersion)) verifyConnections(parity.connections, programVersion);
+if (hasWaypoints(programVersion)) verifyConnections(parity.connections, programVersion, webDigest);
 if (!historical || [windows, local, hosted].some(report => Object.hasOwn(report, 'webDigest')))
   assert.match(webDigest, /^[a-f0-9]{64}$/);
 assert.deepEqual(local.cases, hosted.cases);

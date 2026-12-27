@@ -65,7 +65,7 @@ async function graceLabels(page, version) {
 
 // Preserve player-visible order. Never sort the responses to make two runs agree.
 // 保留玩家看到的顺序，比较前不对两端结果重新排序。
-export async function recordParity({url, open, pin, snapshotId}) {
+export async function recordParity({url, open, pin, snapshotId, webDigest}) {
   const page = await open({width: 1180, height: 850});
   const result = {schema: 'player-parity@2', pin, searches: [], routes: []};
   const action = (kind, id) => page.locator('#page [data-action="' + kind + '"]' +
@@ -142,6 +142,6 @@ export async function recordParity({url, open, pin, snapshotId}) {
   await page.locator('nav [data-action="cycle"]').click();
   result.progress = progressEvidence(await downloadProgress(page), snapshotId);
   await page.close();
-  if (hasWaypoints(pin.programVersion)) result.connections = await checkConnections(open, url, pin.programVersion);
+  if (hasWaypoints(pin.programVersion)) result.connections = await checkConnections(open, url, pin.programVersion, webDigest);
   return result;
 }

@@ -189,7 +189,7 @@ try {
   report.cases.push('restart-same-origin');
   if (!historical) {
     const {snapshotId} = JSON.parse(await readFile(join(root, 'data/manifest.json')));
-    report.parity = await recordParity({open, url, pin: selected, snapshotId});
+    report.parity = await recordParity({open, url, pin: selected, snapshotId, webDigest: report.webDigest});
     const replay = await open({width: 1440, height: 960});
     await replay.emulateMedia({reducedMotion: 'reduce'});
     if (selected.audience === 'public') {

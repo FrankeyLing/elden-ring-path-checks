@@ -26,7 +26,7 @@ try {
     page.setDefaultTimeout(45000);
     return page;
   };
-  const online = await recordParity({open, url: publicUrl, pin, snapshotId});
+  const online = await recordParity({open, url: publicUrl, pin, snapshotId, webDigest: report.webDigest});
   assert.deepEqual(online, report.parity);
   console.log(JSON.stringify({url: publicUrl, browser: browser.version(), online}, null, 2));
 } finally {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {cave, longTrips, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 import {hasPassages, hasRestoredGraces} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
+import {checkOverviews, verifyOverviews} from './混合行程.mjs';
 
 const route = ({from, to}) => ({page: 'explore', from, destination: to});
 const expected = {grace: cave.names, item: cave.names, transfers: missing.map(row => row.names)};
@@ -13,10 +14,12 @@ const gate = 'grace_gatefront';
 const fruit = {page: 'guide', from: cave.via, item: 'item_rowa_fruit', site: 'site-44bf05b4b203258e7744'};
 const phone = {width: 390, height: 844};
 
-export function verifyConnections(record, programVersion) {
+export function verifyConnections(record, programVersion, webDigest) {
   if (!hasPassages(programVersion)) return assert.deepEqual(record, expected);
-  const {lift, passages, mixed, ...core} = record;
+  const {lift, passages, mixed, overviews, ...core} = record;
   assert.deepEqual(core, expected);
+  if (programVersion === '1.0.0-alpha.32') verifyOverviews(overviews, webDigest);
+  else assert.equal(overviews, undefined);
   assert(Number.isInteger(lift.meters) && lift.meters >= 100 && lift.meters < 150);
   assert(Number.isInteger(lift.steps) && lift.steps >= 4);
   assert.equal(lift.next, '亚坛高原');
@@ -275,42 +278,8 @@ async function checkOverland(page, url) {
   }
 }
 
-// A short leg must fit the phone after confirmation, even inside a cross-region itinerary.
-// 玩家在跨区行程中确认封印后，短路段必须在手机上清晰可见。
-async function checkUnlockedView(open, url) {
-  const page = await open(phone);
-  const trip = longTrips.find(row => row.to.endsWith('_divine_tower_of_liurnia'));
-  const target = longTrips[0].to;
-  const section = page.locator('.waypoints [data-action="travel-walk"][data-to="' + target + '"]');
-  const image = page.locator('.erm-map img');
-  const zoom = () => image.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).a);
-  try {
-    await page.goto(url + '?' + new URLSearchParams(route(trip)));
-    await section.waitFor();
-    const overview = page.url();
-    const initial = await zoom();
-    await section.click();
-    await page.locator('#page [data-action="seal"][data-id="flag:1045520500"]').click();
-    await page.locator('#page [data-action="step"]').first().waitFor();
-    assert.equal(new URL(page.url()).searchParams.get('destination'), target);
-    await page.waitForFunction(scale => {
-      const map = document.querySelector('.erm-map img');
-      return map && new DOMMatrix(getComputedStyle(map).transform).a > 2 * scale;
-    }, initial);
-    await page.goBack();
-    await section.waitFor();
-    assert.equal(page.url(), overview);
-    await page.waitForFunction(scale => {
-      const map = document.querySelector('.erm-map img');
-      return map && Math.abs(new DOMMatrix(getComputedStyle(map).transform).a - scale) < .001;
-    }, initial);
-  } finally {
-    await page.close();
-  }
-}
-
-export async function checkConnections(open, url, programVersion) {
-  if (programVersion === '1.0.0-alpha.32') await checkUnlockedView(open, url);
+export async function checkConnections(open, url, programVersion, webDigest) {
+  const overviews = programVersion === '1.0.0-alpha.32' && await checkOverviews(open, url, webDigest);
   const page = await open(phone);
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
   await go(route(cave));
@@ -338,11 +307,12 @@ export async function checkConnections(open, url, programVersion) {
   const passages = hasPassages(programVersion) ? [] : undefined;
   for (const trip of missing) transfers.push(await confirmTrip(open, url, trip, passages, programVersion));
   const result = {grace, item, transfers};
+  if (overviews) result.overviews = overviews;
   if (passages) {
     result.passages = passages;
     result.lift = await climb(open, url);
     result.mixed = await transferBetweenWalks(open, url);
   }
-  verifyConnections(result, programVersion);
+  verifyConnections(result, programVersion, webDigest);
   return result;
 }

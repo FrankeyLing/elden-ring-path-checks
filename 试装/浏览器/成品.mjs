@@ -875,7 +875,7 @@ try {
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   await verifyItinerary(open, url, report, capture);
   await verifyLayout(open, url, report, capture);
-  report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId});
+  report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId, webDigest: report.webDigest});
   assert.equal(await webDigest(web), report.webDigest, 'Web files changed during the trial');
   assert.deepEqual(report.failures, []);
 } catch (error) {
