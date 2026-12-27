@@ -32,13 +32,91 @@ async function cycle(page) {
   await action(page, 'switch').waitFor();
 }
 
+async function importCycle(page, root, buffer) {
+  await page.goto(root + '?page=cycle');
+  const upload = () => page.locator('#cycle-file').setInputFiles({name: '旧周目.json', mimeType: 'application/json', buffer});
+  await upload();
+  await page.getByText(/已单独保存为/).waitFor();
+  await page.locator('[data-action="switch"]:enabled').click();
+  await page.locator('#page').getByText('已领取 1 组奖励').waitFor();
+  return upload;
+}
+
+// Leda's letter has one receipt. The two walks keep different arrival markers.
+// 蕾妲留下的信只领取一次。两条路线分别保留各自的到达标记。
+async function letter(page, previous, root) {
+  const item = 'item_message_from_leda';
+  const source = 'src-90b9e012f66b6b6811db:';
+  const first = 'site-42a557c3f9b3c68fb1eb';
+  const rauh = 'site-d8fe337aca81c48c5930', moorth = 'site-3ecc16f941dd46618058';
+
+  async function locations(received) {
+    await page.goto(root + '?page=guide&item=' + item);
+    const rows = page.locator('#page [data-action="preview"]');
+    await rows.first().waitFor();
+    const sites = await rows.evaluateAll(list => list.map(row => row.dataset.id));
+    assert.equal(sites.length, 14);
+    assert.equal(new Set(sites).size, 14);
+    assert([first, rauh, moorth].every(site => sites.includes(site)));
+    assert.equal(await rows.filter({hasText: '已领取'}).count(), received ? 14 : 0);
+    return sites;
+  }
+
+  async function arrive(site, step) {
+    await guide(page, root, item, site, true);
+    const start = page.locator('#page .start-guide summary');
+    assert.equal(await start.innerText(), '开始引导');
+    await start.click();
+    await page.locator('.start-guide [data-action="guide"][data-id="each"]').click();
+    await page.getByText(/第 1 \/ 2 步/).waitFor();
+    if (step === 2) await page.getByRole('button', {name: '下一步', exact: true}).click();
+    const confirm = action(page, 'arrive');
+    await page.getByText('第 ' + step + ' / 2 步').waitFor();
+    const anchor = await confirm.getAttribute('data-id');
+    assert(anchor);
+    await confirm.click();
+    await page.getByRole('button', {name: /上次确认/}).waitFor();
+    return anchor;
+  }
+
+  await change(page, previous, item, moorth, false);
+  await guide(page, previous, item, rauh, false);
+  await cycle(page);
+  const old = await downloadProgress(page);
+  assert.deepEqual(active(old), [source + moorth]);
+  const replay = await importCycle(page, root, old);
+  const sites = await locations(true);
+  await change(page, root, item, rauh, true);
+  await locations(false);
+  await cycle(page);
+  await replay();
+  await page.getByRole('heading', {name: '没有新记录', exact: true}).waitFor();
+  assert.deepEqual(active(await downloadProgress(page)), []);
+
+  await change(page, root, item, rauh, false);
+  await locations(true);
+  const steps = {[rauh]: await arrive(rauh, 1), [moorth]: await arrive(moorth, 2)};
+  assert.notEqual(steps[rauh], steps[moorth]);
+  await cycle(page);
+  assert.deepEqual(active(await downloadProgress(page)), [source + first]);
+  await change(page, root, item, moorth, true);
+  await locations(false);
+  await cycle(page);
+  const final = await downloadProgress(page);
+  assert.deepEqual(active(final), []);
+  const walks = JSON.parse(final).records.filter(row => row.kind === 'journey');
+  assert.deepEqual(Object.fromEntries(walks.map(row => [row.id, row.history.at(-1).value])), steps);
+  return {sites, previous: source + moorth, shared: source + first, steps, revoked: true};
+}
+
 let original, current, browser;
 try {
   original = await stageSite(realpathSync(oldWeb), realpathSync(oldPack), mode, []);
   current = await stageSite(realpathSync(web), realpathSync(pack), mode, []);
   browser = await launch();
   const a = await browser.newPage(), b = await browser.newPage({viewport: {width: 820, height: 1180}});
-  for (const page of [a, b]) {
+  const c = await browser.newPage({viewport: {width: 1180, height: 820}});
+  for (const page of [a, b, c]) {
     page.setDefaultTimeout(16000);
     page.on('pageerror', error => errors.push(error.message));
   }
@@ -50,12 +128,7 @@ try {
   await cycle(a);
   const buffer = await downloadProgress(a);
   assert.equal(active(buffer).length, 3);
-  await b.goto(current.url + '?page=cycle');
-  const upload = () => b.locator('#cycle-file').setInputFiles({name: '旧周目.json', mimeType: 'application/json', buffer});
-  await upload();
-  await b.getByText(/已单独保存为/).waitFor();
-  await b.locator('[data-action="switch"]:enabled').click();
-  await b.locator('#page').getByText('已领取 1 组奖励').waitFor();
+  const upload = await importCycle(b, current.url, buffer);
   await action(b, 'review-claim').waitFor();
   assert.equal(await b.locator('summary').filter({hasText: '领取记录 · 1'}).count(), 1);
   await b.screenshot({path: join(out, 'review.png'), animations: 'disabled'});
@@ -79,9 +152,10 @@ try {
   await upload();
   await b.getByRole('heading', {name: '没有新记录', exact: true}).waitFor();
   assert.deepEqual(active(await downloadProgress(b)).sort(), expected);
+  const leda = await letter(c, original.url, current.url);
   assert.deepEqual(errors, []);
   writeFileSync(join(out, 'results.json'), JSON.stringify({mode, original: original.configuration.pin,
-    current: current.configuration.pin, before: active(buffer), after: expected, errors}, null, 2));
+    current: current.configuration.pin, before: active(buffer), after: expected, leda, errors}, null, 2));
 } finally {
   await browser?.close();
   stop(original?.player, original?.resources);
