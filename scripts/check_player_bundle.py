@@ -27,6 +27,7 @@ GRACE_SCHEMAS = {
     "1.0.0-alpha.29": "grace-notes@2",
     "1.0.0-alpha.30": "grace-notes@2",
     "1.0.0-alpha.31": "grace-notes@2",
+    "1.0.0-alpha.32": "grace-notes@2",
 }
 
 

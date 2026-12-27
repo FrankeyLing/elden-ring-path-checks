@@ -21,6 +21,13 @@ const measurements = {
     traces: [69, '8633d2529a1f29599d7c84456da70cca7b4b896589d14d522e7bb86d06143bf0'],
     passages: [69, 'da8a5a84de068f4c6f27aee7bdc5181bd0989e7e02637e8908d5fc5ced443d10'],
   },
+  '1.0.0-alpha.32': {
+    catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
+    registry: 'b06894ae30e45cbd3ab403803fdb5f0be47c0d48ed5158316cb422066648562d',
+    shifts: [26, '7b22053c26c5d3eff9764d548c00a78cd1bd8fd69f0d1f4e153980b70f68a830'],
+    traces: [106, '08bdba4fab6f6cde5d1362d46199f3b6ca4a33cd3966f5d869350b04780871c4'],
+    passages: [106, '426d4b4fcc97f21147d9ef4ae572aab11644a8aa5b2544d1b9941876cb942e90'],
+  },
   '1.0.0-alpha.31': {
     catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
     registry: '8298f6e559eda5c2297f7b353b1c1c5666b42951e4e6c54f590a0d6346be7919',

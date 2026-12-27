@@ -1,6 +1,6 @@
 import {hasRestoredGraces} from '../../试装/版本.mjs';
 import assert from 'node:assert/strict';
-import {travelBlock} from '@elden-ring-path/program/journey';
+import * as journey from '@elden-ring-path/program/journey';
 import {ashenBridge, cave, missing, requiredGates} from './龙墓洞窟.mjs';
 
 // These measured positions retain their original travel restrictions.
@@ -45,7 +45,7 @@ export function checkTravel(graph, policy, mapped, budget, programVersion) {
   let pairs = 0;
   for (const from of graces) for (const to of graces) {
     const allowed = from !== to && usable.has(from) && usable.has(to);
-    assert.equal(travelBlock(graph.rules, all, from, to) === null, allowed, from + ' → ' + to);
+    assert.equal(journey.travelBlock(graph.rules, all, from, to) === null, allowed, from + ' → ' + to);
     if (allowed) pairs++;
   }
   for (const [from, to] of [[cave.from, ashenBridge], [ashenBridge, cave.from]]) {
@@ -89,16 +89,43 @@ function checkCastle(graph, budget, world, from, to, gates) {
   }
 }
 
-// Only direct walks from this particular world can join the reviewed references.
-// 只有当前地形和封印允许的步行段才能与参考地点接续。
+// Identify the conditions on each measured leg, even if the middle of the trip is text only.
+// 即使行程中段只有文字指引，也要逐一追查实测段的通行条件。
+function previewLinks(graph, book, world, fulfilled, ids) {
+  const labels = new Map(journey.gateLabels());
+  const links = new Map(ids.map(id => [id, new Set()]));
+  const requirements = new Map();
+  for (const node of Object.keys(book.waypoints.nodes)) links.set(node, new Set());
+  for (const [from, to] of book.waypoints.directions) links.get(from).add(to);
+  for (const {from, to, id, reverseOf} of graph.walkingEdges(world)) {
+    links.get(from).add(to);
+    const gates = book.restrictions.gates[reverseOf ?? id] ?? [];
+    const missing = gates.filter(flag => !fulfilled.has(flag));
+    if (missing.length) requirements.set(JSON.stringify([from, to]), missing.map(flag => labels.get(flag)));
+  }
+  function verify(point, to) {
+    const expected = requirements.get(JSON.stringify([point.id, to]));
+    if (!expected) return false;
+    assert.equal(point.walk, to);
+    assert.equal(point.requires.length, expected.length);
+    for (const name of expected) assert(name && point.requires.some(text => text.includes(name)), name);
+    return true;
+  }
+  return {links, verify};
+}
+
+// Check each fixed terrain independently. A preview must list every unconfirmed gate.
+// 每种地形单独复验。预览须列出尚未确认的全部封印。
 export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion}) {
   const {nodes, edges, directions = []} = book.waypoints;
   // A downhill walk may keep a landmark for the climb back. Check each direction separately.
   // 下行路段可保留返程地标。每个地标都要核对方向，防止把跳落倒放成上坡。
   const oneWay = new Set(hasRestoredGraces(programVersion) ? ['grace-cb178fb2005e3e', 'grace-a66cc8430dc676'] : []);
-  if (programVersion === '1.0.0-alpha.31') {
+  const mixed = programVersion === '1.0.0-alpha.32';
+  if (mixed || programVersion === '1.0.0-alpha.31') {
     oneWay.add('grace-14d4c02d58752f');
     oneWay.add('grace-c1b8daaa3c1e5e');
+    if (mixed) oneWay.add('grace-ce4a6d0b8fb7e4');
   }
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
@@ -125,7 +152,8 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(text && Array.isArray(requires) && requires.every(Boolean));
     links.get(a).add(b);
   }
-  let viaLandmark = 0;
+  const preview = mixed ? previewLinks(graph, book, world, fulfilled, ids) : undefined;
+  let viaLandmark = 0, conditionalGuides = 0;
   const guides = {main: 0, shadow: 0};
   const withRequirements = {main: 0, shadow: 0};
   const mounted = {main: 0, shadow: 0};
@@ -134,9 +162,11 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   for (const [i, from] of ids.entries()) {
     const seen = new Set([from]);
     for (const at of seen) for (const next of links.get(at)) seen.add(next);
+    const guided = new Set([from]);
+    if (preview) for (const at of guided) for (const next of preview.links.get(at)) guided.add(next);
     const range = graph.walkingRange(from, false, budget, world, fulfilled);
     assert(range.complete);
-    for (const to of seen) {
+    for (const to of seen.union(guided)) {
       if (to === from || !position.has(to)) continue;
       const label = from + ' → ' + to;
       const j = position.get(to);
@@ -156,13 +186,20 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       assert.equal(path[0], from, label);
       assert.equal(path.at(-1), to, label);
       assert.equal(new Set(path).size, path.length, label);
+      let conditional = false;
       for (const [k, {id, name}] of result.waypoints.entries()) {
-        if (k) assert(links.get(path[k - 1]).has(id), label);
+        if (k && preview?.verify(result.waypoints[k - 1], id)) conditional = true;
+        else if (k) assert(links.get(path[k - 1]).has(id), label);
         if (position.has(id)) assert.equal(realm(position.get(id)), realm(i), label);
         else assert.equal(name, nodes[id], label);
       }
       if (path.some(id => !position.has(id))) viaLandmark++;
       const legs = result.waypoints.slice(0, -1);
+      if (conditional) {
+        assert(guided.has(to) && legs.every(point => point.directions || point.walk), label);
+        conditionalGuides++;
+        continue;
+      }
       if (legs.every(point => point.directions || point.walk)) {
         const area = realm(i);
         guides[area]++;
@@ -190,5 +227,6 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   const test = graph.inspect(cave.from, cave.to, budget, world, fulfilled);
   assert.deepEqual(test.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
   assert(viaLandmark > 0);
-  return {...totals, viaLandmark, ...(directions.length ? {guides, withRequirements, mounted} : {})};
+  return {...totals, viaLandmark, ...(mixed ? {conditionalGuides} : {}),
+    ...(directions.length ? {guides, withRequirements, mounted} : {})};
 }

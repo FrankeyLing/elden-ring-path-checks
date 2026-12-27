@@ -59,7 +59,7 @@ class PlayerBundle(unittest.TestCase):
         for version in (current, "1.0.0-alpha.19", "1.0.0-alpha.20", "1.0.0-alpha.21",
                         "1.0.0-alpha.22", "1.0.0-alpha.23", "1.0.0-alpha.24", "1.0.0-alpha.25", "1.0.0-alpha.26",
                         "1.0.0-alpha.27", "1.0.0-alpha.28", "1.0.0-alpha.29", "1.0.0-alpha.30",
-                        "1.0.0-alpha.31"):
+                        "1.0.0-alpha.31", "1.0.0-alpha.32"):
             audit.check_shared_grants(self.root, plan, report, version, inputs)
         audit.check_shared_grants(self.root, {}, {}, old, inputs)
         for args in ((plan, report, old, inputs), ({}, {}, current, inputs),

@@ -174,6 +174,17 @@ const roads = [
 
 const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
 const surveys = {
+  '1.0.0-alpha.32': {
+    tool: '1.0.0-alpha.31', routes: [makar, ...crossings, ...roads], edges: 165, directions: 128,
+    complete: 'ee58773c9cac36f5d2d3ccc908b4db65756c76101dad2c1c3c9bde7ea734c8cb',
+    references: '98598cf0ac9aea78fb34f44f5928c3f9ab2d397ec43eb8750c694391f566b97e',
+    restrictions: '1c954bc6c702ffd14b890b9d28a2517ffb7bd710bf1050fa2d623e71243c27ee',
+    pickups: {
+      sites: 151, routes: 150, rebuilt: 101, jumps: 9, seams: 148,
+      bindings: '2ca9bb52517c6b35572b91a9417a0fe3857143d1b04a9bd4a0be40eb4ce82c96',
+      evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
+    },
+  },
   '1.0.0-alpha.31': {
     tool: '1.0.0-alpha.30', routes: [makar, ...crossings, ...roads], edges: 177, directions: 116,
     complete: '6c701afe8bad6eaeaee76e421955017ef20c3bc7a78fdea65799811de0cb4724',
