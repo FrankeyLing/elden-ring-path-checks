@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {launch, stageSite, stop} from './本机服务.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
-const [web, pack, out, mode, oldWeb, oldPack] = process.argv.slice(2);
+const [web, pack, out, mode, oldWeb, oldPack, ...fallback] = process.argv.slice(2);
+assert(oldPack && [0, 2].includes(fallback.length), 'Expected web pack out mode oldWeb oldPack [rollbackWeb rollbackPack]');
+const latest = [realpathSync(web), realpathSync(pack)];
+const rollback = fallback.map(path => realpathSync(path));
 mkdirSync(out, {recursive: false});
 const rider = ['site-0d4ddac8a2cf47fdc51d', 'site-e03ff7db1fed4a53d1f2'];
 const insect = ['site-19b52c57960c18eded7f', 'site-e7985e6c1f4434808318'];
@@ -44,16 +48,22 @@ async function importCycle(page, root, buffer) {
 
 // Leda's letter has one receipt. The two walks keep different arrival markers.
 // 蕾妲留下的信只领取一次。两条路线分别保留各自的到达标记。
-async function letter(page, previous, root) {
+async function letter(page, previous, site) {
+  const root = site.url;
   const item = 'item_message_from_leda';
   const source = 'src-90b9e012f66b6b6811db:';
   const first = 'site-42a557c3f9b3c68fb1eb';
   const rauh = 'site-d8fe337aca81c48c5930', moorth = 'site-3ecc16f941dd46618058';
 
-  async function locations(received) {
+  async function places() {
     await page.goto(root + '?page=guide&item=' + item);
     const rows = page.locator('#page [data-action="preview"]');
     await rows.first().waitFor();
+    return rows;
+  }
+
+  async function locations(received) {
+    const rows = await places();
     const sites = await rows.evaluateAll(list => list.map(row => row.dataset.id));
     assert.equal(sites.length, 12);
     assert.equal(new Set(sites).size, 12);
@@ -106,6 +116,31 @@ async function letter(page, previous, root) {
   assert.deepEqual(active(old), [source + moorth]);
   const replay = await importCycle(page, root, old);
   const sites = await locations(true);
+
+  // Keep the browser origin fixed. The previous edition labels individual sites in the same save.
+  // 回退时沿用浏览器的原地址。旧版会按各个地点显示同一周目里的领取记录。
+  const visits = [];
+  async function roundTrip(file, received) {
+    if (!rollback.length) return;
+    const current = site.configuration.pin;
+    site.mount(...rollback);
+    const pin = site.configuration.pin;
+    assert.notEqual(pin.manifest.sha256, current.manifest.sha256);
+    assert.notEqual(pin.programVersion, current.programVersion);
+    const rows = await places();
+    const ids = list => list.map(row => row.dataset.id);
+    assert.deepEqual((await rows.evaluateAll(ids)).sort(), [...sites].sort());
+    const claimed = await rows.filter({hasText: '已领取'}).evaluateAll(ids);
+    assert.deepEqual(claimed, received ? [first] : []);
+    await cycle(page);
+    assert(file.equals(await downloadProgress(page)), 'Rollback changed the receipts or arrival markers');
+    site.mount(...latest);
+    assert.deepEqual(await locations(received), sites);
+    await cycle(page);
+    assert(file.equals(await downloadProgress(page)), 'Upgrade changed the receipts or arrival markers');
+    visits.push({pin, claimed, received, bytes: file.length, sha256: createHash('sha256').update(file).digest('hex')});
+  }
+
   await change(page, root, item, rauh, true);
   await locations(false);
   await cycle(page);
@@ -118,7 +153,9 @@ async function letter(page, previous, root) {
   const steps = {[rauh]: await arrive(rauh, 1), [moorth]: await arrive(moorth, 2)};
   assert.notEqual(steps[rauh], steps[moorth]);
   await cycle(page);
-  assert.deepEqual(active(await downloadProgress(page)), [source + first]);
+  const collected = await downloadProgress(page);
+  assert.deepEqual(active(collected), [source + first]);
+  await roundTrip(collected, true);
   await change(page, root, item, moorth, true);
   await locations(false);
   await cycle(page);
@@ -126,13 +163,14 @@ async function letter(page, previous, root) {
   assert.deepEqual(active(final), []);
   const walks = JSON.parse(final).records.filter(row => row.kind === 'journey');
   assert.deepEqual(Object.fromEntries(walks.map(row => [row.id, row.history.at(-1).value])), steps);
-  return {sites, previous: source + moorth, shared: source + first, steps, revoked: true};
+  await roundTrip(final, false);
+  return {sites, previous: source + moorth, shared: source + first, steps, revoked: true, visits};
 }
 
 let original, current, browser;
 try {
   original = await stageSite(realpathSync(oldWeb), realpathSync(oldPack), mode, []);
-  current = await stageSite(realpathSync(web), realpathSync(pack), mode, []);
+  current = await stageSite(...latest, mode, []);
   browser = await launch();
   const a = await browser.newPage(), b = await browser.newPage({viewport: {width: 820, height: 1180}});
   const c = await browser.newPage({viewport: {width: 1180, height: 820}});
@@ -172,7 +210,7 @@ try {
   await upload();
   await b.getByRole('heading', {name: '没有新记录', exact: true}).waitFor();
   assert.deepEqual(active(await downloadProgress(b)).sort(), expected);
-  const leda = await letter(c, original.url, current.url);
+  const leda = await letter(c, original.url, current);
   assert.deepEqual(errors, []);
   writeFileSync(join(out, 'results.json'), JSON.stringify({mode, original: original.configuration.pin,
     current: current.configuration.pin, before: active(buffer), after: expected, leda, errors}, null, 2));
