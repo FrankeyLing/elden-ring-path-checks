@@ -10,6 +10,15 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.39': {
+    catalog: '1e2d2a47bb2b8857e6d7154276948d2e4d55e87a500479907ac32259c820d228',
+    registry: '077a87dcec543148a1ecdf4881066df4defeaa710130cb12b2687d347d0d7d95',
+    sills,
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [73, '4af10efa3f3a6aa9547d0d224e1f90927ff67a659fb8f4d4ec2aa630449f4156'],
+    traces: [191, 'dda41a1b21304186384774d9f04aca8671575e888e98321d5530fa0d452484ce'],
+    passages: [191, '46bb459177a19d1d20c7ecdd982775b5ed10069bbeb386a6603e4bc188e94381'],
+  },
   '1.0.0-alpha.38': {
     catalog: '1e2d2a47bb2b8857e6d7154276948d2e4d55e87a500479907ac32259c820d228',
     registry: 'aa4e0e8f897e2494b26e395533c49983506cb4896a7bf80924db598ee2ca11a0',

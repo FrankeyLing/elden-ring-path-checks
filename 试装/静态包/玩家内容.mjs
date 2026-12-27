@@ -179,6 +179,15 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.39': {
+    tool: '1.0.0-alpha.38', routes: [makar, ...crossings, ...roads], edges: 139, directions: 197, landmarks: 11,
+    complete: '7e54bfa371025fe6626900f34ade0c7b8f6fb1b837f2a8dc05fac51de41938bf',
+    references: '8c177f43ae5b23d63b1d3a9802972f57cce16a22e96b027bbad198900d9c1cd0',
+    restrictions: '2baaf421d3836cf6fbcf52e24cb757ed560f75af735d1a9926bfe36694345792',
+    notices: [47, '03e2c01974feb305bed704229abc64fe6485c03efd25ee226aed97b0866b8269'],
+    pickups,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.38': {
     tool: '1.0.0-alpha.37', routes: [makar, ...crossings, ...roads], edges: 139, directions: 197, landmarks: 11,
     complete: '7e54bfa371025fe6626900f34ade0c7b8f6fb1b837f2a8dc05fac51de41938bf',
@@ -393,9 +402,21 @@ const surveyedSeams = new Map([
   ['grace-3a6742738fa4ab', [-998, -178, -65]],
 ]);
 
-// The tunnel and the sloping beam contain several actions between two recorded landings.
-// 洞道和斜石梁的两端之间有多个动作。按万分之一米核对整段的有向位移。
-const descents = new Map([
+// Match each action to the signed displacement between its two landings, in tenths of a millimetre.
+// 按万分之一米核对每个动作的起点到落点的有向位移。
+const movements = new Map([
+  ['grace-716a7444e997be', {floor: 'm11_00_00_00', steps: [
+    ['paired_lift', [66077, 181169, -491], /兵舍升降机上行.*18 米.*停稳/],
+  ]}],
+  ['grace-b2be8083b8c871', {floor: 'm11_00_00_00', steps: [
+    ['paired_lift', [-66077, -181169, 491], /兵舍升降机下行.*18 米.*停稳/],
+  ]}],
+  ['grace-c007c06c10f185', {floor: 'm60', steps: [
+    ['encounter_gate', [18598, -455, -15402], /诺克斯剑士与诺克斯修士.*战场.*雾门/],
+  ]}],
+  ['grace-d14e64d0ad3f6f', {floor: 'm60', steps: [
+    ['encounter_gate', [-18598, 455, 15402], /诺克斯剑士与诺克斯修士.*战场.*雾门/],
+  ]}],
   // The two approaches to each cave share the same last ledge. Key that drop by its floor.
   // 进入同一洞窟的两条路线共用最后一道石沿，按所在场景复核这处落差。
   ['m31_15_00_00', {steps: [['stone_steps', [12492, -19549, 37363], /北偏东.*半米.*迈下/]]}],
@@ -456,8 +477,8 @@ export function checkCoastalStops({parts, guide}) {
   }
 }
 
-export function checkDescent(id, index, link, detail, end, start) {
-  const steps = id === coastId ? coast : descents.get(id).steps;
+export function checkPassageStep(id, index, link, detail, end, start) {
+  const steps = id === coastId ? coast : movements.get(id).steps;
   const [kind, delta, cue] = steps[index];
   assert.equal(link.kind, kind, id);
   assert(link.forward && !link.reverse && link.meters === 0, id);
@@ -501,28 +522,31 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   checkLanding(single ?? parts[0], parts[0].points[0], graces[approval.from], id);
   checkLanding(single ?? parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
   if (id === coastId) checkCoastalStops(walk);
-  const descent = descents.get(id);
-  if (descent) {
-    assert.equal(receipt.gaps.length, descent.steps.length, id);
-    assert(approval.floors.every(f => f === descent.floor), id);
+  const movement = movements.get(id);
+  if (movement) {
+    assert.equal(receipt.gaps.length, movement.steps.length, id);
+    assert(approval.floors.every(f => f === movement.floor), id);
   }
   parallel(receipt.gaps, approval.links, id, (gap, link, label, i) => {
     assert.equal(gap.reason, link.kind, label);
     const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
     const offset = approval.offsets?.[i] ?? approval.offset;
-    if (descent) return checkDescent(id, i, link, gap.detail, end, start);
+    if (movement) {
+      if (link.kind === 'encounter_gate') assert.equal(gap.mechanism?.kind, 'gate', label);
+      return checkPassageStep(id, i, link, gap.detail, end, start);
+    }
     if (approval.bank) return checkBank(approval.bank, link, gap.detail, end, start);
     const floor = approval.floors?.[i];
     if (id === coastId && i < coast.length) {
       assert.equal(floor, 'm31_15_00_00', label);
       assert.equal(approval.floors[i + 1], floor, label);
       if (link.kind === 'encounter_gate') assert.equal(gap.mechanism?.kind, 'coastalFog', label);
-      return checkDescent(id, i, link, gap.detail, end, start);
+      return checkPassageStep(id, i, link, gap.detail, end, start);
     }
-    if (link.kind === 'stone_steps' && descents.has(floor)) {
+    if (link.kind === 'stone_steps' && movements.has(floor)) {
       assert.equal(approval.floors[i + 1], floor, label);
-      return checkDescent(floor, 0, link, gap.detail, end, start);
+      return checkPassageStep(floor, 0, link, gap.detail, end, start);
     }
     if (link.kind === 'native_transfer') {
       const span = Math.hypot(start[0] - end[0], start[2] - end[2]);

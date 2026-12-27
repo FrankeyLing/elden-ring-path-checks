@@ -105,7 +105,7 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
     ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
   );
-  const keep = ['1.0.0-alpha.37', '1.0.0-alpha.38'].includes(version);
+  const keep = ['1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39'].includes(version);
   const coast = keep || version === '1.0.0-alpha.36';
   if (coast) cases.push(
     ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave', 'grace_limgrave_main_church_of_dragon_communion', true],
@@ -121,9 +121,21 @@ function checkSeals(graph, book, world, budget, version) {
         'grace_leyndell_royal_capital_main_' + end, false, ['flag:1045520500']]);
     }
   }
-  assert.equal(all.size, keep ? 33 : coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
+  const sellia = version === '1.0.0-alpha.39';
+  if (sellia) {
+    cases.push(
+      ['flag:1045520500', '王城入口', 'grace_avenue_balcony', 'grace_east_capital_rampart'],
+      ['flag:11000850', '葛孚雷', 'grace_leyndell_royal_capital_main_west_capital_rampart',
+        'grace_erdtree_sanctuary', false, ['flag:1045520500']],
+      ['flag:1049390800', '诺克斯剑士与诺克斯修士', 'grace_caelid_main_sellia_under_stair',
+        'grace_caelid_main_chair_crypt_of_sellia', false, ['flag:1049390201']],
+    );
+    assert.deepEqual(book.restrictions.gates['walk-1d1355fd5d077f'], ['flag:1049390800']);
+    assert.deepEqual(book.restrictions.gates['walk-f7b00024752f6d'], ['flag:1049390201']);
+  }
+  assert.equal(all.size, sellia ? 35 : keep ? 33 : coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
-  if (version === '1.0.0-alpha.38') {
+  if (['1.0.0-alpha.38', '1.0.0-alpha.39'].includes(version)) {
     // The lift has two surveyed walks. Each drop has a landing only in the downhill direction.
     // 升降机往返各有实测线路。两处跳落只核准了下行方向的落点。
     const well = 'grace_siofra_well_depths', bank = 'grace_siofra_river_bank';
@@ -238,7 +250,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   }
   // The ledge north of Moorth Ruins permits a descent only. The return retains its place names.
   // 穆斯废墟北侧的岩台只能向下跳，返程保留地名参考。
-  if (programVersion === '1.0.0-alpha.38') oneWay.add('grace-7d267deee6ca91');
+  if (['1.0.0-alpha.38', '1.0.0-alpha.39'].includes(programVersion)) oneWay.add('grace-7d267deee6ca91');
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
@@ -246,7 +258,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(!links.has(id) && /\p{Script=Han}/u.test(name), id);
     links.set(id, new Set());
   }
-  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38'].includes(programVersion) ? openDetours(links, directions) : undefined;
+  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39'].includes(programVersion) ? openDetours(links, directions) : undefined;
   const detours = {main: 0, shadow: 0};
   for (const [a, b] of edges) {
     assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
@@ -267,7 +279,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     links.get(a).add(b);
   }
   const preview = mixed ? previewLinks(graph, book, world, fulfilled, ids) : undefined;
-  const partial = ['1.0.0-alpha.37', '1.0.0-alpha.38'].includes(programVersion);
+  const partial = ['1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39'].includes(programVersion);
   let viaLandmark = 0, conditionalGuides = 0, conditionalReferences = 0;
   const guides = {main: 0, shadow: 0};
   const withRequirements = {main: 0, shadow: 0};

@@ -67,6 +67,6 @@ export function tripsFor(version) {
   if (!hasMixedRoutes(version) || version === '1.0.0-alpha.32') return longTrips;
   // The surveyed lift replaces two written steps between the well and the river bank.
   // 井底到河岸的升降梯轨迹取代了两段文字走法。
-  const back = version === '1.0.0-alpha.38' ? [11, 7] : [10, 9];
+  const back = ['1.0.0-alpha.38', '1.0.0-alpha.39'].includes(version) ? [11, 7] : [10, 9];
   return longTrips.map(trip => trip.to === 'grace_deep_siofra_well' ? {...trip, back} : trip);
 }

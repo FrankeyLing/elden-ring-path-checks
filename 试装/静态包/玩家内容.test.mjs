@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkBank, checkCategories, checkCoastalStops, checkConnections, checkDescent, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedPassages, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
 const id = 'walk-ruins';
@@ -39,6 +39,22 @@ test('Keep both directions, the fog seal and its exact cost', () => {
   }
 });
 
+test('Opposite lifts and gate crossings keep their own signed movement and instruction', () => {
+  for (const [id, kind, step, cue] of [
+    ['grace-716a7444e997be', 'paired_lift', [6.6077, 18.1169, -.0491], '乘兵舍升降机上行约 18 米，平台停稳后再离开。'],
+    ['grace-b2be8083b8c871', 'paired_lift', [-6.6077, -18.1169, .0491], '乘兵舍升降机下行约 18 米，平台停稳后再离开。'],
+    ['grace-c007c06c10f185', 'encounter_gate', [1.8598, -.0455, -1.5402], '诺克斯剑士与诺克斯修士的战场入口，穿过雾门。'],
+    ['grace-d14e64d0ad3f6f', 'encounter_gate', [-1.8598, .0455, 1.5402], '诺克斯剑士与诺克斯修士的战场入口，穿过雾门。'],
+  ]) {
+    const link = {kind, rise: step[1], forward: true, reverse: false, meters: 0};
+    const check = (edge, point, text) => checkPassageStep(id, 0, edge, text, [0, 0, 0], point);
+    check(link, step, cue);
+    assert.throws(() => check({...link, reverse: true}, step, cue));
+    assert.throws(() => check(link, [-step[0], step[1], -step[2]], cue));
+    assert.throws(() => check(link, step, cue.replace(/上行|下行|诺克斯修士/, '前进')));
+  }
+});
+
 test('Keep the Ainsel lift before the drop and never reverse either descent', () => {
   const sluice = 'grace-c223b8cb042c05';
   for (const [route, index, kind, point, text] of [
@@ -47,7 +63,7 @@ test('Keep the Ainsel lift before the drop and never reverse either descent', ()
     ['grace-7d267deee6ca91', 0, 'native_transfer', [-.3141, -9.1929, 6.5881], '向北稍偏西看 6.6 米外的下层岩台，助跑起跳。'],
   ]) {
     const link = {kind, rise: point[1], forward: true, reverse: false, meters: 0};
-    const check = (edge, cue = text, at = index) => checkDescent(route, at, edge, cue, [0, 0, 0], point);
+    const check = (edge, cue = text, at = index) => checkPassageStep(route, at, edge, cue, [0, 0, 0], point);
     check(link);
     assert.throws(() => check({...link, reverse: true}));
     assert.throws(() => check({...link, rise: -link.rise}));
@@ -164,7 +180,7 @@ test('An underground descent preserves the directed span and the on-foot cue', (
   const link = {kind: 'stone_steps', forward: true, reverse: false, rise: -13.293, meters: 0};
   const cue = '跳到石梁，沿梁脊走，再跳到外沿。';
   const landing = [15.7302, -13.293, -3.3685];
-  const check = (edge, text, point) => checkDescent('grace-dc3f4aaacd0705', 1, edge, text, [0, 0, 0], point);
+  const check = (edge, text, point) => checkPassageStep('grace-dc3f4aaacd0705', 1, edge, text, [0, 0, 0], point);
   check(link, cue, landing);
   assert.throws(() => check({...link, reverse: true}, cue, landing));
   assert.throws(() => check(link, cue + '召唤灵马。', landing));
@@ -187,7 +203,7 @@ test('The two lake jumps must land on opposite sides of the same bank', () => {
 test('Cave ledges permit only the measured descent', () => {
   const edge = {kind: 'stone_steps', forward: true, reverse: false, rise: -1.9549, meters: 0};
   const cue = '向北偏东，沿半米高的石沿迈下。';
-  const check = link => checkDescent('m31_15_00_00', 0, link, cue, [0, 0, 0], [1.2492, -1.9549, 3.7363]);
+  const check = link => checkPassageStep('m31_15_00_00', 0, link, cue, [0, 0, 0], [1.2492, -1.9549, 3.7363]);
   check(edge);
   assert.throws(() => check({...edge, reverse: true}));
 });
@@ -220,7 +236,7 @@ test('The Coastal Cave exit climbs two ledges in sequence after the battle', () 
   const cue = '朝右前方跳。站稳后转向左前方，再跳上第二级。';
   const end = [-.9252, 2.1982, -4.4435];
   const check = (edge, text = cue, target = end) =>
-    checkDescent('grace-21f89d5e72007a', 4, edge, text, [0, 0, 0], target);
+    checkPassageStep('grace-21f89d5e72007a', 4, edge, text, [0, 0, 0], target);
   check(link);
   assert.throws(() => check({...link, reverse: true}));
   assert.throws(() => check({...link, rise: -link.rise}));
@@ -237,6 +253,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.36', '1.0.0-alpha.35', '1.0.0-alpha.34'],
     ['1.0.0-alpha.37', '1.0.0-alpha.36', '1.0.0-alpha.35'],
     ['1.0.0-alpha.38', '1.0.0-alpha.37', '1.0.0-alpha.36'],
+    ['1.0.0-alpha.39', '1.0.0-alpha.38', '1.0.0-alpha.37'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));
