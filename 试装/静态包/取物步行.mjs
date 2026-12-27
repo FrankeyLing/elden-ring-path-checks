@@ -51,6 +51,16 @@ export async function verifyPickupProofs(pickups, originals, review) {
   await reconcile(evidence, review.routes, review.evidence, 'pickup evidence');
 }
 
+// Match each ladder to its approach, floor and signed displacement in tenths of a millimetre.
+// 按出发赐福核对梯子所在的地面和有向位移，位移以十分之一毫米计。
+const descents = new Map([
+  ['grace_altus_plateau_main_shaded_castle_inner_gate', ['m60', [10508, -74743, 14], '朝东站好']],
+  ['grace_liurnia_of_the_lakes_main_black_knife_catacombs', ['m30_05_00_00', [0, -51620, -11921], '朝南站好']],
+  ['grace_leyndell_royal_capital_main_lower_capital_church', ['m11_00_00_00', [-5000, -30421, 8660], '面向西北']],
+  ['grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside',
+    ['m35_00_00_00', [7071, -99997, -7071], '朝东南站好']],
+]);
+
 export function checkPickupLanding(walk, source, {origin, meters, proof}) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(source.origin, origin, id);
@@ -73,15 +83,15 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
     }
     return [floor, anchors.length, guide.steps.filter(step => step[0] === i).length];
   });
-  let jumps = 0, seams = 0;
+  let jumps = 0, seams = 0, ladders = 0;
   const transfers = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(transfers.length, proof.links.length, id);
   const gaps = receipt.gaps.map(({reason, detail}, i) => {
     const link = proof.links[i];
-    assert.equal(reason, source.receipt.gaps[i].reason, id);
+    assert.equal(source.receipt.gaps[i].reason, reason === 'ladder' ? 'native_transfer' : reason, id);
     assert.equal(reason, link.kind, id);
     assert(link.forward === true && link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
-    assert.equal(transfers[i][4], detail, id);
+    if (reason !== 'ladder') assert.equal(transfers[i][4], detail, id);
     const start = parts[i].points.at(-1), end = parts[i + 1].points[0];
     const delta = end.map((x, axis) => x - start[axis]);
     assert(Math.abs(delta[1] - link.rise) < .0001, id);
@@ -89,6 +99,18 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
       assert(link.reverse === true && Math.hypot(...delta) < .1, id);
       assert.equal(detail, source.receipt.gaps[i].detail, id);
       seams++;
+    } else if (reason === 'ladder') {
+      assert(descents.has(origin) && parts.length === 2 && link.reverse === false, id);
+      const [floor, displacement, facing] = descents.get(origin);
+      assert(proof.parts.every(p => p.floor === floor), id);
+      assert.deepEqual(delta.map(n => Math.round(n * 10000)), displacement, id);
+      assert.equal(link.rise, displacement[1] / 10000, id);
+      const metersDown = Math.round(-displacement[1] / 100) / 100;
+      const cue = transfers[i][4];
+      assert(cue.includes(facing) && cue.endsWith('约 ' + Math.round(metersDown) + ' 米。'), id);
+      assert.match(cue, /出现攀爬提示后，沿梯子(向下爬|下行)/, id);
+      assert.equal(detail, `在梯顶正对梯子站好。出现攀爬提示后，沿梯子向下约 ${metersDown} 米。`, id);
+      ladders++;
     } else {
       assert(reason === 'native_transfer' && link.reverse === false && link.rise < 0, id);
       assert.match(detail, /跳/, id);
@@ -98,5 +120,5 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
   });
   const rebuilt = parts.some(({points}, i) => !isDeepStrictEqual(points, source.parts[i].points));
   const approved = {from: origin, meters, relief: guide.relief, parts: spans, crossMap: false};
-  return {approved, gaps, counts: {rebuilt: Number(rebuilt), jumps, seams}};
+  return {approved, gaps, counts: {rebuilt: Number(rebuilt), jumps, seams, ...(ladders && {ladders})}};
 }

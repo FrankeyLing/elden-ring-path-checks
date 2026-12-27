@@ -1,5 +1,5 @@
 export function hasMixedRoutes(version) {
-  return ['1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35', '1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(version);
+  return ['1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35', '1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(version);
 }
 
 export function hasRestoredGraces(version) {
@@ -15,7 +15,7 @@ export function hasWaypoints(version) {
 }
 
 export function hasWyndhamSeal(toolVersion) {
-  return ['1.0.0-alpha.23', '1.0.0-alpha.24', '1.0.0-alpha.25', '1.0.0-alpha.26', '1.0.0-alpha.27', '1.0.0-alpha.28', '1.0.0-alpha.29', '1.0.0-alpha.30', '1.0.0-alpha.31', '1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35', '1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39'].includes(toolVersion);
+  return ['1.0.0-alpha.23', '1.0.0-alpha.24', '1.0.0-alpha.25', '1.0.0-alpha.26', '1.0.0-alpha.27', '1.0.0-alpha.28', '1.0.0-alpha.29', '1.0.0-alpha.30', '1.0.0-alpha.31', '1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35', '1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(toolVersion);
 }
 
 export function groupsScenes(version) {

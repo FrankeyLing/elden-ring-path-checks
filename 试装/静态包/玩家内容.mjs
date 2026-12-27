@@ -178,7 +178,21 @@ const pickups = {
   bindings: '2ca9bb52517c6b35572b91a9417a0fe3857143d1b04a9bd4a0be40eb4ce82c96',
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
+const ladderPickups = {
+  sites: 202, routes: 201, rebuilt: 152, jumps: 9, seams: 148, ladders: 51,
+  bindings: 'd468390cb4892586899d34b089ba08e8fc4d62868f250dc2925df090b558aca0',
+  evidence: '094d77cf81fc11ff4e3df96886e2de5980a079b7858ea64c242e629d126004ce',
+};
 const surveys = {
+  '1.0.0-alpha.41': {
+    tool: '1.0.0-alpha.40', routes: [makar, ...crossings, ...roads], edges: 138, directions: 196, landmarks: 11,
+    complete: 'c4bbc16ea5b2e3af67c123b74da877ceb98cd4b623a4b48dde6791df0fe2992d',
+    references: '7b293c713cffeb255d7c2fa5f64bffd6aee973bb0b46e82bf2279f4292ac0eba',
+    restrictions: 'b3324333795813274ec457141b20fa6281cc0ebce042275ca8a9adfdc6511a6a',
+    notices: [48, 'faf527c4bf21e5f6678b471fb6665383487ac610d0abcf32e6cf2ed591f64b00'],
+    pickups: ladderPickups,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.40': {
     tool: '1.0.0-alpha.39', routes: [makar, ...crossings, ...roads], edges: 138, directions: 196, landmarks: 11,
     complete: 'c4bbc16ea5b2e3af67c123b74da877ceb98cd4b623a4b48dde6791df0fe2992d',
@@ -414,6 +428,14 @@ const surveyedSeams = new Map([
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-88fc42c297429f', {floor: 'm11_00_00_00', steps: [
+    ['ladder', [-5000, -30421, 8660], /梯顶.*攀爬提示.*梯子向下.*3\.04 米/],
+    ['paired_lift', [57956, 85307, 15529], /升降机上行.*9 米.*停稳/],
+  ]}],
+  ['grace-1b2f29d7b9c660', {floor: 'm11_00_00_00', steps: [
+    ['paired_lift', [-57956, -85307, -15529], /升降机下行.*9 米.*停稳/],
+    ['ladder', [5000, 30421, -8660], /梯底.*攀爬提示.*梯子向上.*3\.04 米/],
+  ]}],
   ['grace-02b321b85029a4', {floor: 'm61', steps: [
     ['event_lift', [114316, -200084, 66000], /升降机.*7 米.*拉杆/],
   ]}],
@@ -558,6 +580,17 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (movement) {
       if (link.kind === 'encounter_gate') assert.equal(gap.mechanism?.kind, 'gate', label);
+      if (id === 'grace-88fc42c297429f' || id === 'grace-1b2f29d7b9c660') {
+        const [, , , action, cue, exit] = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
+        const up = link.rise > 0;
+        if (link.kind === 'ladder') {
+          assert.match(cue, up ? /梯脚.*东南.*攀爬提示.*向上爬约 3 米/ : /梯顶.*西北.*攀爬提示.*向下爬约 3 米/, label);
+        } else {
+          assert.equal(action, up ? '乘升降机上行约 9 米' : '乘升降机下行约 9 米', label);
+          assert.match(cue, up ? /南侧.*拉杆.*停稳.*踏板/ : /北侧.*拉杆.*停稳.*踏板/, label);
+          assert.match(exit, up ? /上层.*东偏北/ : /下层.*西偏南/, label);
+        }
+      }
       if (link.kind === 'event_lift') {
         // The survey describes the call lever. The player step specifies which landing to leave.
         // 接缝记录给出召梯位置，行程步骤写明上下行方向和离开平台的方向。
@@ -1088,8 +1121,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   const pickups = surveys[manifest.programVersion]?.pickups;
   if (pickups) {
     current = await reviewPickupSites(current, expected, pickups, candidate.pickups);
-    const {routes, sites, rebuilt, jumps, seams} = pickups;
-    annotations.pickups = {routes, sites, rebuilt, jumps, seams};
+    const {routes, sites, rebuilt, jumps, seams, ladders} = pickups;
+    annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders})};
   }
   if (edition.audience === 'public') {
     assert.equal(current.audience, 'public');

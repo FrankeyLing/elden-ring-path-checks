@@ -735,13 +735,29 @@ async function track(url) {
   await page.getByText(/第 10 \/ 15 步/).waitFor();
   report.cases.push('home-resume');
   await page.locator('[data-tool="minus"]').click();
-  const marker = page.locator('.erm-pin[data-id="step:9"]');
-  await marker.waitFor();
-  assert.equal(await marker.getAttribute('aria-pressed'), 'true');
-  assert(await marker.evaluate(pin => pin.classList.contains('erm-named') || pin.dataset.step === '10'));
-  const screen = async () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
-    requestAnimationFrame(() => resolve([...document.querySelectorAll('.erm-pin')].map(pin =>
-      [pin.dataset.id, pin.style.transform]))))));
+  // Repainting reuses focused buttons, so compare pins by identity and check the selected step separately.
+  // 地图重绘会复用已有按钮来保留焦点。逐个核对标记位置，并单独检查当前步骤能否点到。
+  const screen = async () => {
+    await page.locator('.erm-pin[data-id="step:9"]').waitFor();
+    const markers = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return [...document.querySelectorAll('.erm-pin')].map(pin => {
+        const box = pin.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return {
+          id: pin.dataset.id, kind: pin.dataset.kind, position: pin.style.transform,
+          pressed: pin.getAttribute('aria-pressed') === 'true',
+          visible: pin.classList.contains('erm-named') || pin.dataset.step === '10',
+          front: pin.contains(hit),
+        };
+      });
+    });
+    const active = markers.filter(pin => pin.pressed);
+    assert.deepEqual(active.map(pin => pin.id), ['step:9']);
+    assert(active[0].visible && active[0].front, 'The current step must stay readable and clickable');
+    assert.equal(new Set(markers.map(pin => pin.id)).size, markers.length);
+    return markers.map(({id, kind, position}) => [id, kind, position]).sort(([a], [b]) => a.localeCompare(b));
+  };
   const original = await screen();
   await page.getByRole('button', {name: '查看石剑钥匙的取法'}).click();
   await byAction(page, 'preview').waitFor();
@@ -750,7 +766,6 @@ async function track(url) {
   await capture(page, 'reading-place');
   await strip.click();
   await page.getByText(/第 10 \/ 15 步/).waitFor();
-  await marker.waitFor();
   assert.deepEqual(await screen(), original, 'The original map must return at the same scale and position');
   await byAction(page, 'all').click();
   await page.getByRole('button', {name: '查看最后一步'}).click();

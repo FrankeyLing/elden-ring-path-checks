@@ -105,7 +105,7 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
     ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
   );
-  const keep = ['1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(version);
+  const keep = ['1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(version);
   const coast = keep || version === '1.0.0-alpha.36';
   if (coast) cases.push(
     ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave', 'grace_limgrave_main_church_of_dragon_communion', true],
@@ -121,7 +121,7 @@ function checkSeals(graph, book, world, budget, version) {
         'grace_leyndell_royal_capital_main_' + end, false, ['flag:1045520500']]);
     }
   }
-  const sellia = ['1.0.0-alpha.39', '1.0.0-alpha.40'].includes(version);
+  const sellia = ['1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(version);
   if (sellia) {
     cases.push(
       ['flag:1045520500', '王城入口', 'grace_avenue_balcony', 'grace_east_capital_rampart'],
@@ -135,7 +135,7 @@ function checkSeals(graph, book, world, budget, version) {
   }
   assert.equal(all.size, sellia ? 35 : keep ? 33 : coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
-  if (version === '1.0.0-alpha.40') {
+  if (['1.0.0-alpha.40', '1.0.0-alpha.41'].includes(version)) {
     const west = 'grace_rauh_ancient_ruins_west', church = 'grace_church_of_bud_main_entrance';
     const ruins = 'grace_scadu_altus_moorth_ruins', village = 'grace_scadu_altus_bonny_village';
     for (const [from, to, meters] of [[west, church, 671], [church, west, 671], [ruins, village, 367]]) {
@@ -149,7 +149,7 @@ function checkSeals(graph, book, world, budget, version) {
     assert(!book.waypoints.directions.some(([a, b]) => a === village && b === ruins), ruins);
     assert.match(book.notices[book.pairs[ruins][village]], /六处单向跳落.*14\.5 米.*下马.*补满生命/);
   }
-  if (['1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(version)) {
+  if (['1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(version)) {
     // The lift has two surveyed walks. Each drop has a landing only in the downhill direction.
     // 升降机往返各有实测线路。两处跳落只核准了下行方向的落点。
     const well = 'grace_siofra_well_depths', bank = 'grace_siofra_river_bank';
@@ -183,6 +183,9 @@ function checkSeals(graph, book, world, budget, version) {
       assert(!directed.has(end + '>' + start));
     }
   }
+  if (version === '1.0.0-alpha.41')
+    cases.push(['flag:1045520500', '王城入口', 'grace_avenue_balcony',
+      'grace_leyndell_royal_capital_main_lower_capital_church']);
   for (const [flag, label, a, b, oneWay, preceding = []] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
     const required = [...preceding, flag];
@@ -264,7 +267,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   }
   // The ledge north of Moorth Ruins permits a descent only. The return retains its place names.
   // 穆斯废墟北侧的岩台只能向下跳，返程保留地名参考。
-  if (['1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(programVersion)) oneWay.add('grace-7d267deee6ca91');
+  if (['1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(programVersion)) oneWay.add('grace-7d267deee6ca91');
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
@@ -272,7 +275,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(!links.has(id) && /\p{Script=Han}/u.test(name), id);
     links.set(id, new Set());
   }
-  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(programVersion) ? openDetours(links, directions) : undefined;
+  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(programVersion) ? openDetours(links, directions) : undefined;
   const detours = {main: 0, shadow: 0};
   for (const [a, b] of edges) {
     assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
@@ -293,7 +296,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     links.get(a).add(b);
   }
   const preview = mixed ? previewLinks(graph, book, world, fulfilled, ids) : undefined;
-  const partial = ['1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40'].includes(programVersion);
+  const partial = ['1.0.0-alpha.37', '1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41'].includes(programVersion);
   let viaLandmark = 0, conditionalGuides = 0, conditionalReferences = 0;
   const guides = {main: 0, shadow: 0};
   const withRequirements = {main: 0, shadow: 0};

@@ -63,6 +63,31 @@ function fixture(kind) {
   return {walk, source, approval: {origin, meters: 6, proof}};
 }
 
+test('pickup ladders require the surveyed approach, signed descent and player facing', () => {
+  const row = fixture('native_transfer');
+  const {walk, source, approval} = row;
+  walk.origin = source.origin = approval.origin = 'grace_altus_plateau_main_shaded_castle_inner_gate';
+  walk.parts[1].points[0] = [4.0508, -7.4743, .0014];
+  walk.parts[1].points[1] = source.parts[1].points[1] = [7, -7.4743, 0];
+  walk.guide.relief = 7;
+  walk.receipt.gaps[0] = {reason: 'ladder', detail: '在梯顶正对梯子站好。出现攀爬提示后，沿梯子向下约 7.47 米。'};
+  walk.guide.steps[1][4] = '在梯顶朝东站好，出现攀爬提示后，沿梯子下行约 7 米。';
+  Object.assign(approval.proof.links[0], {kind: 'ladder', rise: -7.4743});
+  const check = r => checkTrace(r.walk, r.source, {}, r.approval);
+  assert.deepEqual(check(row), {rebuilt: 1, jumps: 0, seams: 0, ladders: 1});
+  for (const mutate of [
+    r => r.approval.proof.links[0].reverse = true,
+    r => r.walk.parts[1].points[0][0] += .01,
+    r => r.source.receipt.gaps[0].reason = 'map_edge',
+    r => r.walk.receipt.gaps[0].detail = '从梯顶跳下去。',
+    r => r.walk.guide.steps[1][4] = r.walk.guide.steps[1][4].replace('东', '西'),
+  ]) {
+    const copy = structuredClone(row);
+    mutate(copy);
+    assert.throws(() => check(copy));
+  }
+});
+
 test('the review binds the original bytes, displayed route and connection evidence together', async () => {
   const {approval} = fixture('native_transfer');
   const before = new Map([[key, {origin, sha256: 'old'}]]);
