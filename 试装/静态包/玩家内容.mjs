@@ -316,7 +316,15 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
   for (const key of keys) {
     if (key === 'catalog' && table) continue;
-    if (['catalog', 'featured', 'grace-walks'].includes(key) || key.startsWith('maps/')) {
+    if (key === 'grace-walks') {
+      const {restrictions, ...walks} = await edition.registry(key);
+      assert.deepEqual(walks, await old.registry(key), key);
+      // Older editions predate the reviewed restrictions. Every added entry is covered by this digest.
+      // 早期版本没有通行条件表。带表的版本必须逐项符合复核时的内容摘要。
+      if (restrictions !== undefined) assert.equal(await digest(Buffer.from(JSON.stringify(restrictions))),
+        'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
+    }
+    if (['catalog', 'featured'].includes(key) || key.startsWith('maps/')) {
       assert.equal(Buffer.compare(await edition.resource(key), await old.resource(key)), 0, key);
     }
   }

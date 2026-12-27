@@ -292,6 +292,17 @@ async function graces(url) {
   await capture(page, 'march');
   await page.goto(url + '?walk=grace-0021d0e56940eb');
   await page.getByRole('button', {name: /陨石坑已出现/}).click();
+  const edition = await openEdition(key => readFileSync(join(pack, key)), site.configuration.pin);
+  const book = await edition.registry('grace-walks');
+  if (book.restrictions) {
+    const [variant] = book.crater['grace-0021d0e56940eb'];
+    assert.deepEqual(book.restrictions.gates[variant], ['flag:1050390201']);
+    const confirm = byAction(page, 'seal');
+    await confirm.waitFor();
+    assert.equal(await byAction(page, 'step').count(), 0);
+    await confirm.click();
+    report.cases.push('sellia-seal');
+  }
   await byAction(page, 'step').waitFor();
   assert.match(await page.locator('#page').innerText(), /3654 米/);
   await capture(page, 'crater');

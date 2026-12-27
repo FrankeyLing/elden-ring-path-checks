@@ -3,9 +3,9 @@ import {createHash} from 'node:crypto';
 import {graceSchema} from '../版本.mjs';
 import {readFile, realpath} from 'node:fs/promises';
 
-const [expected, offline, same, dual] = process.argv.slice(2);
-assert(process.argv.length === 6 && /^[a-f0-9]{64}$/.test(expected),
-  'Expected MANIFEST_SHA256 WINDOWS_REPORT LOCAL_REPORT DUAL_REPORT');
+const [expected, offline, same, dual, audienceName = 'internal'] = process.argv.slice(2);
+assert([6, 7].includes(process.argv.length) && ['public', 'internal'].includes(audienceName) && /^[a-f0-9]{64}$/.test(expected),
+  'Expected MANIFEST_SHA256 WINDOWS_REPORT LOCAL_REPORT DUAL_REPORT [internal|public]');
 const files = await Promise.all([offline, same, dual].map(path => realpath(path)));
 assert.equal(new Set(files).size, files.length, 'Reports must be independent');
 const hashes = [];
@@ -36,7 +36,7 @@ const hosted = await load(files[2], 'dual');
 const {parity, webDigest} = windows;
 const {programVersion, audience, manifest} = parity.pin;
 assert.match(programVersion, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
-assert.equal(audience, 'internal');
+assert.equal(audience, audienceName);
 assert(Number.isSafeInteger(manifest.size) && manifest.size > 0);
 const historical = /^1\.0\.0-alpha\.(?:[1-9]|1\d|20)$/.test(programVersion);
 if (graceSchema(programVersion) === 'grace-notes@2') assert.match(parity.graceLabels, /^[a-f0-9]{64}$/);
