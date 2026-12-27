@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {digest} from '@elden-ring-path/program/release';
+
+// Independent measurements cover the entire projected registry, including every original label.
+// 独立核验覆盖投影后的整份登记表，也包括每个原有名称。
+const approved = {
+  'player-guide': '12ae4c6079d2bc0dcbf6347a0fe1499e0d5d02c4249a41e5c49120251244383e',
+  catalog: '4178ed91f2f6c02baf47920d2f53262eb7baa636e6bfac07c4d3206dfeca8d08',
+  'grace-walks': 'edce1dbd2cf6cecd7d659202d145a5ca5dd2d7e5d8d27c8a7c82af110619c7a5',
+};
+
+export async function checkRegistration(edition) {
+  for (const [name, expected] of Object.entries(approved)) {
+    assert.equal(await digest(await edition.resource(name)), expected, name);
+  }
+}
+
+// Restore only the fields checked above so earlier reviews can run against their original coordinates.
+// 仅将已独立核验的位置字段还原到原图坐标，便于沿用原有目录审查。
+export function originalPositions(current, original, review) {
+  const notes = new Map(review.rows.map(({id, name, area, ...note}) => [id, note]));
+  const positions = new Map(original.graces.map(row => [row.id, row.position]));
+  const sites = new Map(original.sources.flatMap(s => s.sites.map(row => [row.siteId, row.position])));
+  const graces = current.graces.map(({note, ...row}) => {
+    const saved = notes.get(row.id);
+    return {...row, position: positions.get(row.id), ...(saved && {note: saved})};
+  });
+  const sources = current.sources.map(source => ({...source, sites: source.sites.map(row =>
+    ({...row, position: sites.get(row.siteId)}))}));
+  return {...current, graces, sources};
+}
+
+// Pin the ordered batch of trace digests and support floors. The public checks store no private survey.
+// 按编号核对整批轨迹摘要、支撑面和换层动作。公开检测仓只保存核准摘要。
+export async function measuredPassages(edition, originals, previous) {
+  await checkRegistration(edition);
+  const book = await edition.registry('grace-walks');
+  const records = [], changes = [];
+  for (const id of Object.keys(book.routes).sort()) {
+    if (originals.has(id) || previous.has(id)) continue;
+    const [from, to, meters, relief] = book.routes[id];
+    const walk = await edition.route(id, from);
+    const proof = await edition.connection(id, from);
+    const floors = proof.parts.map(p => p.floor);
+    const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}) => {
+      assert(forward === true && reverse === false && meters === 0, id);
+      assert(Math.abs(Math.round(rise * 10000) / 10000 - rise) < 1e-9, id);
+      return [kind, String(Math.round(rise * 10000)), offsetY];
+    });
+    records.push([id, proof.digest, floors, links]);
+    const parts = walk.parts.map(({points}, i) =>
+      [floors[i], points.length, walk.guide.steps.filter(step => step[0] === i).length]);
+    // Infer each translation from the two landings, then compare the batch with the native transforms.
+    // 用入口两侧的落脚点推算坐标平移量，再与原始场景变换表逐批核对。
+    const offsets = proof.links.map(({kind}, index) => {
+      if (kind !== 'map_edge' || floors[index] === floors[index + 1]) return null;
+      const end = walk.parts[index].points.at(-1), start = walk.parts[index + 1].points[0];
+      const shift = start.map((n, axis) => Math.round(n - end[axis]) || 0);
+      changes.push([id, index, ...shift]);
+      return shift;
+    });
+    const crossMap = proof.links.some((link, i) => offsets[i] || link.kind !== 'map_edge');
+    previous.set(id, {from, to, meters, relief, parts, links: proof.links, offsets, crossMap, sha256: proof.digest});
+  }
+  assert.equal(changes.length, 24);
+  assert.equal(await digest(Buffer.from(JSON.stringify(changes))),
+    '93160711cb34750e6015c7cb34dcb33a0e70cbea4bacf6cae2c03cb82c15cc51', 'passage translations');
+  assert.equal(records.length, 45);
+  assert.equal(await digest(Buffer.from(JSON.stringify(records))),
+    'cb764f492fce943187ae892e85de4347111bab15917b94533ee4e6323e998579', 'passage evidence');
+  return previous;
+}

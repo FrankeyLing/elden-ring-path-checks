@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {openFootpaths} from '@elden-ring-path/program/journey';
+import {openTrial} from '../../辅助/试装.mjs';
+import {coverage} from './闭包.mjs';
+import {checkRoads, replay} from './行程.mjs';
+
+const [pack, sha256, output] = process.argv.slice(2);
+assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
+const edition = await openTrial(pack, sha256, {audience: 'public'});
+assert.equal(edition.version.manifest, sha256);
+const catalog = await edition.registry('catalog');
+const book = await edition.registry('grace-walks');
+const planes = ['M00', 'M01', 'M10'];
+const mapped = catalog.graces.filter(g => g.position);
+const sites = catalog.sources.flatMap(s => s.sites);
+assert.equal(new Set(sites.map(s => s.siteId)).size, sites.length);
+assert.deepEqual(new Set([...mapped, ...sites].map(x => x.position.layer)), new Set(planes));
+
+// Retain the four field reports regardless of whether future maps resolve them.
+// 保留四个实测案例，后续版本打通路线时也照常重放。
+const shore = 'grace_liurnia_of_the_lakes_main_liurnia_lake_shore';
+const tower = 'grace_caelid_greyoll_s_dragonbarrow_lennes_rise';
+const controls = [[shore, 'grace_stormveil_castle_main_gateside_chamber'], [shore, 'grace_gatefront'],
+  [tower, 'grace_gatefront'], [tower, 'grace_church_of_plague']];
+
+function samples(layer, net, graph, graces, places) {
+  const cases = new Map();
+  function add(from, to, test) {
+    if (from === to) return;
+    const key = from + '/' + to;
+    if (!cases.has(key) || cases.get(key).test === 'stratified') cases.set(key, {from, to, test});
+  }
+  if (layer === 'M00') {
+    for (const [from, to] of controls) {
+      assert(graces.has(from) && graces.has(to));
+      add(from, to, 'reported');
+    }
+  }
+  for (const level of ['recorded', 'here', 'terrain', 'gate']) {
+    const site = [...places.values()].find(({access: a}) => {
+      if (level === 'terrain') return a.level === 'walk' && book.restrictions.terrain[a.routeId];
+      if (level === 'gate') return a.level === 'walk' && !book.restrictions.terrain[a.routeId] &&
+        book.restrictions.gates[a.routeId];
+      return a.level === level;
+    });
+    if (site) {
+      add(site.access.origin, site.siteId, level);
+      add(site.siteId, site.access.origin, level);
+    }
+  }
+
+  // Sample both directions and every kind of destination, including unreachable ones.
+  // 抽查两个方向、两类终点，并保留无法到达的样本。
+  const types = [[...graces], [...net.endpoints()].filter(id => places.has(id))];
+  const grouped = Map.groupBy(types[1], id => places.get(id).access.origin);
+  for (const {from, to, conditions} of net.roads()) {
+    if (conditions?.length || !grouped.has(from) || !grouped.has(to)) continue;
+    const source = grouped.get(from).find(id => graph.descendants(graph.group.get(id)).has(graph.group.get(from)));
+    const after = graph.descendants(graph.group.get(to));
+    const target = grouped.get(to).find(id => after.has(graph.group.get(id)));
+    if (source && target) {
+      add(source, target, 'passage');
+      break;
+    }
+  }
+  const seed = parseInt(sha256.slice(0, 8), 16);
+  for (const starts of types) {
+    for (let i = 0; i < Math.min(4, starts.length); i++) {
+      const from = starts[(seed + Math.floor(i * starts.length / 4)) % starts.length];
+      const reached = graph.descendants(graph.group.get(from));
+      for (const targets of types) {
+        for (const available of [true, false]) {
+          const to = targets.find(id => id !== from && reached.has(graph.group.get(id)) === available);
+          if (to) add(from, to, 'stratified');
+        }
+      }
+      if (!places.has(from)) continue;
+      const origin = places.get(from).access.origin;
+      const neighbour = grouped.get(origin).find(id => id !== from &&
+        reached.has(graph.group.get(id)) && net.walk(from, id, new Set()).roads?.every(e => e.to !== origin));
+      if (neighbour) add(from, neighbour, 'junction');
+    }
+  }
+  return [...cases.values()].sort((a, b) => a.from.localeCompare(b.from));
+}
+
+async function inspect(layer) {
+  const graces = new Set(mapped.filter(g => g.position.layer === layer).map(g => g.id));
+  const places = new Map(sites.filter(s => s.position.layer === layer).map(s => [s.siteId, s]));
+  const net = await openFootpaths(edition, layer);
+  const {roads, counts} = checkRoads(net, graces, places, book);
+  const {graph, totals, componentsWithEndpoints} = coverage(net, graces, places);
+  const check = replay(edition, roads, places);
+  const results = [];
+  for (const sample of samples(layer, net, graph, graces, places)) {
+    const {from, to} = sample;
+    const source = graph.group.get(from), target = graph.group.get(to);
+    const missing = source === undefined || target === undefined;
+    const expected = missing ? 'missing' : graph.descendants(source).has(target) ? 'available' : 'blocked';
+    const result = net.walk(from, to, new Set());
+    assert.equal(result.state, expected, from + ' → ' + to);
+    const travel = result.state === 'available' ? await check(from, to, result) : {};
+    if (sample.test === 'passage') assert(travel.switches > 0, from + ' → ' + to);
+    results.push({...sample, state: result.state, ...travel});
+  }
+  const excluded = [...places.values()].filter(s => s.access.level === 'recorded').length;
+  const terrain = graces.size + places.size - counts.endpoints - excluded;
+  return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts,
+    components: graph.components, componentsWithEndpoints, totals, samples: results};
+}
+
+const report = {version: edition.version, terrain: 'default', fulfilled: [], sites: sites.length,
+  mappedGraces: mapped.length, unlocatedGraces: catalog.graces.filter(g => !g.position).map(g => g.id), layers: {}};
+for (const layer of planes) {
+  report.layers[layer] = await inspect(layer);
+  console.log(layer, report.layers[layer].endpoints, report.layers[layer].samples.length);
+}
+await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});

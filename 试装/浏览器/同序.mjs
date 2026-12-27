@@ -25,7 +25,7 @@ function progressEvidence(bytes, snapshotId) {
 
 // Compare visible labels, accessible names and permitted actions in the original display order.
 // 按显示顺序比较赐福说明、读屏名称和可用操作。
-async function graceLabels(page) {
+async function graceLabels(page, version) {
   const rows = await page.locator('#page .grace-row').evaluateAll(list => list.map(row => {
     const action = key => row.querySelector('[data-action="' + key + '"]');
     const origin = action('origin'), pin = action('locate');
@@ -35,7 +35,7 @@ async function graceLabels(page) {
   }));
   assert.equal(rows.length, 610);
   assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
-  assert.equal(rows.filter(row => row.disabled).length, 200);
+  assert.equal(rows.filter(row => row.disabled).length, version === '1.0.0-alpha.29' ? 191 : 200);
   const names = new Set(), repeated = new Set();
   for (const row of rows) {
     if (names.has(row.name)) repeated.add(row.name);
@@ -113,7 +113,7 @@ export async function recordParity({url, open, pin, snapshotId}) {
       await all.click();
       await page.locator('#page [role="status"]').filter({hasText: '共 610 处'}).waitFor();
     }
-    result.graceLabels = await graceLabels(page);
+    result.graceLabels = await graceLabels(page, pin.programVersion);
   }
   for (const id of ['grace_first_step', 'grace_caelem_ruins']) {
     const toggle = action('lit', id);

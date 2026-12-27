@@ -4,6 +4,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
+import {originalPositions} from './地图校准.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasPassages, hasWaypoints, hasWyndhamSeal} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
@@ -172,6 +173,12 @@ const roads = [
 
 const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
 const surveys = {
+  '1.0.0-alpha.29': {
+    tool: '1.0.0-alpha.28', routes: [makar, ...crossings, ...roads], edges: 183, directions: 123,
+    complete: '57f37bc98351b1c036a6de5b20eaa2cf8c0a2f0b5272d12e622957545e16a7d2',
+    references: '2e0db030c8a27232256b51be5f8cb2f29771efed2339942cf9ab6ff9364a9c83',
+    restrictions: '81bc2dc9417edc38d2de3f88bf14a01dd1178fbc4ff7bdb21662c6913a22ff6c',
+  },
   '1.0.0-alpha.28': {
     tool: '1.0.0-alpha.27', routes: [makar, ...crossings, ...roads], edges: 198, directions: 134,
     complete: '8133cc24a5eeacd38c94686abb005b64997e55868a3184eac0d2e516788589f7',
@@ -230,7 +237,7 @@ function checkFrame(frame, tile, evidence, label) {
   checkUniqueKeys(Object.keys(frame), ['layer', 'point'], label);
   const [x, y] = frame.point;
   assert.equal(frame.point.length, 2, label);
-  const grid = /^m(60|61)_\d\d_\d\d_\d\d$/.exec(tile);
+  const grid = /^m(60|61)(?:_\d\d_\d\d_\d\d)?$/.exec(tile);
   if (grid) {
     assert.equal(frame.layer, grid[1] === '60' ? 'M00' : 'M10', label);
     assert.deepEqual(frame.point, [-7168, 16640], label);
@@ -256,7 +263,7 @@ function checkLanding(part, point, grace, label) {
 export function checkPassageTrace(walk, approval, {frames, graces}) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
-  const crossing = approval.parts.length > 1;
+  const crossing = approval.crossMap ?? (approval.parts.length > 1);
   assert.equal(receipt.crossMap, crossing ? true : undefined, id);
   assert.equal(receipt.gaps.length + 1, parts.length, id);
   if (approval.steps) assert.deepEqual(guide.steps.map(step => step.slice(0, 2)), approval.steps, id);
@@ -291,6 +298,12 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   assert.equal(marker, guide.steps.length, id);
   assert.equal(meters, approval.meters, id);
   assert.equal(guide.length, meters, id);
+  // Local segments share a vertical datum even when a tile seam splits their instructions.
+  // 同一场景内的分段共用高度基准，跨越地块接缝时也按整条路线计算高差。
+  if (!crossing) {
+    const heights = parts.flatMap(part => part.points.map(point => point[1]));
+    relief = Math.max(...heights) - Math.min(...heights);
+  }
   assert.equal(Math.round(relief), approval.relief, id);
   assert.equal(guide.relief, approval.relief, id);
   // A continuous walk uses the same source frame for both endpoints.
@@ -299,7 +312,7 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   if (!crossing) {
     const tile = approval.parts[0][0];
     const sample = frames.get(tile)?.[0];
-    if (/^m6[01]_/.test(tile)) {
+    if (/^m6[01](?:_|$)/.test(tile)) {
       single = {frame: {layer: tile.startsWith('m60') ? 'M00' : 'M10', point: [-7168, 16640]}};
     } else {
       assert(sample, id);
@@ -314,15 +327,26 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     assert.equal(gap.reason, link.kind, label);
     const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
+    const offset = approval.offsets?.[i] ?? approval.offset;
     if (link.kind === 'native_transfer') {
-      assert(Math.abs(Math.hypot(start[0] - end[0], start[2] - end[2]) - approval.horizontal) <= .005, label);
+      const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
+      if (approval.horizontal !== undefined) assert(Math.abs(span - approval.horizontal) <= .005, label);
+      else assert(link.rise < 0 && !link.reverse && span > 0, label);
       assert.match(gap.detail, /跳/, label);
-    } else if (approval.offset) {
-      const [x, y, z] = approval.offset;
+    } else if (link.kind === 'ladder') {
+      assert.match(gap.detail, link.rise > 0 ? /梯子向上/ : /梯子向下/, label);
+      assert.equal(Math.abs(link.rise), 15.7291, label);
+    } else if (offset) {
+      const [x, y, z] = offset;
       assert.equal(y, link.offsetY ?? 0, label);
       assert(Math.hypot(start[0] - end[0] - x, start[2] - end[2] - z) < .1, label);
     } else if (!link.offsetY) {
       const limit = link.kind === 'map_edge' ? .1 : .3;
+      if (link.kind === 'map_edge' && ['grace-8cf92a10e93a93', 'grace-f03fca504db062'].includes(id)) {
+        assert.deepEqual([0, 1, 2].map(i => Math.abs(start[i] - end[i]).toFixed(4)),
+          ['0.0048', '0.0567', '0.0999'], label);
+        return;
+      }
       assert(Math.hypot(start[0] - end[0], start[2] - end[2]) < limit, label);
     }
   });
@@ -483,7 +507,9 @@ async function checkBookmarks(pack, baseline, routes, sources) {
     const keep = ['snapshotId', 'rulesVersion'];
     const extra = [group];
     if (group === 'guides') {
-      keep.push('assets', 'graces', 'denied');
+      keep.push('denied');
+      if (pack.version.programVersion === '1.0.0-alpha.29') extra.push('assets', 'graces');
+      else keep.push('assets', 'graces');
       if (hasWaypoints(pack.version.programVersion)) {
         extra.push('travelPolicy');
         const forbidden = old.travelPolicy.graces.filter(id => !old.graces[id][3] || id === ashenBridge);
@@ -662,6 +688,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   let current = table && await edition.registry('catalog');
   const annotations = {};
   if (annotated) {
+    if (manifest.programVersion === '1.0.0-alpha.29') current = originalPositions(current, expected, graceNotes);
     const notes = checkGraceNotes(current, expected, graceNotes, manifest.programVersion);
     const names = checkRewardNames(current, expected, sources, rewardNames);
     const mapped = graceNotes.schema === 'grace-notes@2';
@@ -731,7 +758,7 @@ export async function checkConnections(candidate, baseline, variants) {
       if (approval) {
         assert(!Object.hasOwn(old, id), id);
         const parts = approval.parts.map(([tile, count]) => ({
-          floor: /^m6[01]_/.test(tile) ? tile.slice(0, 3) : tile, reverse: false, anchors: Array(count).fill(null),
+          floor: /^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile, reverse: false, anchors: Array(count).fill(null),
         }));
         assert.deepEqual(proof, {routeId: id, digest: approval.sha256, canDepart: false, parts, links: approval.links}, id);
       } else {

@@ -54,7 +54,7 @@ export async function verifyItinerary(open, url, report, capture) {
   await action('grace-layer', 'all').click();
   await count(610);
   await served.click();
-  const origins = await page.locator('html').getAttribute('data-program') === '1.0.0-alpha.28' ? 10 : 8;
+  const origins = ['1.0.0-alpha.28', '1.0.0-alpha.29'].includes(await page.locator('html').getAttribute('data-program')) ? 10 : 8;
   await count(origins);
   const choices = await action('origin').allInnerTexts();
   assert.equal(choices.length, origins);
@@ -74,5 +74,24 @@ export async function verifyItinerary(open, url, report, capture) {
   await action('mode', 'walk').filter({hasText: '步行 38 米'}).waitFor();
   await checkTarget(bridge);
   report.cases.push('itinerary-pickup', 'itinerary-walking-origins');
+  // Claiming an item must preserve the chosen start and the exact destination on reload.
+  // 领取后刷新页面，核对原起点和选定的那处取物点都没有改变。
+  await action('mode', 'walk').click();
+  await panel.getByRole('button', {name: '查看最后一步'}).click();
+  const claim = action('claim');
+  await claim.waitFor();
+  const before = page.url();
+  await claim.click();
+  const undo = panel.getByRole('button', {name: '撤销领取'});
+  await undo.waitFor();
+  assert.equal(page.url(), before);
+  await page.reload();
+  await undo.waitFor();
+  assert.equal(page.url(), before);
+  assert.deepEqual(['from', 'item', 'site'].map(query), [bridge, resin, pickup]);
+  await undo.click();
+  await panel.getByRole('button', {name: '已拿到物品'}).waitFor();
+  assert.equal(page.url(), before);
+  report.cases.push('claim-preserves-journey');
   await page.close();
 }

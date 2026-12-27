@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import * as journey from '@elden-ring-path/program/journey';
+
+export function checkRoads(net, graces, sites, book) {
+  const {gates, terrain, returns = {}} = book.restrictions;
+  const endpoints = new Set(net.endpoints()), walks = new Map();
+  const expected = new Set(graces);
+  for (const [id, {access}] of sites) {
+    const {level, origin, routeId} = access;
+    if (level === 'recorded' || terrain[routeId]) continue;
+    assert(graces.has(origin), id);
+    expected.add(id);
+    if (level === 'walk') {
+      if (walks.has(routeId)) assert.equal(walks.get(routeId), origin, routeId);
+      walks.set(routeId, origin);
+    } else assert.equal(level, 'here');
+  }
+  assert.deepEqual(endpoints, expected);
+
+  // An internal node cannot join two different graces, even at the same coordinates.
+  // 同一岔口只能属于一个出发赐福，坐标一致的其他赐福必须经过登记通道。
+  const owners = new Map(), roads = new Map();
+  function bind(node, origin) {
+    if (graces.has(node)) return assert.equal(node, origin);
+    assert(!sites.has(node), node);
+    if (!owners.has(node)) owners.set(node, origin);
+    assert.equal(owners.get(node), origin, node);
+  }
+  let closed = 0;
+  for (const road of net.roads()) {
+    const {id, from, to, cost, risk, segment, reverseOf, conditions = []} = road;
+    assert(!roads.has(id) && from !== to && !road.unlock, id);
+    assert(Number.isFinite(cost) && cost >= 0 && risk === 0, id);
+    roads.set(id, road);
+    if (conditions.length) closed++;
+    if (segment) {
+      const {routeId, origin, first, last} = segment;
+      assert.equal(walks.get(routeId), origin, id);
+      assert([first, last].every(i => Number.isInteger(i) && i >= 0) && first !== last, id);
+      assert.deepEqual(conditions, gates[routeId] ?? [], id);
+      bind(from, origin);
+      bind(to, origin);
+    } else if (graces.has(from) && graces.has(to)) {
+      const key = reverseOf ?? id;
+      assert(!book.crater[key], id);
+      const [a, b, meters] = book.routes[key];
+      assert.deepEqual([from, to, cost], reverseOf ? [b, a, returns[key]] : [a, b, meters], id);
+      assert.deepEqual(conditions, gates[key] ?? [], id);
+    } else {
+      const leaving = sites.has(from);
+      const [site, node] = leaving ? [from, to] : [to, from];
+      assert(endpoints.has(site) && sites.has(site), id);
+      const {origin, routeId, level} = sites.get(site).access;
+      assert.equal(id, (leaving ? 'leave:' : 'arrive:') + site);
+      assert.equal(cost, 0, id);
+      assert.deepEqual(conditions, gates[routeId] ?? [], id);
+      if (level === 'here') assert.equal(node, origin, site);
+      bind(node, origin);
+    }
+  }
+  // Compare against the registry to catch passages omitted during graph construction.
+  // 逐条比对登记通道，避免遗漏的通道在建图时就被排除在核验之外。
+  for (const [id, [from, to]] of Object.entries(book.routes)) {
+    if (book.crater[id] || !graces.has(from) || !graces.has(to)) continue;
+    assert(roads.has(id), id);
+    if (Object.hasOwn(returns, id)) assert.equal(roads.get('return:' + id)?.reverseOf, id);
+  }
+  for (const id of endpoints) {
+    if (!sites.has(id)) continue;
+    const arrival = roads.get('arrive:' + id), departure = roads.get('leave:' + id);
+    assert(arrival, id);
+    if (departure) assert.equal(departure.to, arrival.from, id);
+    if (sites.get(id).access.level === 'here') assert(departure, id);
+  }
+  return {roads, counts: {endpoints: endpoints.size, junctions: owners.size, roads: roads.size, closed}};
+}
+
+function equalMeters(actual, expected, id) {
+  assert(Math.abs(actual - expected) < 1e-7, id + ' meters');
+}
+
+// Recompute each leg from the original points and each recorded transition in order.
+// 逐段回读原有路点与跨层动作，沿实际通行方向重算步行距离。
+function measure({stops, evidence}, first, last) {
+  const direction = Math.sign(last - first);
+  assert(stops[first] && stops[last] && direction);
+  if (direction < 0) assert(evidence.canDepart);
+  let distance = 0;
+  for (let i = first; i !== last; i += direction) {
+    const a = stops[i], b = stops[i + direction];
+    if (a.part === b.part) {
+      if (direction < 0) assert(evidence.parts[a.part].reverse);
+      distance += Math.hypot(...a.position.map((v, j) => v - b.position[j]));
+    } else {
+      const link = evidence.links[Math.min(a.part, b.part)];
+      assert(direction > 0 ? link.forward : link.reverse);
+      distance += link.meters;
+    }
+  }
+  return distance;
+}
+
+export function replay(edition, roads, sites) {
+  const tracks = new Map();
+  async function pickup(routeId, origin) {
+    if (!tracks.has(routeId)) tracks.set(routeId, await journey.readTrack(edition, routeId, origin));
+    return tracks.get(routeId);
+  }
+  return async function verify(from, to, result) {
+    let node = from, meters = 0, switches = 0, reversed = 0;
+    const turns = new Map();
+    function join(nodeId, origin, track, index) {
+      if (!index) return assert.equal(nodeId, origin);
+      const stop = track.stops[index];
+      const support = stop.key ?? [track.trace.id, index];
+      const anchor = [origin, support, stop.position];
+      if (turns.has(nodeId)) assert.deepEqual(turns.get(nodeId), anchor, nodeId);
+      else turns.set(nodeId, anchor);
+    }
+    for (const edge of result.roads) {
+      const {id, segment, reverseOf} = edge;
+      assert.equal(edge.from, node);
+      assert.equal(edge.kind, 'walk');
+      const road = roads.get(id);
+      assert(road && !road.conditions?.length, id);
+      assert.deepEqual(edge, {...road, kind: 'walk'}, id);
+      if (segment) {
+        const {routeId, origin, first, last} = segment;
+        const track = await pickup(routeId, origin);
+        equalMeters(edge.cost, measure(track, first, last), id);
+        join(edge.from, origin, track, first);
+        join(edge.to, origin, track, last);
+        if (first > last) reversed++;
+      } else if (sites.has(edge.from) || sites.has(edge.to)) {
+        const leave = sites.has(edge.from);
+        const {access} = sites.get(leave ? edge.from : edge.to);
+        if (access.level === 'walk') {
+          const track = await pickup(access.routeId, access.origin);
+          if (leave) assert(track.evidence.canDepart, id);
+          join(leave ? edge.to : edge.from, access.origin, track, track.stops.length - 1);
+        }
+      } else {
+        const leg = await journey.readLeg(edition, reverseOf ?? id, edge.from, edge.to, !!reverseOf);
+        assert.equal(leg.guide.length, edge.cost, id);
+        if (reverseOf) reversed++;
+        switches++;
+      }
+      node = edge.to;
+      meters += edge.cost;
+    }
+    assert.equal(node, to);
+    equalMeters(result.meters, meters, from + ' → ' + to);
+    const ids = result.roads.map(edge => edge.id);
+    return {meters, roads: ids, switches, reversed};
+  };
+}

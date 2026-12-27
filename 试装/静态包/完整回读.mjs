@@ -5,6 +5,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
+import {measuredPassages} from './地图校准.mjs';
 import {approvedPassages, checkPassageTrace, checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
@@ -87,6 +88,9 @@ async function openPack(root, hash, bytes, projected) {
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
   const passages = projected ? approvedPassages(manifest) : new Map();
+  if (projected && manifest.programVersion === '1.0.0-alpha.29') {
+    await measuredPassages(edition, originals, passages);
+  }
   const entries = new Map();
   for (const [name, ref] of Object.entries(manifest.resources)) {
     if (!name.startsWith('routes/')) continue;
@@ -148,7 +152,7 @@ for (const [name, ref] of Object.entries(resources)) {
   }
 }
 const evidence = baseline ? await traceEvidence(baseline.edition, edition) : undefined;
-if (candidate.passages.size) evidence.graces = (await baseline.edition.registry('player-guide')).graces;
+if (candidate.passages.size) evidence.graces = (await edition.registry('player-guide')).graces;
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;

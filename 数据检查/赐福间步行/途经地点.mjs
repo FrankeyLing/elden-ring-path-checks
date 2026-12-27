@@ -2,12 +2,35 @@ import assert from 'node:assert/strict';
 import {travelBlock} from '@elden-ring-path/program/journey';
 import {ashenBridge, cave, missing} from './龙墓洞窟.mjs';
 
-export function checkTravel(graph, policy, mapped, budget) {
+// These measured positions retain their original travel restrictions.
+// 这九处赐福有了实测位置，传送资格沿用原来的限制。
+const locatedOnly = [
+  'grace_caelid_greyoll_s_dragonbarrow_isolated_merchant_shack',
+  'grace_east_capital_rampart',
+  'grace_fractured_marika',
+  'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart',
+  'grace_limgrave_main_artist_s_shack',
+  'grace_limgrave_weeping_peninsula_isolated_merchants_shack',
+  'grace_liurnia_of_the_lakes_main_artist_s_shack',
+  'grace_mountaintops_of_the_giants_flame_peak_fire_giant',
+  'grace_stormveil_castle_main_godrick_the_grafted',
+];
+
+export function checkTravel(graph, policy, mapped, budget, programVersion) {
   const {graces, noDeparture, noArrival, rule, rulesVersion} = policy;
   const modern = policy.scope === 'mapped-graces';
   const usable = new Set(mapped.map(g => g.id));
-  if (modern) assert(usable.delete(ashenBridge));
-  else {
+  assert.equal(usable.size, mapped.length, 'duplicate mapped grace');
+  if (programVersion === '1.0.0-alpha.29') {
+    assert(modern);
+    assert.equal(graces.length, 610);
+    assert.equal(usable.size, 419);
+    for (const id of locatedOnly) assert(usable.delete(id), id);
+  }
+  if (modern) {
+    assert(usable.delete(ashenBridge));
+    assert.equal(usable.size, 409);
+  } else {
     assert.equal(policy.scope, 'outdoor-trial');
     for (const id of noDeparture) usable.delete(id);
     assert.equal(usable.size, 177);
@@ -49,8 +72,11 @@ export function checkTravel(graph, policy, mapped, budget) {
 
 // Only direct walks from this particular world can join the reviewed references.
 // 只有当前地形和封印允许的步行段才能与参考地点接续。
-export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled}) {
+export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion}) {
   const {nodes, edges, directions = []} = book.waypoints;
+  // Two surveyed one-way walks retain a reference in the opposite direction.
+  // 两条实测单行路线只在反方向保留地点提示。
+  const oneWay = new Set(programVersion === '1.0.0-alpha.29' ? ['grace-cb178fb2005e3e', 'grace-a66cc8430dc676'] : []);
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
@@ -60,9 +86,17 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   }
   for (const [a, b] of edges) {
     assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
-    assert(!book.pairs[a]?.[b] && !book.pairs[b]?.[a], 'Conflicting reference ' + a + ' → ' + b);
+    assert(!book.pairs[a]?.[b], 'Conflicting reference ' + a + ' → ' + b);
+    const opposite = book.pairs[b]?.[a];
+    if (opposite) {
+      assert(oneWay.delete(opposite), 'Unexpected reverse reference ' + opposite);
+      assert.deepEqual(book.routes[opposite].slice(0, 2), [b, a]);
+      assert(!book.crater[opposite] && !book.restrictions.gates[opposite] &&
+        !book.restrictions.returns[opposite] && !book.restrictions.terrain[opposite], opposite);
+    }
     links.get(a).add(b);
   }
+  assert.equal(oneWay.size, 0, 'Missing reverse reference');
   for (const [a, b, text, requires] of directions) {
     assert(a !== b && links.has(a) && links.has(b) && !book.pairs[a]?.[b], a + ' → ' + b);
     assert(text && Array.isArray(requires) && requires.every(Boolean));

@@ -299,7 +299,7 @@ async function verify(world, fulfilled) {
   }
   let waypoints;
   if (book.waypoints) {
-    waypoints = checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled});
+    waypoints = checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion});
     const site = byGrace.get(cave.to).find(s => s.id === cave.site);
     const {walk} = pickup(site, cave.item, cave.from, world, fulfilled);
     assert.equal(walk.state, 'incomplete');
@@ -317,7 +317,7 @@ async function verify(world, fulfilled) {
 const report = {version, conditions: {}, mapped: ids.length, registered: catalog.graces.length, sites: sites.length,
   items: catalog.items.length, mapItems: new Set(sites.flatMap(s => s.items)).size, seals: [...seals], cases: {}};
 report.unlocated = catalog.graces.filter(g => !g.position).map(g => g.id);
-report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget);
+report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget, programVersion);
 report.neighbours = neighbours();
 for (const world of [undefined, 'intact', 'crater']) {
   report.conditions[world ?? 'default'] = checkConditions(world);

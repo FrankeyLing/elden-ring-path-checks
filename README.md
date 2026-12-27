@@ -6,6 +6,8 @@
 
 [重复实现与调用位置](重复实现.md)按原始脚本列出 17 组能力的输入、输出、调用方与复验入口。
 
+[取物地点之间的步行核验](数据检查/取物地点步行/可达率.mjs)会逐位面统计赐福和取物地点之间的有向点对，并用规划器复查抽到的行程。
+
 [步行可达率](数据检查/赐福间步行/可达率.md)按大陆统计赐福间的有向点对，并核对取物末段。检查器会逐项比较不同地形和封印状态下的结果，单列按地标前进和按文字指引换段的行程。[浏览器用例](试装/浏览器/途经地点.mjs)会从马卡尔赐福走到弃置棺材，复核沿途的升降机、换层提示和后续路线，并检查骑马跳跃、城门条件与中途传送。
 
 ## 四仓发布同步
@@ -55,7 +57,7 @@ python -I -B -m pip --python "$CHECK_PYTHON" install --no-cache-dir --no-compile
 "$CHECK_PYTHON" -I -B -X utf8 scripts/test_install.py --recipe "$RUINS/recipe.json" --config "$RUINS/config.json" --out "$NEW_OUTPUT"
 ```
 
-荒废废墟的示例配置对应 `@elden-ring-path/program` 版本 `1.0.0-alpha.28`。`PROGRAM_HOME` 应指向安装了该程序包的测试目录。制作报告前，维护者可用 `python -I -B scripts/check_release_candidate.py --scope fixture --print-revisions` 核对程序、工具和测试文件的摘要。王城试装使用 `--scope trial`。配置中的 `acceptanceRevisions` 必须来自独立核准的安装环境。准备与启用时，维护程序都会从候选文件重算路网、锚点和路线偏好的统计。
+荒废废墟的示例配置对应 `@elden-ring-path/program` 版本 `1.0.0-alpha.29`。`PROGRAM_HOME` 应指向安装了该程序包的测试目录。制作报告前，维护者可用 `python -I -B scripts/check_release_candidate.py --scope fixture --print-revisions` 核对程序、工具和测试文件的摘要。王城试装使用 `--scope trial`。配置中的 `acceptanceRevisions` 必须来自独立核准的安装环境。准备与启用时，维护程序都会从候选文件重算路网、锚点和路线偏好的统计。
 
 脚本先按外部配方生成封印样例，再用[独立预期](数据检查/盖利德/荒废废墟/托莉娜剑/封印与石门.json)核对耗钥匙和受阻位置。第二次制作只更换一个标记，便于核对版本和撤回范围。[签收反例](scripts/test_transaction.py)会同时删改报告中的用例与结果，检查维护程序能否在切换前发现缺项、改名、改起点、重复和调序。检查器也会核对每个场景的完整阻断列表、钥匙数量及其类型，拒绝结果中多出的状态字段。
 
