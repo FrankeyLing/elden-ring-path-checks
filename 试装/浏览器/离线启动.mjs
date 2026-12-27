@@ -19,14 +19,22 @@ const root = await realpath(folder);
 const url = 'http://127.0.0.1:48620/atlas/';
 const {origin, host} = new URL(url);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const checksums = await readFile(join(root, 'files.txt'));
-assert.equal(digest(checksums), listDigest);
-const batch = await readFile(join(root, '启动地图.bat'), 'utf8');
-assert(batch.includes('-ListDigest ' + listDigest));
-const allowed = new Map(checksums.toString().trim().split('\n').map(s => ['/' + s.slice(65), s.slice(0, 64)]));
+
+async function inspect(directory, pin) {
+  const checksums = await readFile(join(directory, 'files.txt'));
+  assert.equal(digest(checksums), pin);
+  const batch = await readFile(join(directory, '启动地图.bat'), 'utf8');
+  assert(batch.includes('-ListDigest ' + pin));
+  const allowed = new Map(checksums.toString().trim().split('\n').map(s => ['/' + s.slice(65), s.slice(0, 64)]));
+  const web = await webDigest(join(directory, 'atlas'), allowed);
+  const config = JSON.parse(await readFile(join(directory, 'atlas/launch.json')));
+  return {directory, pin, allowed, web, config, batchDigest: digest(batch)};
+}
+
+const current = await inspect(root, listDigest);
+const {allowed, config: {pin: selected, publicUrl}} = current;
 const report = {url, listDigest, historical, cases: [], failures: [], starts: [], files: allowed.size,
-  webDigest: await webDigest(join(root, 'atlas'), allowed),
-  scriptDigest: digest(await readFile(join(root, 'serve.ps1'))), batchDigest: digest(batch)};
+  webDigest: current.web, batchDigest: current.batchDigest, scriptDigest: digest(await readFile(join(root, 'serve.ps1')))};
 await mkdir(destination);
 const system = join(process.env.SystemRoot, 'System32');
 const shell = join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -149,7 +157,6 @@ try {
   await page.locator('[data-action="claim"]').first().waitFor();
   report.guideFiles = transfers.slice(report.searchFiles.length);
   await page.screenshot({path: join(destination, 'guide.png')});
-  const {pin: selected, publicUrl} = JSON.parse(await readFile(join(root, 'atlas/launch.json')));
   if (selected.audience === 'public') {
     // Generate the link without following it. All resources must still come from this installation.
     // 只在本机生成链接，不访问网站。网页用到的资源必须全部来自随包文件。
@@ -217,28 +224,55 @@ try {
   if (alternate) {
     // Reopen the same bookmark after each swap, using a new document and one browser profile.
     // 每次切换版本都在同一浏览器配置里重新打开书签，避免沿用上一版已经加载的页面。
-    const alternateRoot = await realpath(alternate);
     assert.notEqual(alternateDigest, listDigest);
-    const nextPin = JSON.parse(await readFile(join(alternateRoot, 'atlas/launch.json'))).pin;
-    assert.notEqual(selected.manifest.sha256, nextPin.manifest.sha256);
-    async function reopen(directory, pin, expected) {
+    const other = await inspect(await realpath(alternate), alternateDigest);
+    const nextPin = other.config.pin;
+    const sameData = selected.manifest.sha256 === nextPin.manifest.sha256;
+    // When data stays fixed, observe a changed file actually loaded by the browser in each direction.
+    // 资料未变时，往返切换都须核对浏览器实际加载的变更文件。
+    const changed = new Set();
+    if (sameData) {
+      assert.notEqual(current.web, other.web);
+      for (const [path, hash] of allowed) {
+        if (path.startsWith('/atlas/') && /\.(?:html|css|js)$/.test(path)
+            && other.allowed.has(path) && other.allowed.get(path) !== hash) changed.add(path);
+      }
+      assert(changed.size, 'No distinct player files');
+      report.changedResponses = [];
+    }
+    function key(response) {
+      const location = new URL(response.url());
+      return location.pathname === '/atlas/' ? '/atlas/index.html' : location.pathname;
+    }
+    async function reopen(target) {
       await page.goto('about:blank');
       await stop(server);
-      server = await start({directory, pin});
-      await page.goto(saved);
+      server = await start(target);
+      const [response] = await Promise.all([
+        sameData && page.waitForResponse(row => changed.has(key(row))),
+        page.goto(saved),
+      ]);
+      if (response) {
+        assert.equal(response.status(), 200);
+        const path = key(response);
+        const sha256 = digest(await response.body());
+        assert.equal(sha256, target.allowed.get(path), path);
+        report.changedResponses.push({path, sha256});
+      }
       const loaded = await page.evaluate(async () => {
         const response = await fetch('./launch.json');
         return (await response.json()).pin;
       });
-      assert.deepEqual(loaded, expected);
+      assert.deepEqual(loaded, target.config.pin);
     }
-    await reopen(alternateRoot, alternateDigest, nextPin);
+    await reopen(other);
     await page.getByRole('button', {name: '撤销领取'}).click();
     await page.getByRole('button', {name: '已拿到物品'}).waitFor();
-    await reopen(root, listDigest, selected);
+    await reopen(current);
     await page.getByRole('button', {name: '已拿到物品'}).waitFor();
     await page.screenshot({path: join(destination, 'upgraded.png')});
     report.versions = [selected, nextPin, selected];
+    report.webVersions = [current.web, other.web, current.web];
     report.cases.push('swap-read', 'return-after-undo');
   }
   await page.close();
