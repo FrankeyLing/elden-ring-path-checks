@@ -31,6 +31,30 @@ const ratio = (n, total) => ({n, total, percent: total ? Number((n * 100 / total
 const budget = 300000;
 const byGrace = Map.groupBy(sites, site => site.origin);
 
+// Map proximity selects cases only. A cliff or a different floor may separate adjacent pins.
+// 平面距离只用于抽样，地图上相邻的标记之间可能隔着悬崖或楼层。
+function neighbours() {
+  const counts = [{}, {}, {}];
+  const records = [];
+  for (const {id: from, position: {layer, point: [x, y]}} of mapped) {
+    const nearby = mapped.filter(g => g.id !== from && g.position.layer === layer)
+      .map(({id, position: {point: [u, v]}}) => ({id, gap: Math.hypot(u - x, v - y)}))
+      .sort((a, b) => a.gap - b.gap || a.id.localeCompare(b.id)).slice(0, counts.length);
+    for (const [i, {id: to}] of nearby.entries()) {
+      const result = graph.inspect(from, to, budget);
+      assert.notEqual(result.state, 'budget', from + ' → ' + to);
+      let status = result.state;
+      if (status === 'blocked') {
+        const legs = result.waypoints?.slice(0, -1);
+        status = !legs ? 'unlisted' : legs.every(p => p.walk || p.directions) ? 'guided' : 'landmarks';
+      }
+      counts[i][status] = (counts[i][status] ?? 0) + 1;
+      records.push({from, to, rank: i + 1, status, meters: result.meters});
+    }
+  }
+  return {counts, records};
+}
+
 function pickup(site, item, origin, world, fulfilled) {
   const {target} = places.getBySite(item, site.id);
   const facts = {version: version.rulesVersion, keys: 0, lit: new Set(), fulfilled};
@@ -270,6 +294,7 @@ async function verify(world, fulfilled) {
 const report = {version, conditions: {}, mapped: ids.length, registered: catalog.graces.length, sites: sites.length,
   items: catalog.items.length, mapItems: new Set(sites.flatMap(s => s.items)).size, seals: [...seals], cases: {}};
 report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget);
+report.neighbours = neighbours();
 for (const world of [undefined, 'intact', 'crater']) {
   report.conditions[world ?? 'default'] = checkConditions(world);
   for (const opened of seals.size ? [false, true] : [false]) {

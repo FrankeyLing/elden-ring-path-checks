@@ -9,19 +9,94 @@ import {graceSchema, groupsScenes, hasPassages, hasWaypoints, hasWyndhamSeal} fr
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 import {ashenBridge} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
-// New surveys must be pinned independently of the candidate and must never replace an old route.
-// 新增实测路线采用独立复核的摘要，不能替换旧包里的任何路线。
+// Only pin measurements and digests. A return journey has its own evidence and guide.
+// 只登记测量值和摘要。返程使用独立核验的轨迹与指引。
+function link(kind, rise, offsetY) {
+  return {kind, forward: true, reverse: false, meters: 0, rise, ...(offsetY && {offsetY})};
+}
+
+// Each part lists the map, the number of points and the number of instructions.
+// 路段依次记录地图、折线点数和指引步数。
+const makar = ['grace-f2ac69fc634085', {
+  from: 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar',
+  to: 'grace_altus_plateau_main_abandoned_coffin', meters: 122, relief: 10,
+  sha256: 'ee3240a69bc1122cd83b1154e85f9728d765fe639b97434836aaf2e6e0694d65',
+  parts: [['m39_20_00_00', 15, 3], ['m60_37_51_00', 18, 3]],
+  links: [link('paired_lift', 125.0011, 165.6)],
+  steps: [[0, 0], [0, 6], [0, 14], [1, 0], [1, 11], [1, 17]],
+}];
+
+const gate = 'grace_liurnia_of_the_lakes_main_main_caria_manor_gate';
+const lower = 'grace_liurnia_of_the_lakes_main_manor_lower_level';
+const upper = 'grace_liurnia_of_the_lakes_main_manor_upper_level';
+const basin = 'grace_nokstella_waterfall_basin';
+const city = 'grace_nokstella_eternal_city';
+const river = 'grace_altus_plateau_mt_gelmir_seethewater_river';
+const terminus = 'grace_altus_plateau_mt_gelmir_seethewater_terminus';
+const crossings = [
+  ['grace-00fea1a956e918', {
+    from: gate, to: lower, meters: 285, relief: 34,
+    sha256: '60e826c6e59cd6d3a7e2c8e023fa3547d9d6e232f9195ca94eb9c5a4271fd000',
+    parts: [['m60_35_49_00', 4, 2], ['m60_35_50_00', 51, 11]], links: [link('map_edge', .0491)],
+  }],
+  ['grace-250fdfe2677814', {
+    from: lower, to: gate, meters: 284, relief: 34,
+    sha256: 'a73945388f1b5ad67bd51f9b9dc85863630b2a90c515e29451d8036958b9a27c',
+    parts: [['m60_35_50_00', 50, 11], ['m60_35_49_00', 4, 2]], links: [link('map_edge', -.0491)],
+  }],
+  ['grace-3eb3604dfcde2e', {
+    from: lower, to: upper, meters: 271, relief: 10,
+    sha256: '6cc1b0bf9178f890c4cdada020c68b04d5e6305ce616a5e191cc750368c3fc46',
+    parts: [['m60_35_50_00', 33, 10], ['m60_35_50_00', 8, 3]], links: [link('paired_lift', 47.2796)],
+  }],
+  ['grace-45c075e6b77edc', {
+    from: upper, to: lower, meters: 272, relief: 11,
+    sha256: '0972ef63aff1317d93c0d8ccfdf94d5a0a697fed8e7299f546f72d3adf556c68',
+    parts: [['m60_35_50_00', 9, 3], ['m60_35_50_00', 28, 8]], links: [link('paired_lift', -47.2796)],
+  }],
+  ['grace-8b4c0e11e8b0a6', {
+    from: basin, to: city, meters: 369, relief: 10,
+    sha256: '44144ec5a359d2ae82896beddb782e53d6dc9fcbedb162d07756abf2c55827b7',
+    parts: [['m12_01_00_00', 9, 3], ['m12_01_00_00', 51, 13]], links: [link('paired_lift', 112.0678)],
+  }],
+  ['grace-902ae18b5b8a51', {
+    from: terminus, to: river, meters: 1086, relief: 24,
+    sha256: 'f086b7dd68ed35e2cea6f4630721f32d882b7e0f98d3fb88454aae5a7221034b',
+    parts: [['m60_35_53_00', 15, 6], ['m60_35_54_00', 65, 16], ['m60_37_53_00', 47, 15]],
+    links: [link('map_edge', -.0117), link('map_edge', -.0044)],
+  }],
+  ['grace-9c65a524933dcd', {
+    from: river, to: terminus, meters: 1085, relief: 24,
+    sha256: 'd25d8f371f1f038baf948b21f9b3a34cb17ea47c753f42b2485354d170987509',
+    parts: [['m60_37_52_00', 50, 15], ['m60_37_54_00', 66, 16], ['m60_35_53_00', 13, 5]],
+    links: [link('map_edge', .0044), link('map_edge', .0117)],
+  }],
+  ['grace-b9331bf5ce710f', {
+    from: city, to: basin, meters: 370, relief: 10,
+    sha256: 'eb0af842f7e1d5fe4314223c2a2a71b51db4c39678c87b26e02e1dd6b2fd88dd',
+    parts: [['m12_01_00_00', 56, 13], ['m12_01_00_00', 9, 3]], links: [link('paired_lift', -112.0678)],
+  }],
+];
+
+const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
+const surveys = {
+  '1.0.0-alpha.26': {
+    tool: '1.0.0-alpha.25', routes: [makar], edges: 207, directions: 139,
+    complete: '340fc7a4d8dcc2e69d0fa4aa2256484a64b6fefb7636b0fd2d5e9be6304b88d8',
+    references: waypointDigest,
+  },
+  '1.0.0-alpha.27': {
+    tool: '1.0.0-alpha.26', routes: [makar, ...crossings], edges: 203, directions: 134,
+    complete: 'ccddb8881e781c0119910d34e0c1db13b8fd6e2bdcb6e73644ba1b5593410543',
+    references: 'a06df6fefb144f552e68989b2d4fc83b5b8e31c521958da6d4646f686047a623',
+  },
+};
+
 export function approvedPassages({programVersion, toolVersion}) {
   if (!hasPassages(programVersion)) return new Map();
-  assert.equal(toolVersion, '1.0.0-alpha.25', 'passage survey edition');
-  return new Map([['grace-f2ac69fc634085', {
-    from: 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar',
-    to: 'grace_altus_plateau_main_abandoned_coffin', meters: 122, relief: 10,
-    sha256: 'ee3240a69bc1122cd83b1154e85f9728d765fe639b97434836aaf2e6e0694d65',
-    parts: [['m39_20_00_00', 'm39_20_00_00', 15], ['m60_37_51_00', 'm60', 18]],
-    links: [{kind: 'paired_lift', forward: true, reverse: false, meters: 0, rise: 125.0011, offsetY: 165.6}],
-    steps: [[0, 0], [0, 6], [0, 14], [1, 0], [1, 11], [1, 17]],
-  }]]);
+  const approval = surveys[programVersion];
+  assert(approval && approval.tool === toolVersion, 'passage survey edition');
+  return new Map(structuredClone(approval.routes));
 }
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
@@ -71,29 +146,64 @@ function checkFrame(frame, tile, evidence, label) {
   }
 }
 
-// The reader checks the pinned bytes. Check map registration and walk distance on each side of the lift.
-// 读取器已按摘要核对原始字节。这里分别检查升降机两端的底图定位和步行距离。
-export function checkPassageTrace(walk, approval, {frames}) {
+// The release reader checks the digest. Verify both landings against the full map independently.
+// 发布包读取器负责核对摘要，再用完整地图独立核查起点和终点。
+function checkLanding(part, point, grace, label) {
+  const [layer, u, v] = grace[3];
+  const [x, y] = part.frame.point;
+  assert.equal(part.frame.layer, layer, label);
+  assert(Math.hypot(u - x - point[0], v - y + point[2]) <= .3, label);
+}
+
+export function checkPassageTrace(walk, approval, {frames, graces}) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
   assert.equal(receipt.crossMap, true, id);
-  assert.deepEqual(guide.steps.map(step => step.slice(0, 2)), approval.steps, id);
-  assert.equal(guide.labels.length, approval.steps.length, id);
-  assert.equal(guide.relief, approval.relief, id);
-  let meters = 0;
-  parallel(parts, approval.parts, id, ({frame, points}, [tile, , count], label) => {
-    checkFrame(frame, tile, frames, label);
+  assert.equal(receipt.gaps.length + 1, parts.length, id);
+  if (approval.steps) assert.deepEqual(guide.steps.map(step => step.slice(0, 2)), approval.steps, id);
+  assert.equal(guide.labels.length, guide.steps.length, id);
+  let meters = 0, relief = 0, marker = 0;
+  parallel(parts, approval.parts, id, (part, [tile, count, instructions], label, i) => {
+    checkUniqueKeys(Object.keys(part), ['frame', 'points'], label);
+    checkFrame(part.frame, tile, frames, label);
+    const {points} = part;
     assert.equal(points.length, count, label);
-    for (let i = 1; i < points.length; i++) {
-      meters += Math.hypot(...points[i].map((n, axis) => n - points[i - 1][axis]));
+    assert(points.every(p => p.length === 3 && p.every(Number.isFinite)), label);
+    let length = 0;
+    for (let j = 1; j < points.length; j++) {
+      length += Math.hypot(...points[j].map((n, axis) => n - points[j - 1][axis]));
     }
+    // Each span rounds independently. Neither lift motion nor the gap between tiles is a walk.
+    // 每段步行独立取整。乘梯与地块交界处的间隔都不计入步行距离。
+    meters += Math.round(length);
+    const heights = points.map(point => point[1]);
+    relief = Math.max(relief, Math.max(...heights) - Math.min(...heights));
+    let previous = -1;
+    for (const step of guide.steps.slice(marker, marker + instructions)) {
+      const [index, at] = step;
+      assert(index === i && Number.isInteger(at) && at > previous && at < count, label);
+      if (previous === -1) assert.equal(at, 0, label);
+      assert.equal(step.at(-1) === '衔接', i < parts.length - 1 && at === count - 1, label);
+      previous = at;
+    }
+    assert.equal(previous, count - 1, label);
+    marker += instructions;
   });
-  assert.equal(Math.round(meters), approval.meters, id);
-  assert.equal(guide.length, approval.meters, id);
+  assert.equal(marker, guide.steps.length, id);
+  assert.equal(meters, approval.meters, id);
+  assert.equal(guide.length, meters, id);
+  assert.equal(Math.round(relief), approval.relief, id);
+  assert.equal(guide.relief, approval.relief, id);
+  checkLanding(parts[0], parts[0].points[0], graces[approval.from], id);
+  checkLanding(parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
   parallel(receipt.gaps, approval.links, id, (gap, link, label, i) => {
     assert.equal(gap.reason, link.kind, label);
     const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
-    assert(Math.abs(start[1] - end[1] - link.offsetY - link.rise) < .0001, label);
+    assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
+    if (!link.offsetY) {
+      const limit = link.kind === 'map_edge' ? .1 : .3;
+      assert(Math.hypot(start[0] - end[0], start[2] - end[2]) < limit, label);
+    }
   });
 }
 
@@ -375,17 +485,21 @@ async function checkWalkBook({edition, passages}, baseline) {
   // Check the reviewed subset against the original direction and conditions, independent of the packer.
   // 根据原始路网逐项核实方向和通行条件，独立检查选入玩家包的参考路段。
   let original = waypoints;
-  if (hasPassages(edition.version.programVersion)) {
-    assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))),
-      '340fc7a4d8dcc2e69d0fa4aa2256484a64b6fefb7636b0fd2d5e9be6304b88d8', 'passage directions');
+  const survey = surveys[edition.version.programVersion];
+  if (survey) {
+    assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))), survey.complete, 'passage directions');
     const {edges, nodes, directions} = waypoints;
     const used = new Set(edges.flat());
     original = {edges, nodes: Object.fromEntries(Object.entries(nodes).filter(([id]) => used.has(id)))};
     assert.equal(Object.keys(nodes).length - Object.keys(original.nodes).length, 14, 'new landmarks');
-    assert.equal(directions.length, 139, 'new directions');
+    assert.equal(edges.length, survey.edges, 'reference edges');
+    assert.equal(directions.length, survey.directions, 'reference directions');
+    for (const [from, to] of [...edges, ...directions]) {
+      assert(!Object.hasOwn(expected.pairs[from] ?? {}, to), 'duplicate reference: ' + from + ' → ' + to);
+    }
   }
   assert.equal(await digest(Buffer.from(JSON.stringify(original))),
-    '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1', 'reviewed waypoints');
+    survey?.references ?? waypointDigest, 'reviewed waypoints');
   const {edges} = await baseline.registry('player-search');
   const open = new Set(edges.filter(([, , gates]) => !gates.length).map(([from, to]) => JSON.stringify([from, to])));
   for (const pair of waypoints.edges) assert(open.has(JSON.stringify(pair)), pair.join(' → '));
@@ -495,7 +609,9 @@ export async function checkConnections(candidate, baseline, variants) {
       const approval = candidate.passages?.get(id);
       if (approval) {
         assert(!Object.hasOwn(old, id), id);
-        const parts = approval.parts.map(([, floor, count]) => ({floor, reverse: false, anchors: Array(count).fill(null)}));
+        const parts = approval.parts.map(([tile, count]) => ({
+          floor: /^m6[01]_/.test(tile) ? tile.slice(0, 3) : tile, reverse: false, anchors: Array(count).fill(null),
+        }));
         assert.deepEqual(proof, {routeId: id, digest: approval.sha256, canDepart: false, parts, links: approval.links}, id);
       } else {
         assert(Object.hasOwn(old, id), id);

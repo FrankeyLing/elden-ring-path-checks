@@ -221,6 +221,27 @@ async function transferBetweenWalks(open, url) {
   return {lit, transfer, supplemented};
 }
 
+// This trip requires a mounted jump. Changing filters must preserve both endpoints.
+// 这趟行程需要骑马跳过峡谷。切换筛选时，起点和终点都应保留。
+async function checkOverland(page, url) {
+  const trip = missing.find(({from, to}) => from === cave.from && to === gate);
+  await page.goto(url + '?' + new URLSearchParams(route(trip)));
+  const panel = page.locator('#page');
+  await panel.locator('[data-action="graces"]').click();
+  const origin = panel.locator('[data-action="origin"][data-id="' + trip.from + '"]');
+  await origin.waitFor();
+  const initial = page.url();
+  for (const action of ['overland', 'served', 'overland']) {
+    const button = panel.locator('[data-action="' + action + '"]');
+    await button.click();
+    await panel.locator('[data-action="' + action + '"][aria-pressed="true"]').waitFor();
+    assert.equal(page.url(), initial);
+    assert.equal(await panel.locator('.via-travel').count(), 0);
+    if (action === 'served') assert.equal(await origin.count(), 0);
+    else assert.match(await origin.innerText(), /分段走法/);
+  }
+}
+
 export async function checkConnections(open, url, programVersion) {
   const page = await open(phone);
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
@@ -242,6 +263,7 @@ export async function checkConnections(open, url, programVersion) {
   assert.equal(params.get('from'), cave.to);
   assert.equal(params.get('site'), cave.site);
   assert.equal(params.get('item'), cave.item);
+  if (programVersion === '1.0.0-alpha.27') await checkOverland(page, url);
   await page.close();
 
   const transfers = [];

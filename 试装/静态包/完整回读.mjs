@@ -108,6 +108,7 @@ async function openPack(root, hash, bytes, projected) {
       entries.set(id, {...row, id, prefix: name.slice(-2)});
     }
   }
+  for (const key of passages.keys()) assert(entries.has(key), 'Missing approved passage: ' + key);
   if (!projected) assert.equal(entries.size, originals.size);
   assert.equal(entries.size, manifest.statistics.routes);
   return {manifest, edition, entries, passages};
@@ -147,6 +148,7 @@ for (const [name, ref] of Object.entries(resources)) {
   }
 }
 const evidence = baseline ? await traceEvidence(baseline.edition, edition) : undefined;
+if (candidate.passages.size) evidence.graces = (await baseline.edition.registry('player-guide')).graces;
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;

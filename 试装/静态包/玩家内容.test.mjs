@@ -134,15 +134,23 @@ test('The lift joins two calibrated walks and contributes no walking distance', 
   const [[key, survey]] = approvedPassages(release);
   const points = (n, length, y) => Array.from({length: n}, (_, i) => [i * length / (n - 1), y, 0]);
   const frames = new Map([['m39_20_00_00', [{panel: 'M00', pixel: [7, 8], position: [2, 0, 2]}]]]);
+  const graces = {
+    [survey.from]: [null, null, null, ['M00', 5, 10]],
+    [survey.to]: [null, null, null, ['M00', -7097, 16640]],
+  };
   const trace = {
     id: key, origin: survey.from, receipt: {crossMap: true, gaps: [{reason: 'paired_lift'}]},
-    guide: {steps: [[0, 0], [0, 6], [0, 14], [1, 0], [1, 11], [1, 17]], labels: Array(6), length: 122, relief: 10},
+    guide: {
+      steps: [[0, 0], [0, 6], [0, 14, '衔接'], [1, 0], [1, 11], [1, 17]],
+      labels: Array(6), length: 122, relief: 10,
+    },
     parts: [
       {frame: {layer: 'M00', point: [5, 10]}, points: points(15, 50, 0)},
-      {frame: {layer: 'M00', point: [-7168, 16640]}, points: points(18, 72, 290.6011)},
+      {frame: {layer: 'M00', point: [-7168, 16640]},
+        points: points(18, 71, 290.6011).map(([x, y, z], i) => [x, y + i * 10 / 17, z])},
     ],
   };
-  checkPassageTrace(trace, survey, {frames});
+  checkPassageTrace(trace, survey, {frames, graces});
   for (const change of [
     row => row.origin = survey.to,
     row => row.guide.steps.splice(2, 1),
@@ -156,7 +164,68 @@ test('The lift joins two calibrated walks and contributes no walking distance', 
   ]) {
     const changed = structuredClone(trace);
     change(changed);
-    assert.throws(() => checkPassageTrace(changed, survey, {frames}), /grace-/);
+    assert.throws(() => checkPassageTrace(changed, survey, {frames, graces}), /grace-/);
+  }
+});
+
+const expanded = {programVersion: '1.0.0-alpha.27', toolVersion: '1.0.0-alpha.26'};
+
+test('The expanded survey preserves the first lift and pins each new return independently', () => {
+  const passages = approvedPassages(expanded);
+  assert.equal(passages.size, 9);
+  assert.throws(() => approvedPassages({...expanded, toolVersion: release.toolVersion}));
+  assert.throws(() => approvedPassages({...release, toolVersion: expanded.toolVersion}));
+  const [[id, first]] = approvedPassages(release);
+  assert.deepEqual(passages.get(id), first);
+  const book = withPassages({routes: {}, pairs: {}}, passages);
+  assert.equal(book.pairs[first.to]?.[first.from], undefined);
+  assert.equal(new Set([...passages.values()].map(row => row.sha256)).size, passages.size);
+  for (const [key, row] of passages) {
+    if (key === id) continue;
+    const back = passages.get(book.pairs[row.to][row.from]);
+    assert.deepEqual(back.links.map(link => link.rise), row.links.map(link => -link.rise).reverse());
+    for (const link of row.links) {
+      assert.equal(link.reverse, false);
+      assert.equal(link.meters, 0);
+    }
+  }
+});
+
+test('A same-scene lift and a map edge split the walk into three independently measured spans', () => {
+  const survey = {
+    from: 'valley', to: 'tower', meters: 30, relief: 0,
+    parts: [['m60_01_01_00', 2, 2], ['m60_01_01_00', 2, 2], ['m60_01_02_00', 3, 3]],
+    links: [{kind: 'paired_lift', rise: -23}, {kind: 'map_edge', rise: .03}],
+  };
+  const evidence = {frames: new Map(), graces: {
+    valley: [null, null, null, ['M00', 0, 0]], tower: [null, null, null, ['M00', 31.2, 0]],
+  }};
+  const part = points => ({frame: {layer: 'M00', point: [-7168, 16640]},
+    points: points.map(([x, y]) => [7168 + x, y, 16640])});
+  const trace = {
+    id: 'grace-arrival', origin: 'valley',
+    parts: [part([[0, 23], [10.4, 23]]), part([[10.4, 0], [20.8, 0]]),
+      part([[20.8, .03], [26, .03], [31.2, .03]])],
+    receipt: {crossMap: true, gaps: [{reason: 'paired_lift'}, {reason: 'map_edge'}]},
+    guide: {length: 30, relief: 0, labels: Array(7),
+      steps: [[0, 0], [0, 1, '衔接'], [1, 0], [1, 1, '衔接'], [2, 0], [2, 1], [2, 2]]},
+  };
+  checkPassageTrace(trace, survey, evidence);
+  for (const change of [
+    row => row.parts[1].points.forEach(p => p[0] += .2),
+    row => row.parts[2].points.forEach(p => p[1] -= .06),
+    row => row.parts[2].points.at(-1)[0] -= .4,
+    row => row.parts[1].faces = [],
+    row => row.guide.steps[3].pop(),
+    row => row.guide.steps[5][1] = 0,
+    row => row.guide.length = 31,
+    row => row.guide.relief = 23,
+    row => row.receipt.gaps.pop(),
+    row => row.receipt.gaps.reverse(),
+  ]) {
+    const changed = structuredClone(trace);
+    change(changed);
+    assert.throws(() => checkPassageTrace(changed, survey, evidence), /grace-arrival/);
   }
 });
 

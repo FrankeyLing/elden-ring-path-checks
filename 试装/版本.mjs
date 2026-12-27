@@ -1,5 +1,5 @@
 export function hasPassages(version) {
-  return version === '1.0.0-alpha.26';
+  return ['1.0.0-alpha.26', '1.0.0-alpha.27'].includes(version);
 }
 
 export function hasWaypoints(version) {
@@ -7,7 +7,7 @@ export function hasWaypoints(version) {
 }
 
 export function hasWyndhamSeal(toolVersion) {
-  return ['1.0.0-alpha.23', '1.0.0-alpha.24', '1.0.0-alpha.25'].includes(toolVersion);
+  return ['1.0.0-alpha.23', '1.0.0-alpha.24', '1.0.0-alpha.25', '1.0.0-alpha.26'].includes(toolVersion);
 }
 
 export function groupsScenes(version) {
