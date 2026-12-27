@@ -1,5 +1,5 @@
-"""Audit two staged editions against previously verified receipts. No publication operations.
-核对两份试装成品及已验证的回执，不执行发布操作。
+"""Check staged files against verified receipts before offline assembly.
+装配本机版前，按验收回执逐一核对成品文件。
 """
 from __future__ import annotations
 
@@ -92,6 +92,11 @@ def audit_page(root: Path, edition, pin: dict) -> list:
     expected.update(compiled)
     expected["index.html"] = pinned_index(source["index.html"], pin["programVersion"])
     config = {"root": edition["root"], "pin": pin}
+    if pin["audience"] == "public":
+        website = edition.get("publicUrl")
+        require(isinstance(website, str) and re.fullmatch(r"https://[a-zA-Z0-9.-]+/(?:[a-zA-Z0-9._-]+/)*", website),
+                "Missing or invalid public website")
+        config["publicUrl"] = website
     names = set()
     rows = []
     for path in sorted(tree_files(page)):
@@ -119,12 +124,13 @@ def audit_data(root: Path, edition, manifest: dict, receipt: dict, inventory: di
              "walk-index": "walk-index", "grace-walks": "grace-index",
              "player-sources": "sources", "player-trails": "trails"}
     refs = {}
+    distribution = manifest["audience"] + "-data"
     for name, ref in manifest["resources"].items():
         path = "objects/" + ref["sha256"] + ".bin"
         require(path not in refs, path)
         groups = {"maps": "map", "routes": "route-index", "connections": "connections"}
         group = groups[name.split("/")[0]] if "/" in name else kinds[name]
-        scope = "internal-data"
+        scope = distribution
         if group == "map":
             labels = {m["redistributionStatus"] for m in records if m.get("image") == "/assets/" + name}
             require(inventory[".local-assets/" + name]["sha256"] == ref["sha256"], name)
@@ -139,10 +145,10 @@ def audit_data(root: Path, edition, manifest: dict, receipt: dict, inventory: di
         sha = digest(raw)
         if key == "manifest.json":
             require(sha == edition["manifestSha256"], key)
-            origin, group, scope = "release-manifest", "manifest", "internal-data"
+            origin, group, scope = "release-manifest", "manifest", distribution
         else:
             require(key == f"objects/{sha}.bin", key)
-            origin, size, group, scope = refs.pop(key, ("verified-route-pack", None, "route-packs", "internal-data"))
+            origin, size, group, scope = refs.pop(key, ("verified-route-pack", None, "route-packs", distribution))
             require(size is None or size == len(raw), key)
         rows.append(dict(path=key, group=group, bytes=len(raw), sha256=sha, origin=origin, scope=scope, matched=True))
     names = sorted(row["path"].removeprefix("objects/") for row in rows if row["path"] != "manifest.json")
@@ -326,20 +332,25 @@ def check_annotations(root, edition, projection, version, inputs):
     return recorded
 
 
-def review_edition(root, edition, ledger, inventory, out, maps):
-    evidence = local(root, edition["ledger"])
+def read_edition(root, edition):
     raw = checked(local(root, edition["pack"]) / "manifest.json", edition["manifestSha256"])
     manifest = json.loads(raw)
     pin = {"manifest": {"size": len(raw), "sha256": edition["manifestSha256"]},
            "programVersion": manifest["programVersion"], "audience": manifest["audience"]}
     receipt = read(local(root, edition["paths"]), edition["pathsSha256"])
+    require(manifest["projection"] == "player", "Player projection required")
+    return manifest, pin, receipt
+
+
+def review_edition(root, edition, ledger, inventory, out, maps):
+    evidence = local(root, edition["ledger"])
+    manifest, pin, receipt = read_edition(root, edition)
     catalog = read(local(root, edition["index"]), edition["indexSha256"])
     require(receipt["version"]["manifest"] == catalog["expectedHash"] == edition["manifestSha256"], "manifest")
     selected = trial_catalog(root, edition, ledger, receipt, evidence)
     require(receipt["builds"] == 2, "Two independent builds required")
     require(manifest["audience"] == catalog["audience"] == "internal", "Expected internal trial")
     require(catalog["mode"] == "pack" and catalog["bookmarks"] > 0, "Expected installed catalog")
-    require(manifest["projection"] == "player", "Player projection required")
     projection = receipt["projection"]
     require(projection["reference"]["manifest"] == edition["fullManifestSha256"], "full manifest")
     require(projection["categoryHash"] == edition["categoryHash"], "category table")
@@ -371,6 +382,13 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     page = audit_page(root, edition, pin)
     web_digest = check_browser(qa, edition["browser"], pin, page)
     data = audit_data(root, edition, manifest, receipt, inventory, maps)
+    return {**write_inventory(out, edition, page, data), "selected": selected, "qa": qa,
+            "webDigest": web_digest, "ledgerSha256": edition["ledgerSha256"], "audience": manifest["audience"],
+            "version": receipt["version"], "builds": receipt["builds"], "routesVerified": receipt["verified"],
+            "itemsQueried": catalog["searched"], "bookmarks": catalog["bookmarks"]}
+
+
+def write_inventory(out, edition, page, data):
     rows = page + data
     details = out / (edition["manifestSha256"] + ".jsonl")
     details.write_text("".join(dump(row) + "\n" for row in rows), encoding="utf8", newline="\n")
@@ -378,10 +396,7 @@ def review_edition(root, edition, ledger, inventory, out, maps):
     for group in sorted({row["group"] for row in rows}):
         members = [r for r in rows if r["group"] == group]
         groups[group] = {"files": len(members), "bytes": sum(r["bytes"] for r in members)}
-    return {"manifest": edition["manifestSha256"], "selected": selected, "qa": qa, "webDigest": web_digest,
-            "ledgerSha256": edition["ledgerSha256"], "groups": groups, "audience": manifest["audience"],
-            "version": receipt["version"], "builds": receipt["builds"], "routesVerified": receipt["verified"],
-            "itemsQueried": catalog["searched"], "bookmarks": catalog["bookmarks"],
+    return {"manifest": edition["manifestSha256"], "groups": groups,
             "unmatchedWeb": [r["path"] for r in page if not r["matched"]],
             "mapRights": {r["origin"]: r["scope"] for r in data if r["group"] == "map"},
             "dataFiles": len(data), "dataBytes": sum(r["bytes"] for r in data),
@@ -389,7 +404,44 @@ def review_edition(root, edition, ledger, inventory, out, maps):
             "largestAsset": max(data, key=lambda r: r["bytes"]), "inventory": digest(details.read_bytes())}
 
 
+def review_public(root, edition, out):
+    manifest, pin, receipt = read_edition(root, edition)
+    approval = read(local(root, edition["publication"]), edition["publicationSha256"])
+    require(approval["schema"] == "player-publication@1" and approval["snapshotId"] == manifest["snapshotId"]
+            and receipt["manifest"] == edition["manifestSha256"], "Unrelated publication")
+    require(approval["audience"] == manifest["audience"] == receipt["audience"] == receipt["catalogAudience"]
+            == "public", "Expected public player data")
+    items = approval["items"]
+    require(len(set(items)) == len(items) == receipt["items"] > 0
+            and digest("\n".join(sorted(items)).encode("utf8")) == receipt["itemsHash"]
+            and receipt["minimum"] > 0 and receipt["missing"] == 0, "Incomplete item coverage")
+    require(receipt["routes"] == manifest["statistics"]["routes"]
+            and receipt["packs"] == manifest["statistics"]["packs"], "Incomplete routes")
+    require(not any(receipt[k] for k in ("pendingActive", "pendingRoutesIncluded", "pendingReferences",
+                                         "rawMatches", "privateMarkers")), "Excluded records or private data")
+
+    # Feed reviewed drawings into the same map checks as the internal handoff.
+    # 将核验过的自绘图交给内部试装使用的同一套底图检查。
+    maps = receipt["maps"]
+    registered = approval["maps"].values()
+    require(maps and len(maps) == len(registered)
+            and all(m["origin"] == "original" for m in registered)
+            and all(m["localOnly"] is False for m in maps.values())
+            and {m["sha256"] for m in registered} == {m["digest"] for m in maps.values()}
+            and maps.keys() == {k for k in manifest["resources"] if k.startswith("maps/")}, "Unapproved map")
+    inventory = {".local-assets/" + k: {"sha256": m["digest"]} for k, m in maps.items()}
+    records = [{"image": "/assets/" + k, "redistributionStatus": "original"} for k in maps]
+    page = audit_page(root, edition, pin)
+    data = audit_data(root, edition, manifest, {**receipt, "totalBytes": receipt["size"]}, inventory, records)
+    out.mkdir(exist_ok=False)
+    return {**write_inventory(out, edition, page, data), "schema": "public-player-inventory@1",
+            "audience": pin["audience"], "publicationSha256": edition["publicationSha256"],
+            "items": receipt["items"], "routes": receipt["routes"]}
+
+
 def review(root, config, out):
+    if config.get("schema") == "public-player-bundle@1":
+        return review_public(root, config, out)
     editions = config["editions"]
     require(len(editions) == len({row["manifestSha256"] for row in editions}) == 2,
             "Expected a candidate and a distinct rollback edition")
@@ -423,7 +475,7 @@ def main():
     result["planSha256"] = args.sha256
     with (args.out / "review.json").open("x", encoding="utf8", newline="\n") as stream:
         stream.write(dump(result) + "\n")
-    print(dump(result["capacity"]))
+    print(dump(result.get("capacity", result)))
 
 
 if __name__ == "__main__":

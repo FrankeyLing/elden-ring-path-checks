@@ -162,6 +162,54 @@ class PlayerBundle(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "map rights"):
                 audit.audit_data(self.root, self.edition, self.manifest, {}, inventory, records)
 
+    def test_public_bundle_requires_approved_maps_coverage_and_website(self):
+        def store(name, value):
+            data = json.dumps(value).encode()
+            (self.root / name).write_bytes(data)
+            return audit.digest(data)
+
+        field = "maps/field.webp"
+        sha = audit.digest(b"field")
+        (self.objects / (sha + ".bin")).write_bytes(b"field")
+        manifest = {**self.manifest, "projection": "player", "audience": "public", "snapshotId": "a" * 64,
+                    "statistics": {"routes": 0, "packs": 0}, "resources": {field: {"sha256": sha, "size": 5}}}
+        key = store("pack/manifest.json", manifest)
+        size = (self.pack / "manifest.json").stat().st_size
+        receipt = {"manifest": key, "audience": "public", "catalogAudience": "public",
+                   "items": 1, "itemsHash": audit.digest(b"sword"), "minimum": 1, "missing": 0,
+                   "pendingActive": 0, "pendingRoutesIncluded": 0,
+                   "pendingReferences": {}, "rawMatches": [], "privateMarkers": {}, "packs": 0, "routes": 0,
+                   "maps": {field: {"digest": sha, "localOnly": False}}, "files": 2, "size": size + 5,
+                   "objectsHash": audit.digest((sha + ".bin").encode())}
+        publication = {"schema": "player-publication@1", "audience": "public", "snapshotId": manifest["snapshotId"],
+                       "items": ["sword"], "maps": {"field": {"origin": "original", "sha256": sha}}}
+        website = "https://example.org/atlas/"
+        plan = {**self.edition, "schema": "public-player-bundle@1", "manifestSha256": key, "publicUrl": website,
+                "publication": "approval.json", "publicationSha256": store("approval.json", publication),
+                "paths": "receipt.json", "pathsSha256": store("receipt.json", receipt)}
+        pin = {"programVersion": manifest["programVersion"], "audience": "public",
+               "manifest": {"size": size, "sha256": key}}
+        (self.root / "web").mkdir()
+        (self.root / "package").touch()
+        source = {"index.html": b"page", "LICENSE": b"notice"}
+        for name, content in source.items():
+            (self.root / "web" / name).write_bytes(content)
+        store("web/launch.json", {"publicUrl": website, "root": "../data/", "pin": pin})
+        out = self.root / "review"
+        with patch.object(audit, "web_source", return_value=source), patch.object(
+                audit, "browser_archive", return_value=({}, {"version": pin["programVersion"]})):
+            report = audit.review(self.root, plan, out)
+            self.assertEqual(report["mapRights"], {field: "original"})
+            self.assertEqual(report["inventory"], audit.digest((out / (key + ".jsonl")).read_bytes()))
+            with self.assertRaisesRegex(ValueError, "Web content"):
+                audit.review(self.root, {**plan, "publicUrl": "https://other.example/"}, out)
+            for change in ({"itemsHash": audit.digest(b"shield")}, {"routes": 1},
+                           {"missing": 1}, {"pendingActive": 1}, {"rawMatches": [sha]}, {"manifest": "0" * 64},
+                           {"maps": {field: {"digest": "0" * 64, "localOnly": False}}}, {"audience": "internal"}):
+                altered = {**plan, "pathsSha256": store("receipt.json", {**receipt, **change})}
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    audit.review(self.root, altered, out)
+
     def test_browser_contract_survives_joint_omissions(self):
         expected = {"cases": ["lookup", "compare"], "screens": [[390, 844, 100]]}
         pin = {"manifest": self.pin, "programVersion": self.manifest["programVersion"], "audience": "internal"}

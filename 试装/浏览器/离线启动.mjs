@@ -149,6 +149,22 @@ try {
   await page.locator('[data-action="claim"]').first().waitFor();
   report.guideFiles = transfers.slice(report.searchFiles.length);
   await page.screenshot({path: join(destination, 'guide.png')});
+  const {pin: selected, publicUrl} = JSON.parse(await readFile(join(root, 'atlas/launch.json')));
+  if (selected.audience === 'public') {
+    // Generate the link without following it. All resources must still come from this installation.
+    // 只在本机生成链接，不访问网站。网页用到的资源必须全部来自随包文件。
+    const share = page.locator('#page .share');
+    await share.locator('summary').click();
+    const link = new URL(await share.getByLabel('原路线链接').inputValue());
+    assert.equal(link.protocol, 'https:');
+    assert.equal(link.origin + link.pathname, publicUrl);
+    assert.deepEqual([...link.searchParams.keys()], ['share']);
+    assert(link.searchParams.get('share') && !link.hash && !link.username && !link.password);
+    assert((await share.getByLabel('文字走法').inputValue()).includes('托莉娜剑'));
+    report.share = {website: publicUrl, digest: digest(link.href)};
+    report.cases.push('offline-share');
+    await share.locator('summary').click();
+  }
   await page.locator('[data-action="claim"]').first().click();
   await page.getByRole('button', {name: '撤销领取'}).waitFor();
   await page.reload();
@@ -164,12 +180,25 @@ try {
   await page.screenshot({path: join(destination, 'restored.png')});
   assert.equal(new URL(page.url()).origin, origin);
   report.cases.push('restart-same-origin');
-  const {pin: selected} = JSON.parse(await readFile(join(root, 'atlas/launch.json')));
   if (!historical) {
     const {snapshotId} = JSON.parse(await readFile(join(root, 'data/manifest.json')));
     report.parity = await recordParity({open, url, pin: selected, snapshotId});
     const replay = await open({width: 1440, height: 960});
     await replay.emulateMedia({reducedMotion: 'reduce'});
+    if (selected.audience === 'public') {
+      await replay.goto(url);
+      report.layers = {};
+      for (const layer of ['M00', 'M01', 'M10']) {
+        if (layer !== 'M00') await replay.locator('#layers [data-id="' + layer + '"]').click();
+        const image = replay.locator('.erm-map[data-plane="' + layer + '"] img');
+        report.layers[layer] = await image.evaluate(async element => {
+          await element.decode();
+          return [element.naturalWidth, element.naturalHeight];
+        });
+        assert(report.layers[layer].every(size => size > 0));
+      }
+      report.cases.push('offline-layers');
+    }
     await replay.goto(url + 'research.html?to=item_glass_shard&progress=private');
     const link = replay.getByRole('link', {name: '打开玩家地图'});
     await replay.waitForFunction(() => document.querySelector('a')?.search === '?to=item_glass_shard');
