@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync, writeFileSync, realpathSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {failNextProgressWrite, launch, stageSite, stop} from './本机服务.mjs';
-import {graceSchema, groupsScenes} from '../版本.mjs';
+import {graceSchema, groupsScenes, hasPassages} from '../版本.mjs';
 import {recordParity} from './同序.mjs';
 import {webDigest} from './网页清单.mjs';
 import {downloadProgress} from './周目文件.mjs';
@@ -771,7 +771,10 @@ async function compare(url) {
   await page.goto(url + key.split('&from=')[0]);
   await page.getByText(/272 米.*15 步/).waitFor();
   await page.getByRole('button', {name: '先去这个赐福'}).click();
-  await page.locator('#page .subtitle').filter({hasText: '先走到「奇列姆废墟」'}).waitFor();
+  const approach = hasPassages(manifest.programVersion)
+    ? '从「奇列姆废墟」再走 272 米到领取点。勾选已点亮的赐福可查传送。'
+    : '先走到「奇列姆废墟」，再走 272 米到领取点。';
+  await page.locator('#page .subtitle').filter({hasText: approach}).waitFor();
   await page.locator('[data-action="origin"][data-id="grace_first_step"]').click();
   await page.getByText(/3026 米.*101 步/).waitFor();
   await byAction(page, 'claim').waitFor();
