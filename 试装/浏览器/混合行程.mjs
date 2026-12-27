@@ -38,7 +38,14 @@ const dense = [
     names: ['波尼监牢', '深紫花园'], outward: [4, 19], layer: 'M10',
     drawing: {spans: 5, points: 209, rows: [0, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}},
 ];
-const additional = version => ['1.0.0-alpha.32', '1.0.0-alpha.33'].includes(version) ? [] : dense;
+// The rear door has a detour of its own. The parent journey still draws the selected segment.
+// 盖尔坑道后门可以绕行。验收整趟行程时必须连同选定的后门路段一起核对。
+const tunnel = {from, to: 'grace_caelid_gael_tunnel', names: ['安歇教堂', '盖尔坑道'], outward: [20, 4],
+  drawing: {spans: 38, points: 2114, rows: [4, 6, 7, 13]}};
+function additional(version) {
+  if (['1.0.0-alpha.32', '1.0.0-alpha.33'].includes(version)) return [];
+  return ['1.0.0-alpha.34', '1.0.0-alpha.35'].includes(version) ? dense : [...dense, tunnel];
+}
 
 // The lift has two instructions on the departure layer and no traced or dotted span.
 // 出口井升降机的两条文字指引都在出发层，换层处没有实线或虚线。
