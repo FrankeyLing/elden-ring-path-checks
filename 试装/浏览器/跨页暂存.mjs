@@ -30,6 +30,39 @@ function marks(file, award) {
   return {statue: value('mechanism', statue), door: value('mechanism', door), claim: value('claim', award)};
 }
 
+// Replaying a discarded draft must not reopen a conflict when only its history was merged.
+// 只合并历史时，重新导入未被采用的暂存文件也不能再次询问。
+async function historyOnly(a, b, url) {
+  await a.locator('nav [data-action="cycle"]').click();
+  const draft = await downloadProgress(a);
+  const [pending] = JSON.parse(draft).records;
+  assert.equal(pending.id, statue);
+  assert.equal(pending.history.at(-1).value, true);
+  await toggle(b, statue, true);
+  await toggle(b, statue, false);
+  await b.goto(url + '?page=cycle');
+  const before = await readBack(b);
+  assert.equal(before.records.length, 1);
+  assert.equal(before.records[0].history.at(-1).value, false);
+
+  await a.locator(retry).click();
+  await a.locator('dialog[open] [data-action="merge-pending"][data-id="local"]').click();
+  await a.locator('#pending').waitFor({state: 'hidden'});
+  const saved = await readBack(b);
+  assert.equal(saved.records.length, 1);
+  assert.notEqual(saved.revision, before.revision);
+  const [{id, history}] = saved.records;
+  assert.equal(id, statue);
+  assert.equal(history.at(-1).value, false);
+  assert(history.some(event => event.op === pending.history.at(-1).op));
+
+  await b.locator('#cycle-file').setInputFiles({name: '暂存.json', mimeType: 'application/json', buffer: draft});
+  await b.getByText('没有新记录', {exact: true}).waitFor();
+  assert.equal(await b.locator('[data-action="merge"]').count(), 0);
+  assert.deepEqual(await readBack(b), saved);
+  return {choice: 'local', statue: false, replay: 'unchanged'};
+}
+
 async function exercise(browser, url, choice) {
   const context = await browser.newContext({viewport: {width: 1180, height: 820}, reducedMotion: 'reduce'});
   context.setDefaultTimeout(15000);
@@ -43,11 +76,16 @@ async function exercise(browser, url, choice) {
     await b.goto(guide);
     await gate(b, statue, false).waitFor();
 
-    // Fail both writes so the claim and the statue remain a single pending branch.
-    // 两次写入都失败，领取和雕像就会一起留在甲页的待保存记录里。
     await failNextProgressWrite(a);
     await toggle(a, statue, true);
     await a.locator(retry).waitFor();
+    if (choice === 'history') {
+      const result = await historyOnly(a, b, url);
+      assert.deepEqual(errors, []);
+      return result;
+    }
+    // A second failed write keeps both the claim and the statue pending.
+    // 第二次写入也失败，领取和雕像就会一起留在甲页的待保存记录里。
     const award = await claim(a).getAttribute('data-id');
     assert(award);
     await failNextProgressWrite(a);
@@ -100,9 +138,10 @@ try {
   site = await stageSite(realpathSync(web), realpathSync(pack), mode);
   const results = [];
   for (const choice of ['auto', 'local', 'incoming']) results.push(await exercise(browser, site.url, choice));
-  const report = {mode, pin: site.configuration.pin, browser: browser.version(), results};
+  const history = await exercise(browser, site.url, 'history');
+  const report = {mode, pin: site.configuration.pin, browser: browser.version(), results, history};
   writeFileSync(join(out, 'results.json'), JSON.stringify(report, null, 2) + '\n');
-  console.log(mode, results);
+  console.log(mode, results, history);
 } finally {
   stop(site?.player, site?.resources);
   await browser.close();
