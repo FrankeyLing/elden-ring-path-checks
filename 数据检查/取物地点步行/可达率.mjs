@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
-import {missing as reported} from '../赐福间步行/龙墓洞窟.mjs';
+import {longTrips, missing as reported} from '../赐福间步行/龙墓洞窟.mjs';
 import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
@@ -29,9 +29,6 @@ const sites = catalog.sources.flatMap(s => s.sites);
 assert.equal(new Set(sites.map(s => s.siteId)).size, sites.length);
 assert.deepEqual(new Set([...mapped, ...sites].map(x => x.position.layer)), new Set(planes));
 
-// Retain the four field reports regardless of whether future maps resolve them.
-// 保留四个实测案例，后续版本打通路线时也照常重放。
-
 function samples(layer, net, graph, graces, places, surveys) {
   const cases = new Map();
   function add(from, to, test) {
@@ -40,9 +37,10 @@ function samples(layer, net, graph, graces, places, surveys) {
     if (!cases.has(key) || cases.get(key).test === 'stratified') cases.set(key, {from, to, test});
   }
   if (layer === 'M00') {
-    for (const {from, to} of reported) {
+    for (const {from, to} of [...reported, ...longTrips]) {
       assert(graces.has(from) && graces.has(to));
       add(from, to, 'reported');
+      add(to, from, 'return');
     }
   }
   // Replay both directions with the actual planner, including sites away from the largest group.

@@ -24,8 +24,10 @@ export async function checkSharedSeal(page, url, capture, toolVersion) {
   // 雕像和门洞共用一个机关编号，只有在雕像前解封时才消耗钥匙。
   async function check(opened, photo) {
     await guide.locator('.start-guide').waitFor();
-    assert.equal(await gate.count(), 1, await guide.locator('h1').innerText());
+    // Wait for the saved state before counting buttons. The old guide can still be visible after a click.
+    // 点击后旧攻略可能短暂保留。等新状态显示后再核对按钮数量。
     await gate.filter({hasText: opened ? '撤销开门记录' : '本周目已打开'}).waitFor();
+    assert.equal(await gate.count(), 1, await guide.locator('h1').innerText());
     assert.equal(await gate.getAttribute('data-id'), 'flag:18000570');
     assert.deepEqual(await keys.allInnerTexts(), opened ? [] : ['准备 2 把石剑钥匙']);
     const text = await guide.innerText();

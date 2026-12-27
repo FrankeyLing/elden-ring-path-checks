@@ -26,3 +26,16 @@ export const missing = [
   {from: tower, to: gate, names: ['雷恩魔法师塔', '关卡前方']},
   {from: tower, to: 'grace_church_of_plague', names: ['雷恩魔法师塔', '腐败病教堂']},
 ];
+
+const capital = 'grace_altus_plateau_capital_outskirts_capital_rampart';
+const repose = 'grace_mountaintops_of_the_giants_church_of_repose';
+const liurnia = 'grace_liurnia_of_the_lakes_main_divine_tower_of_liurnia';
+
+// Keep both the repeated destination and the repeated origin when the network grows.
+// 保留共用终点和共用起点的查询，路网扩展后继续检查两个方向。
+export const longTrips = [
+  {from: 'grace_liurnia_of_the_lakes_main_ranni_s_rise', to: capital, names: ['菈妮魔法师塔', '王城城墙前方']},
+  {from: repose, to: capital, names: ['安歇教堂', '王城城墙前方']},
+  {from: repose, to: liurnia, names: ['安歇教堂', '利耶尼亚神授塔']},
+  {from: liurnia, to: 'grace_deep_siofra_well', names: ['利耶尼亚神授塔', '希芙拉河的出口井']},
+];

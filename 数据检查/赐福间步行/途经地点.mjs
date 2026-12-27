@@ -93,9 +93,13 @@ function checkCastle(graph, budget, world, from, to, gates) {
 // 只有当前地形和封印允许的步行段才能与参考地点接续。
 export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion}) {
   const {nodes, edges, directions = []} = book.waypoints;
-  // Two surveyed one-way walks retain a reference in the opposite direction.
-  // 两条实测单行路线只在反方向保留地点提示。
+  // A downhill walk may keep a landmark for the climb back. Check each direction separately.
+  // 下行路段可保留返程地标。每个地标都要核对方向，防止把跳落倒放成上坡。
   const oneWay = new Set(hasRestoredGraces(programVersion) ? ['grace-cb178fb2005e3e', 'grace-a66cc8430dc676'] : []);
+  if (programVersion === '1.0.0-alpha.31') {
+    oneWay.add('grace-14d4c02d58752f');
+    oneWay.add('grace-c1b8daaa3c1e5e');
+  }
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));

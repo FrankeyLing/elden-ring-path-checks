@@ -6,7 +6,7 @@ import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/prog
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasWaypoints} from '../../试装/版本.mjs';
 import {checkTravel, checkWaypoints} from './途经地点.mjs';
-import {cave} from './龙墓洞窟.mjs';
+import {cave, longTrips} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -281,6 +281,11 @@ async function verify(world, fulfilled) {
         await checkPair(j, i);
       }
     }
+  }
+  for (const {from, to} of longTrips) {
+    assert(index.has(from) && index.has(to));
+    await checkPair(index.get(from), index.get(to));
+    await checkPair(index.get(to), index.get(from));
   }
   const verifiedReturns = [];
   for (const [id, meters] of Object.entries(returns)) {
