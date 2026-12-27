@@ -78,3 +78,7 @@ python -I -B -X utf8 scripts/check_live_route.py --root "$INSTALLED" --scenarios
 ## 真实数据与浏览器
 
 [实物试装说明](试装/README.md)列出每个命令的输入和失败定位方法。[测试迁移表](迁移.md)记录原始入口和新位置。[跨仓引用说明](scripts/README.md)介绍如何检查程序、工具与测试之间的调用方向。
+
+## 代码许可
+
+测试程序和随附的示例采用 [MIT(麻省理工学院许可证, Massachusetts Institute of Technology License, 保留版权及许可声明即可修改和分发代码)](LICENSE)。Playwright 测试依赖沿用自身的 Apache 2.0 许可证。地图底图、游戏素材和在线提供的资料另有使用范围。

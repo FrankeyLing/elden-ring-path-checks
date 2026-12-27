@@ -2,6 +2,7 @@
   "name": "@elden-ring-path/checks",
   "version": "1.0.0-alpha.17",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {"node": ">=22.18"},
   "scripts": {
