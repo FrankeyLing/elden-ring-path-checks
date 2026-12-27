@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {longTrips} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, longTrips} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
 // A web-only update shares its data pin with the previous player. Only the signed-off
 // earlier web files may omit the overview.
@@ -29,8 +29,20 @@ const expected = [
   {spans: 9, points: 546, rows: []},
 ];
 
+// Crowded cave approaches and nineteen instructions exercise different limits of the same overview.
+// 分别检查长途入洞行程的轨迹和密集出口的十九个编号，两者都在同一张总览中验收。
+const dense = [
+  {from, to: cave.to, names: ['安歇教堂', '龙墓洞窟'], outward: [20, 5],
+    drawing: {spans: 37, points: 2257, rows: [4, 6, 7, 13, 22]}},
+  {from: 'grace_scadu_altus_main_bonny_gaol', to: 'grace_gravesite_plain_stone_coffin_fissure_garden_of_deep_purple',
+    names: ['波尼监牢', '深紫花园'], outward: [4, 19], layer: 'M10',
+    drawing: {spans: 5, points: 209, rows: [0, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}},
+];
+const additional = version => ['1.0.0-alpha.32', '1.0.0-alpha.33'].includes(version) ? [] : dense;
+
 export function verifyOverviews(records, version, webDigest) {
-  assert.deepEqual(records, original(version, webDigest) ? undefined : expected);
+  const drawings = [...expected, ...additional(version).map(trip => trip.drawing)];
+  assert.deepEqual(records, original(version, webDigest) ? undefined : drawings);
 }
 
 // Observe completed canvas strokes without replacing the player's projection or drawing.
@@ -64,8 +76,8 @@ function observeLines() {
   globalThis.observedPaths = () => ({gold, dotted});
 }
 
-async function drawing(page, reference) {
-  await page.locator('.erm-map[data-plane="M00"] img').waitFor();
+async function drawing(page, reference, layer = 'M00') {
+  await page.locator('.erm-map[data-plane="' + layer + '"] img').waitFor();
   if (reference.spans) await page.locator('#map[data-overview="ready"]').waitFor();
   const data = await page.evaluate(async () => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -129,9 +141,9 @@ async function checkUnlockedView(page) {
 export async function checkOverviews(open, url, version, webDigest) {
   const legacy = original(version, webDigest);
   const results = [];
-  for (const [index, trip] of trips.entries()) {
+  for (const [index, trip] of [...trips, ...additional(version)].entries()) {
     if (legacy && trip !== tower) continue;
-    const page = await open({width: 390, height: 844});
+    const page = await open(trip.layer ? {width: 320, height: 640} : {width: 390, height: 844});
     try {
       if (!legacy) await page.addInitScript(observeLines);
       const query = new URLSearchParams({page: 'explore', from: trip.from, destination: trip.to});
@@ -144,7 +156,7 @@ export async function checkOverviews(open, url, version, webDigest) {
       await panel.locator('.grace-travel').waitFor();
       assert.deepEqual(await panel.locator('.itinerary strong,.itinerary h1').allInnerTexts(), trip.names);
       const block = panel.locator('.waypoints');
-      const ref = expected[index];
+      const ref = trip.drawing ?? expected[index];
       if (trip.outward) {
         await block.and(page.locator('[data-overview="ready"]')).waitFor();
         const walks = await block.locator('[data-action="travel-walk"]').count();
@@ -161,7 +173,11 @@ export async function checkOverviews(open, url, version, webDigest) {
       }
       assert.equal(await panel.locator('[data-action="destination"]').count(), Number(!trip.gate && trip.outward === undefined));
       assert.equal(await panel.locator('[data-action="step"]').count(), 0);
-      results.push(await drawing(page, ref));
+      results.push(await drawing(page, ref, trip.layer));
+      if (trip.drawing) {
+        await visitDirections(page, block, ref.rows);
+        await drawing(page, ref, trip.layer);
+      }
       if (trip.gate) {
         await panel.locator('[data-action="seal"][data-id="' + trip.gate + '"]').click();
         await panel.locator('[data-action="destination"]').waitFor();
