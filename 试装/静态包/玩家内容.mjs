@@ -179,6 +179,14 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.36': {
+    tool: '1.0.0-alpha.35', routes: [makar, ...crossings, ...roads], edges: 139, directions: 210,
+    complete: 'cc91af1ac4d1338952d60709f4510dac9ce82156baad7fdf072336e5d61deca9',
+    references: '8c177f43ae5b23d63b1d3a9802972f57cce16a22e96b027bbad198900d9c1cd0',
+    restrictions: '957537dc6bc5c47ca383308f1b527bec8277fc54105669f7ddf65342057c3d36',
+    notices: [46, 'ac2a6108bb4ed3e145d5849f1d08a99f80443b3c5f3ad01d0438426cd2d02129'],
+    pickups,
+  },
   '1.0.0-alpha.35': {
     tool: '1.0.0-alpha.34', routes: [makar, ...crossings, ...roads], edges: 142, directions: 212,
     complete: '32f5b386814813e507e7d535e768ca4d82940584aa3edde2db5cf65ace16fbc9',
@@ -386,10 +394,45 @@ const descents = new Map([
   ]}],
 ]);
 
+// The cave exit climbs two ledges after the arena. Check the landings in travel order.
+// 海岸洞窟的出口要在战场后连上两级岩阶。按通行顺序核对各段落脚点。
+const coastId = 'grace-21f89d5e72007a';
+const coast = [
+  ['native_transfer', [-7961, -10581, -14011], /西南.*跳.*小平台/],
+  ['stone_steps', [-2409, -10161, -12538], /朝南.*跳.*平地/],
+  ['encounter_gate', [-3704, -1410, -19654], /大厅.*雾墙.*穿过/],
+  ['encounter_gate', [-8248, 261, -13718], /两名亚人首领.*击败.*战场.*门洞/],
+  ['stone_steps', [-9252, 21982, -44435], /右前方.*跳.*站稳.*左前方.*跳.*第二级/],
+];
+
+// A landing can carry two actions at the same position. It adds no walking distance.
+// 落脚后可在同一地点先站稳再衔接下一个动作，这两步不增加步行距离。
+export function checkCoastalStops({parts, guide}) {
+  assert.equal(guide.length, 469, coastId);
+  for (const [i, title, cue, onward] of [
+    [1, '在小平台上站稳', /站稳.*朝南.*平地/, /朝南.*跳.*平地/],
+    [2, '在门洞前站稳', /原地.*南侧.*大厅/, /南侧入口.*大厅/],
+  ]) {
+    const {points} = parts[i];
+    assert.equal(points.length, 2, coastId);
+    assert.deepEqual(points[0], points[1], coastId);
+    const steps = guide.steps.filter(step => step[0] === i);
+    assert.deepEqual(steps.map(step => step[1]), [0, 1], coastId);
+    const [stop, next] = steps;
+    assert.equal(stop[3], title, coastId);
+    assert.match(stop[4], cue, coastId);
+    assert.doesNotMatch(stop.slice(3).join(''), /向北|沿亮线|走约|前进/, coastId);
+    assert.equal(next.at(-1), '衔接', coastId);
+    assert.match(next[4], onward, coastId);
+  }
+}
+
 export function checkDescent(id, index, link, detail, end, start) {
-  const [kind, delta, cue] = descents.get(id).steps[index];
+  const steps = id === coastId ? coast : descents.get(id).steps;
+  const [kind, delta, cue] = steps[index];
   assert.equal(link.kind, kind, id);
-  assert(link.forward && !link.reverse && link.meters === 0 && link.rise < 0, id);
+  assert(link.forward && !link.reverse && link.meters === 0, id);
+  assert.equal(link.rise, delta[1] / 10000, id);
   assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis]) * 10000)), delta, id);
   assert.match(detail, cue, id);
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/, id);
@@ -428,6 +471,7 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   }
   checkLanding(single ?? parts[0], parts[0].points[0], graces[approval.from], id);
   checkLanding(single ?? parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
+  if (id === coastId) checkCoastalStops(walk);
   const descent = descents.get(id);
   if (descent) {
     assert.equal(receipt.gaps.length, descent.steps.length, id);
@@ -441,6 +485,12 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     if (descent) return checkDescent(id, i, link, gap.detail, end, start);
     if (approval.bank) return checkBank(approval.bank, link, gap.detail, end, start);
     const floor = approval.floors?.[i];
+    if (id === coastId && i < coast.length) {
+      assert.equal(floor, 'm31_15_00_00', label);
+      assert.equal(approval.floors[i + 1], floor, label);
+      if (link.kind === 'encounter_gate') assert.equal(gap.mechanism?.kind, 'coastalFog', label);
+      return checkDescent(id, i, link, gap.detail, end, start);
+    }
     if (link.kind === 'stone_steps' && descents.has(floor)) {
       assert.equal(approval.floors[i + 1], floor, label);
       return checkDescent(floor, 0, link, gap.detail, end, start);

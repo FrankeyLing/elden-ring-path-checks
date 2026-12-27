@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkBank, checkCategories, checkConnections, checkDescent, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedPassages, checkBank, checkCategories, checkCoastalStops, checkConnections, checkDescent, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
 const id = 'walk-ruins';
@@ -143,11 +143,49 @@ test('Cave ledges permit only the measured descent', () => {
   assert.throws(() => check({...edge, reverse: true}));
 });
 
+test('Standing still cannot add a northbound step or a metre before a cave transfer', () => {
+  const ledge = {points: [[1, 2, 3], [1, 2, 3]]};
+  const route = {parts: [null, ledge, ledge], guide: {length: 469, steps: [
+    [1, 0, 2, '在小平台上站稳', '站稳后朝南看向平地。'],
+    [1, 1, 2, '落地', '朝南跳到平地。', '衔接'],
+    [2, 0, 3, '在门洞前站稳', '原地转向南侧的大厅。'],
+    [2, 1, 3, '进门', '沿南侧入口进入大厅。', '衔接'],
+  ]}};
+  checkCoastalStops(route);
+  for (const change of [
+    row => row.guide.length += 2,
+    row => row.parts[1].points[1][0]++,
+    row => row.guide.steps[0][4] += '向北走约 1 米。',
+    row => row.guide.steps[2][4] = '向南前进。',
+    row => row.guide.steps[1].pop(),
+    row => row.guide.steps[3][4] = '返回平台。',
+  ]) {
+    const changed = structuredClone(route);
+    change(changed);
+    assert.throws(() => checkCoastalStops(changed));
+  }
+});
+
+test('The Coastal Cave exit climbs two ledges in sequence after the battle', () => {
+  const link = {kind: 'stone_steps', forward: true, reverse: false, rise: 2.1982, meters: 0};
+  const cue = '朝右前方跳。站稳后转向左前方，再跳上第二级。';
+  const end = [-.9252, 2.1982, -4.4435];
+  const check = (edge, text = cue, target = end) =>
+    checkDescent('grace-21f89d5e72007a', 4, edge, text, [0, 0, 0], target);
+  check(link);
+  assert.throws(() => check({...link, reverse: true}));
+  assert.throws(() => check({...link, rise: -link.rise}));
+  assert.throws(() => check(link, cue, [-.9252, 2.1982, -4.4434]));
+  assert.throws(() => check(link, '直接跳上第二级。'));
+  assert.throws(() => check(link, cue + '骑马。'));
+});
+
 test('New notices must match the surveyed route and warning', async () => {
   for (const [programVersion, toolVersion, mismatch] of [
     ['1.0.0-alpha.33', '1.0.0-alpha.32', '1.0.0-alpha.31'],
     ['1.0.0-alpha.34', '1.0.0-alpha.33', '1.0.0-alpha.32'],
     ['1.0.0-alpha.35', '1.0.0-alpha.34', '1.0.0-alpha.33'],
+    ['1.0.0-alpha.36', '1.0.0-alpha.35', '1.0.0-alpha.34'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

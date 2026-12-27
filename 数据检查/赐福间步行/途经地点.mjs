@@ -105,7 +105,12 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
     ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
   );
-  assert.equal(all.size, version === '1.0.0-alpha.33' ? 25 : 28);
+  const coast = version === '1.0.0-alpha.36';
+  if (coast) cases.push(
+    ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave', 'grace_limgrave_main_church_of_dragon_communion', true],
+    ['flag:32070560', '盖尔坑道后门', 'grace_caelid_gael_tunnel', 'grace_limgrave_rear_gael_tunnel_entrance'],
+  );
+  assert.equal(all.size, coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
   if (version !== '1.0.0-alpha.33') {
     assert(directed.has('grace_ancestral_woods>grace_aqueduct_facing_cliffs'));
@@ -171,6 +176,14 @@ function previewLinks(graph, book, world, fulfilled, ids) {
   return {links, verify};
 }
 
+// A detour uses open walks and directions with no prerequisites. Bare place names cannot bridge a gap.
+// 绕路只能使用当前可走的轨迹和不带条件的指引。只有地名的路段不能补足缺口。
+function openDetours(links, directions) {
+  const routes = new Map([...links].map(([from, next]) => [from, new Map([...next].map(to => [to, null]))]));
+  for (const [from, to, text, requires] of directions) if (!requires.length) routes.get(from).set(to, text);
+  return routes;
+}
+
 // Check each fixed terrain independently. A preview must list every unconfirmed gate.
 // 每种地形单独复验。预览须列出尚未确认的全部封印。
 export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion}) {
@@ -199,6 +212,8 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(!links.has(id) && /\p{Script=Han}/u.test(name), id);
     links.set(id, new Set());
   }
+  const open = programVersion === '1.0.0-alpha.36' ? openDetours(links, directions) : undefined;
+  const detours = {main: 0, shadow: 0};
   for (const [a, b] of edges) {
     assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
     assert(!book.pairs[a]?.[b], 'Conflicting reference ' + a + ' → ' + b);
@@ -225,6 +240,8 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   const totals = {main: 0, shadow: 0};
   const realm = i => mapped[i].position.layer === 'M10' ? 'shadow' : 'main';
   for (const [i, from] of ids.entries()) {
+    const free = new Set([from]);
+    if (open) for (const at of free) for (const next of open.get(at).keys()) free.add(next);
     const seen = new Set([from]);
     for (const at of seen) for (const next of links.get(at)) seen.add(next);
     const guided = new Set([from]);
@@ -237,13 +254,15 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       const j = position.get(to);
       assert.equal(realm(i), realm(j), label);
       const result = graph.inspect(from, to, budget, world, fulfilled);
-      if (Number.isFinite(dist[i][j]) || range.conditional.has(to)) {
+      const conditionalWalk = range.conditional.has(to);
+      if (conditionalWalk) assert(['locked', 'terrain'].includes(result.state), label);
+      const bypass = conditionalWalk && result.state === 'locked' && free.has(to);
+      if (Number.isFinite(dist[i][j]) || (conditionalWalk && !bypass)) {
         assert.equal(result.waypoints, undefined, label);
         assert.equal(result.meters ?? Infinity, dist[i][j], label);
-        if (range.conditional.has(to)) assert(['locked', 'terrain'].includes(result.state), label);
         continue;
       }
-      assert.equal(result.state, 'blocked', label);
+      assert.equal(result.state, bypass ? 'locked' : 'blocked', label);
       assert.equal(result.meters, undefined, label);
       assert.equal(result.legs, undefined, label);
       assert(result.waypoints?.length >= 2, label);
@@ -258,8 +277,19 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
         if (position.has(id)) assert.equal(realm(position.get(id)), realm(i), label);
         else assert.equal(name, nodes[id], label);
       }
-      if (path.some(id => !position.has(id))) viaLandmark++;
       const legs = result.waypoints.slice(0, -1);
+      if (bypass) {
+        assert(!conditional && result.gates.length && legs.some(point => point.directions), label);
+        for (const [k, point] of legs.entries()) {
+          const to = path[k + 1], text = open.get(point.id).get(to);
+          assert(text !== undefined && !point.requires?.length, label);
+          assert.equal(point.walk, text === null ? to : undefined, label);
+          assert.equal(point.directions, text ?? undefined, label);
+        }
+        detours[realm(i)]++;
+        continue;
+      }
+      if (path.some(id => !position.has(id))) viaLandmark++;
       if (conditional) {
         assert(guided.has(to) && legs.every(point => point.directions || point.walk), label);
         conditionalGuides++;
@@ -301,6 +331,6 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     }
   }
   assert(viaLandmark > 0);
-  return {...totals, viaLandmark, ...(mixed ? {conditionalGuides} : {}),
+  return {...totals, viaLandmark, ...(open ? {detours} : {}), ...(mixed ? {conditionalGuides} : {}),
     ...(directions.length ? {guides, withRequirements, mounted} : {})};
 }

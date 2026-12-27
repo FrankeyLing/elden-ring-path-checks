@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cave, longTrips} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, longTrips, missing} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
 // A web-only update shares its data pin with the previous player. Only the signed-off
 // earlier web files may omit the overview.
@@ -40,8 +40,31 @@ const dense = [
 ];
 const additional = version => ['1.0.0-alpha.32', '1.0.0-alpha.33'].includes(version) ? [] : dense;
 
+// The lift has two instructions on the departure layer and no traced or dotted span.
+// 出口井升降机的两条文字指引都在出发层，换层处没有实线或虚线。
+const upper = 'grace_deep_siofra_well', lower = 'grace_siofra_river_below_the_well';
+const empty = {spans: 0, points: 0, rows: []};
+const lift = {...empty, rows: [0, 1]};
+const shore = missing[1].from, gate = missing[1].to;
+const portcullis = 'stormveil:portcullis-open';
+const castle = ['flag:10000850', portcullis, 'flag:10000800'];
+const approach = {page: 'explore', from: gate, destination: shore};
+const references = [
+  {from: upper, to: lower, layer: 'M00', other: 'M01', drawing: lift},
+  {from: lower, to: upper, layer: 'M01', other: 'M00', drawing: lift},
+  {from: 'grace_rauh_ancient_ruins_base', to: 'grace_scadu_altus_highroad_cross', layer: 'M10',
+    via: 'grace_scadu_altus_moorth_ruins', drawing: {spans: 1, points: 46, rows: []}},
+  {from: 'grace_rauh_ancient_ruins_west', to: 'grace_rauh_viaduct_minor_tower', layer: 'M10', drawing: empty},
+  {route: approach, drawing: {spans: 2, points: 89, rows: [1]}},
+  {route: {page: 'guide', from: gate, item: 'weapon_estoc', site: 'site-9517e91ce324572d5b0e'},
+    drawing: {spans: 3, points: 94, rows: [1]}},
+  {route: {page: 'explore', from: shore, destination: gate}, drawing: {spans: 15, points: 283, rows: []}},
+];
+const referenceTrips = version => ['1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35']
+  .includes(version) ? [] : references;
+
 export function verifyOverviews(records, version, webDigest) {
-  const drawings = [...expected, ...additional(version).map(trip => trip.drawing)];
+  const drawings = [...expected, ...[...additional(version), ...referenceTrips(version)].map(trip => trip.drawing)];
   assert.deepEqual(records, original(version, webDigest) ? undefined : drawings);
 }
 
@@ -76,7 +99,7 @@ function observeLines() {
   globalThis.observedPaths = () => ({gold, dotted});
 }
 
-async function drawing(page, reference, layer = 'M00') {
+async function drawing(page, reference, layer = 'M00', dashed = reference.rows.length) {
   await page.locator('.erm-map[data-plane="' + layer + '"] img').waitFor();
   if (reference.spans) await page.locator('#map[data-overview="ready"]').waitFor();
   const data = await page.evaluate(async () => {
@@ -88,8 +111,120 @@ async function drawing(page, reference, layer = 'M00') {
   });
   const {dotted, ...measured} = data;
   assert.deepEqual(measured, reference);
-  assert.deepEqual(dotted, reference.rows.map(() => 2), 'Each text leg needs its own dashed guide');
+  assert.deepEqual(dotted, Array(dashed).fill(2), 'Only located text legs on the same layer can have bearings');
   return measured;
+}
+
+async function checkReference(page, url, trip) {
+  await page.addInitScript(observeLines);
+  if (trip.route) return checkCastle(page, url, trip);
+  const query = new URLSearchParams({page: 'explore', from: trip.from, destination: trip.to});
+  await page.goto(url + '?' + query);
+  const block = page.locator('.waypoints[data-overview="ready"]');
+  await block.waitFor();
+  const start = page.url();
+  const links = block.locator('[data-action="travel-walk"]');
+  assert.equal(await links.count(), Number(Boolean(trip.via)));
+  assert.equal(await block.locator('.directions').count(), trip.drawing.rows.length);
+  assert.equal(await page.locator('#page [data-action="destination"]').count(), 0);
+  const result = await drawing(page, trip.drawing, trip.layer, 0);
+  if (trip.other) {
+    // A manual choice must survive even when that layer has no marks.
+    // 玩家手动切到没有路标的图层后，页面应保留玩家的选择。
+    await page.selectOption('#layerSelect', trip.other);
+    await drawing(page, empty, trip.other);
+    await page.selectOption('#layerSelect', trip.layer);
+    await drawing(page, trip.drawing, trip.layer, 0);
+  } else {
+    assert.equal(await block.locator('strong').first().innerText(), '途经地点参考');
+    assert.equal(await block.locator('li').count(), 3);
+    assert.equal(await block.locator('[data-action="waypoint"]').count(), 3);
+    if (trip.via) {
+      assert.match(await block.locator('.passage-summary').innerText(), /1 段可跟线走/);
+      assert.equal(await links.getAttribute('data-from'), trip.via);
+      assert.equal(await links.getAttribute('data-to'), trip.to);
+      await links.click();
+      await page.locator('#page [data-action="step"]').first().waitFor();
+      const params = new URL(page.url()).searchParams;
+      assert.equal(params.get('from'), trip.via);
+      assert.equal(params.get('destination'), trip.to);
+      await page.goBack();
+      await block.waitFor();
+      await drawing(page, trip.drawing, trip.layer);
+    }
+  }
+  assert.equal(page.url(), start);
+  return result;
+}
+
+// The broken bridge is a one-way descent. The measured castle route keeps its original seals.
+// 断桥只能向下通行。穿城的实测路线保留原有封印条件。
+async function checkCastle(page, url, {route, drawing: ref}) {
+  await page.goto(url + '?' + new URLSearchParams(route));
+  const panel = page.locator('#page');
+  const seal = id => panel.locator('[data-action="seal"][data-id="' + id + '"]');
+  const seals = panel.locator('[data-action="seal"]');
+  await seals.first().waitFor();
+  const names = await seals.evaluateAll(list => list.map(el => el.dataset.id).sort());
+  const list = panel.locator('.waypoints');
+  const result = await drawing(page, ref);
+  if (route.from === shore) {
+    assert.deepEqual(names, [...castle, 'flag:10008540'].sort());
+    assert.equal(await list.count(), 0);
+    return result;
+  }
+  assert.deepEqual(names, [...castle].sort());
+  const links = list.locator('[data-action="travel-walk"]');
+  const start = page.url();
+  const verify = async () => {
+    await list.and(page.locator('[data-overview="ready"]')).waitFor();
+    assert(await list.evaluate(node => Boolean(node.compareDocumentPosition(
+      document.querySelector('#page [data-action="seal"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    assert.deepEqual(await links.evaluateAll(buttons => buttons.map(b => [b.dataset.from, b.dataset.to])), [
+      [gate, 'grace_stormhill_shack'], ['grace_lake_facing_cliffs', shore],
+    ]);
+    assert.match(await list.locator('.directions').innerText(), /断桥.*崖边小路/);
+    assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
+    await drawing(page, ref);
+  };
+  await verify();
+  if (route.item) assert.match(await panel.innerText(), /可先绕行.*利耶尼亚湖（湖边）/);
+  await page.locator('.erm-pin[data-id="directions:1"]').click();
+  await list.locator('li[data-leg="1"][aria-current="step"]').waitFor();
+  await links.nth(route.item ? 1 : 0).click();
+  await panel.locator('[data-action="step"]').first().waitFor();
+  assert.match(await panel.innerText(), route.item ? /455 米/ : /395 米/);
+  await page.goBack();
+  await verify();
+  assert.equal(page.url(), start);
+  for (const id of castle) {
+    await seal(id).click();
+    if (id !== castle.at(-1)) {
+      await seal(id).waitFor({state: 'detached'});
+      await verify();
+    }
+  }
+  await list.waitFor({state: 'detached'});
+  if (route.item) {
+    await panel.locator('[data-action="mode"][data-id="walk"][aria-pressed="true"]').waitFor();
+    assert.match(await panel.innerText(), /2142 米/);
+    await seal(portcullis).filter({hasText: '撤销'}).click();
+    await verify();
+    await page.reload();
+    await verify();
+    assert.equal(await seals.count(), 1);
+  } else {
+    await drawing(page, {spans: 15, points: 290, rows: []});
+    await panel.locator('[data-action="destination"]').click();
+    await panel.locator('[data-action="step"]').first().waitFor();
+    assert.match(await panel.innerText(), /2120 米/);
+    await seal(portcullis).filter({hasText: '撤销'}).click();
+    await verify();
+    await page.reload();
+    await verify();
+    assert.equal(await seals.count(), 1);
+  }
+  return result;
 }
 
 async function visitDirections(page, block, rows) {
@@ -189,6 +324,14 @@ export async function checkOverviews(open, url, version, webDigest) {
         await checkUnlockedView(page);
         await drawing(page, ref);
       }
+    } finally {
+      await page.close();
+    }
+  }
+  for (const trip of referenceTrips(version)) {
+    const page = await open({width: 390, height: 844});
+    try {
+      results.push(await checkReference(page, url, trip));
     } finally {
       await page.close();
     }
