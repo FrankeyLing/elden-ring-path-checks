@@ -21,12 +21,20 @@ const measurements = {
     traces: [69, '8633d2529a1f29599d7c84456da70cca7b4b896589d14d522e7bb86d06143bf0'],
     passages: [69, 'da8a5a84de068f4c6f27aee7bdc5181bd0989e7e02637e8908d5fc5ced443d10'],
   },
+  '1.0.0-alpha.31': {
+    catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
+    registry: '8298f6e559eda5c2297f7b353b1c1c5666b42951e4e6c54f590a0d6346be7919',
+    shifts: [26, '7b22053c26c5d3eff9764d548c00a78cd1bd8fd69f0d1f4e153980b70f68a830'],
+    traces: [81, 'b7ddb6cb295c2faf3b6b91d8cb89e61d440379f8e514a482ac2f933d1db951f8'],
+    passages: [81, 'e7adcbec863fbb38e3e775063ea3b887380e5480ca49bd5fc4fca1e00b936b3b'],
+  },
 };
 
 export async function checkRegistration(edition) {
   const review = measurements[edition.version.programVersion];
   assert(review, 'missing passage review');
-  for (const [name, expected] of Object.entries({...approved, 'grace-walks': review.registry})) {
+  const resources = {...approved, catalog: review.catalog ?? approved.catalog, 'grace-walks': review.registry};
+  for (const [name, expected] of Object.entries(resources)) {
     assert.equal(await digest(await edition.resource(name)), expected, name);
   }
   return review;
@@ -89,7 +97,7 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = walk.receipt.crossMap === true;
     const moves = [];
     for (const [i, {kind}] of proof.links.entries()) {
-      if (!['ladder', 'encounter_gate', 'switch_door'].includes(kind)) continue;
+      if (!['ladder', 'encounter_gate', 'switch_door', 'event_lift'].includes(kind)) continue;
       const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }

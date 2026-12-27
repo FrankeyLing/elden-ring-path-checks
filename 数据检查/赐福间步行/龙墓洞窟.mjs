@@ -16,7 +16,7 @@ export const cave = {
 // 同名目录项不能代替地图上的赐福，四组行程都用已定位的编号。
 const castle = ['flag:10000800', 'flag:10008540'];
 export function requiredGates(trip, version) {
-  if (version !== '1.0.0-alpha.30' || trip.from !== shore) return [];
+  if (!['1.0.0-alpha.30', '1.0.0-alpha.31'].includes(version) || trip.from !== shore) return [];
   return trip.to === gate ? [...castle, 'stormveil:portcullis-open', 'flag:10000850'] : [...castle];
 }
 

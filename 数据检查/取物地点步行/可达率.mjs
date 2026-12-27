@@ -8,10 +8,12 @@ import {coverage, lostConnections} from './闭包.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
 const {values, positionals} = parseArgs({allowPositionals: true, options: {
-  open: {type: 'string', multiple: true, default: []},
+  open: {type: 'string', multiple: true, default: []}, terrain: {type: 'string'},
 }});
 const [pack, sha256, output, ...prior] = positionals;
 const fulfilled = new Set(values.open);
+const world = values.terrain;
+assert(world === undefined || world === 'intact' || world === 'crater', 'Expected intact or crater');
 assert(prior.length === 0 || prior.length === 2, 'Pass both PREVIOUS_PACK and PREVIOUS_SHA256');
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
 const edition = await openTrial(pack, sha256, {audience: 'public'});
@@ -30,7 +32,7 @@ assert.deepEqual(new Set([...mapped, ...sites].map(x => x.position.layer)), new 
 // Retain the four field reports regardless of whether future maps resolve them.
 // 保留四个实测案例，后续版本打通路线时也照常重放。
 
-function samples(layer, net, graph, graces, places) {
+function samples(layer, net, graph, graces, places, surveys) {
   const cases = new Map();
   function add(from, to, test) {
     if (from === to) return;
@@ -43,9 +45,19 @@ function samples(layer, net, graph, graces, places) {
       add(from, to, 'reported');
     }
   }
-  for (const level of ['recorded', 'here', 'terrain', 'gate']) {
+  // Replay both directions with the actual planner, including sites away from the largest group.
+  // 每组都让正式规划器实算往返，较小的区域和独立地点也会参与复核。
+  for (const {references} of surveys) {
+    for (let i = 1; i < references.length; i++) {
+      add(references[i - 1], references[i], 'reference');
+      add(references[i], references[i - 1], 'reference');
+    }
+  }
+  for (const level of ['recorded', 'here', 'intact', 'crater', 'gate']) {
     const site = [...places.values()].find(({access: a}) => {
-      if (level === 'terrain') return a.level === 'walk' && book.restrictions.terrain[a.routeId];
+      if (level === 'intact' || level === 'crater') {
+        return a.level === 'walk' && book.restrictions.terrain[a.routeId] === level;
+      }
       if (level === 'gate') return a.level === 'walk' && !book.restrictions.terrain[a.routeId] &&
         book.restrictions.gates[a.routeId];
       return a.level === level;
@@ -84,7 +96,7 @@ function samples(layer, net, graph, graces, places) {
       if (!places.has(from)) continue;
       const origin = places.get(from).access.origin;
       const neighbour = grouped.get(origin).find(id => id !== from &&
-        reached.has(graph.group.get(id)) && net.walk(from, id, new Set()).roads?.every(e => e.to !== origin));
+        reached.has(graph.group.get(id)) && net.walk(from, id, fulfilled).roads?.every(e => e.to !== origin));
       if (neighbour) add(from, neighbour, 'junction');
     }
   }
@@ -94,12 +106,12 @@ function samples(layer, net, graph, graces, places) {
 async function inspect(layer) {
   const graces = new Set(mapped.filter(g => g.position.layer === layer).map(g => g.id));
   const places = new Map(sites.filter(s => s.position.layer === layer).map(s => [s.siteId, s]));
-  const net = await openFootpaths(edition, layer);
-  const {roads, counts} = checkRoads(net, graces, places, book);
-  const {graph, totals, componentsWithEndpoints} = coverage(net, graces, places, fulfilled);
+  const net = await openFootpaths(edition, layer, world);
+  const {roads, counts} = checkRoads(net, graces, places, book, world);
+  const {graph, totals, surveys, componentsWithEndpoints} = coverage(net, graces, places, fulfilled);
   const check = replay(edition, roads, places, fulfilled);
   const results = [];
-  for (const sample of samples(layer, net, graph, graces, places)) {
+  for (const sample of samples(layer, net, graph, graces, places, surveys)) {
     const {from, to} = sample;
     const source = graph.group.get(from), target = graph.group.get(to);
     const missing = source === undefined || target === undefined;
@@ -112,12 +124,12 @@ async function inspect(layer) {
   }
   const excluded = [...places.values()].filter(s => s.access.level === 'recorded').length;
   const terrain = graces.size + places.size - counts.endpoints - excluded;
-  const comparison = previous ? lostConnections(await openFootpaths(previous, layer), net, graph, fulfilled) : undefined;
+  const comparison = previous ? lostConnections(await openFootpaths(previous, layer, world), net, graph, fulfilled) : undefined;
   return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts, comparison,
-    components: graph.components, componentsWithEndpoints, totals, samples: results};
+    components: graph.components, componentsWithEndpoints, surveys, totals, samples: results};
 }
 
-const report = {version: edition.version, terrain: 'default', fulfilled: [...fulfilled].sort(), sites: sites.length,
+const report = {version: edition.version, terrain: world ?? 'default', fulfilled: [...fulfilled].sort(), sites: sites.length,
   mappedGraces: mapped.length, unlocatedGraces: catalog.graces.filter(g => !g.position).map(g => g.id), layers: {}};
 for (const layer of planes) {
   report.layers[layer] = await inspect(layer);

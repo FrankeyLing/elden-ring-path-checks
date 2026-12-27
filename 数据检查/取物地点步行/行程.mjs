@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
 
-export function checkRoads(net, graces, sites, book) {
+export function checkRoads(net, graces, sites, book, world) {
   const {gates, terrain, returns = {}} = book.restrictions;
   const endpoints = new Set(net.endpoints()), walks = new Map();
   const expected = new Set(graces);
   for (const [id, {access}] of sites) {
     const {level, origin, routeId} = access;
-    if (level === 'recorded' || terrain[routeId]) continue;
+    if (level === 'recorded' || (terrain[routeId] && terrain[routeId] !== world)) continue;
     assert(graces.has(origin), id);
     expected.add(id);
     if (level === 'walk') {
@@ -16,6 +16,16 @@ export function checkRoads(net, graces, sites, book) {
     } else assert.equal(level, 'here');
   }
   assert.deepEqual(endpoints, expected);
+
+  // Select each terrain variant before checking either end of a road.
+  // 核验路段两端之前先按地形选择本次允许的轨迹。
+  const passages = new Map();
+  for (const [key, [from, to, cost]] of Object.entries(book.routes)) {
+    if (!graces.has(from) || !graces.has(to)) continue;
+    const alternate = book.crater[key];
+    if (!alternate || world === 'intact') passages.set(key, [from, to, cost]);
+    else if (world === 'crater') passages.set(alternate[0], [from, to, alternate[1]]);
+  }
 
   // An internal node cannot join two different graces, even at the same coordinates.
   // 同一岔口只能属于一个出发赐福，坐标一致的其他赐福必须经过登记通道。
@@ -42,8 +52,8 @@ export function checkRoads(net, graces, sites, book) {
       bind(to, origin);
     } else if (graces.has(from) && graces.has(to)) {
       const key = reverseOf ?? id;
-      assert(!book.crater[key], id);
-      const [a, b, meters] = book.routes[key];
+      assert(passages.has(key), id);
+      const [a, b, meters] = passages.get(key);
       assert.deepEqual([from, to, cost], reverseOf ? [b, a, returns[key]] : [a, b, meters], id);
       assert.deepEqual(conditions, gates[key] ?? [], id);
     } else {
@@ -60,8 +70,7 @@ export function checkRoads(net, graces, sites, book) {
   }
   // Compare against the registry to catch passages omitted during graph construction.
   // 逐条比对登记通道，避免遗漏的通道在建图时就被排除在核验之外。
-  for (const [id, [from, to]] of Object.entries(book.routes)) {
-    if (book.crater[id] || !graces.has(from) || !graces.has(to)) continue;
+  for (const id of passages.keys()) {
     assert(roads.has(id), id);
     if (Object.hasOwn(returns, id)) assert.equal(roads.get('return:' + id)?.reverseOf, id);
   }

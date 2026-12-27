@@ -5,6 +5,7 @@ import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {originalPositions} from './地图校准.mjs';
+import {reviewPickupSites, verifyPickupProofs, checkPickupLanding} from './取物步行.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
@@ -173,6 +174,17 @@ const roads = [
 
 const waypointDigest = '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1';
 const surveys = {
+  '1.0.0-alpha.31': {
+    tool: '1.0.0-alpha.30', routes: [makar, ...crossings, ...roads], edges: 177, directions: 116,
+    complete: '6c701afe8bad6eaeaee76e421955017ef20c3bc7a78fdea65799811de0cb4724',
+    references: 'ed3728a321df8da5b64fda8220735b10269bc76d7772daeddbd8fa0c2d30f2b6',
+    restrictions: 'a4f913c0e4fd649544046b951b60fd4a94f4164fe6fa60362d262edb89527dfb',
+    pickups: {
+      sites: 151, routes: 150, rebuilt: 101, jumps: 9, seams: 148,
+      bindings: '2ca9bb52517c6b35572b91a9417a0fe3857143d1b04a9bd4a0be40eb4ce82c96',
+      evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
+    },
+  },
   '1.0.0-alpha.30': {
     tool: '1.0.0-alpha.29', routes: [makar, ...crossings, ...roads], edges: 179, directions: 117,
     complete: 'addccf550ebde075d8a47e44a22b1cb7068c2957a986eaf4eefa281352aab59e',
@@ -266,7 +278,7 @@ function checkLanding(part, point, grace, label) {
   assert(Math.hypot(u - x - point[0], v - y + point[2]) <= .3, label);
 }
 
-export function checkPassageTrace(walk, approval, {frames, graces}) {
+function checkSpans(walk, approval, frames) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
   const crossing = approval.crossMap ?? (approval.parts.length > 1);
@@ -312,6 +324,12 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   }
   assert.equal(Math.round(relief), approval.relief, id);
   assert.equal(guide.relief, approval.relief, id);
+}
+
+export function checkPassageTrace(walk, approval, {frames, graces}) {
+  checkSpans(walk, approval, frames);
+  const {id, parts, receipt} = walk;
+  const crossing = approval.crossMap ?? (approval.parts.length > 1);
   // A continuous walk uses the same source frame for both endpoints.
   // 连续步行段的起终点共用原始坐标系，独立用物品锚点校准。
   let single;
@@ -342,9 +360,27 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     } else if (link.kind === 'ladder') {
       assert.match(gap.detail, link.rise > 0 ? /梯子向上/ : /梯子向下/, label);
       assert(Math.abs(link.rise) > 0 && Math.abs(Math.hypot(start[0] - end[0], start[2] - end[2]) - 1) < .0001, label);
+    } else if (link.kind === 'event_lift') {
+      // The Dynasty platform has opposite waiting ledges. Its signed movement is pinned in the survey.
+      // 王朝升降台的等候点分处两侧。复核表已逐轴核对有方向的位移。
+      const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
+      if (gap.mechanism?.kind === 'medallionLift') {
+        assert.match(gap.detail, /高举符节.*洛德符节/, label);
+        assert.equal(link.rise, link.rise > 0 ? 498.1297 : -498.2416, label);
+        assert(span < .3, label);
+      } else {
+        assert.equal(gap.mechanism?.kind, 'dynasty', label);
+        assert.match(gap.detail, /拉杆.*踏板/, label);
+        assert.equal(Math.abs(link.rise), 52.2408, label);
+        assert(Math.abs(span - 19.09) < .005, label);
+      }
     } else if (link.kind === 'encounter_gate' || link.kind === 'switch_door') {
       assert.match(gap.detail, link.kind === 'switch_door' ? /门/ : /战场|雾墙/, label);
-      assert(Math.hypot(start[0] - end[0], start[2] - end[2]) <= 2, label);
+      const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
+      if (link.kind === 'encounter_gate' && receipt.gaps.some(g => g.mechanism?.kind === 'dynasty')) {
+        assert.match(gap.detail, /蒙格/, label);
+        assert(Math.abs(span - 2.05) < .005, label);
+      } else assert(span <= 2, label);
     } else if (offset) {
       const [x, y, z] = offset;
       assert.equal(y, link.offsetY ?? 0, label);
@@ -377,9 +413,13 @@ function catacombGaps(gaps) {
     {...gap, mechanism: {...gap.mechanism, flag: 30070570}} : gap);
 }
 
-export function checkTrace(value, source, {frames, toolVersion} = {}) {
+export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
+  // The reviewed bytes and proof have already been matched to this exact source file.
+  // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
+  const landing = pickup && checkPickupLanding(value, source, pickup);
+  if (landing) checkSpans(value, landing.approved, frames);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
   const nested = [...parts, 'guide', 'receipt'];
   if (source.retrace) nested.push('retrace');
@@ -387,19 +427,22 @@ export function checkTrace(value, source, {frames, toolVersion} = {}) {
   for (const name of parts) {
     const cross = frames && source.receipt.crossMap && name === 'parts';
     parallel(value[name], source[name], key + '.' + name, (a, b, label, i) => {
-      fields(a, b, ['points'], label, cross ? ['frame'] : []);
+      if (landing) checkUniqueKeys(Object.keys(a), ['points'], label);
+      else fields(a, b, ['points'], label, cross ? ['frame'] : []);
       if (cross) checkFrame(a.frame, source.receipt.partMaps[i], frames, label);
     });
   }
-  fields(value.guide, source.guide, ['steps', 'labels', 'levels', 'length', 'relief'], key + '.guide');
+  const guideKeys = ['steps', 'labels', 'levels', 'length', 'relief'];
+  if (landing) checkUniqueKeys(Object.keys(value.guide), guideKeys, key + '.guide');
+  else fields(value.guide, source.guide, guideKeys, key + '.guide');
   if (source.retrace) fields(value.retrace, source.retrace, ['steps', 'labels', 'length'], key + '.retrace');
 
   const receipt = source.receipt;
   const stop = receipt.bridgeStop;
   fields(value.receipt, receipt, ['start', 'end', 'crossMap'], key + '.receipt', stop ? ['gaps', 'bridgeStop'] : ['gaps']);
   if (stop) fields(value.receipt.bridgeStop, stop, ['grace'], key + '.bridgeStop');
-  const gaps = hasWyndhamSeal(toolVersion) && key === 'walk-60c5cd005a7a20' ?
-    catacombGaps(receipt.gaps) : receipt.gaps ?? [];
+  const gaps = landing?.gaps ?? (hasWyndhamSeal(toolVersion) && key === 'walk-60c5cd005a7a20' ?
+    catacombGaps(receipt.gaps) : receipt.gaps ?? []);
   parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label) => {
     fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
     if (!b.mechanism) return;
@@ -410,6 +453,7 @@ export function checkTrace(value, source, {frames, toolVersion} = {}) {
       assert.deepEqual(a.mechanism.recall, lever.point, label + '.lowerLever');
     }
   });
+  return landing?.counts;
 }
 
 function requireRoute(routes, id, origin) {
@@ -700,6 +744,12 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   let current = table && await edition.registry('catalog');
   const annotations = {};
+  const pickups = surveys[manifest.programVersion]?.pickups;
+  if (pickups) {
+    current = await reviewPickupSites(current, expected, pickups, candidate.pickups);
+    const {routes, sites, rebuilt, jumps, seams} = pickups;
+    annotations.pickups = {routes, sites, rebuilt, jumps, seams};
+  }
   if (edition.audience === 'public') {
     assert.equal(current.audience, 'public');
     assert(!Object.hasOwn(current, 'inputs') && !Object.hasOwn(current, 'evidence'), 'private catalog evidence');
@@ -783,11 +833,15 @@ export async function checkConnections(candidate, baseline, variants) {
       } else {
         assert(Object.hasOwn(old, id), id);
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
-        assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
+        const pickup = candidate.pickups?.get(id);
+        if (pickup) pickup.proof = proof;
+        else assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
       }
       covered.add(id);
     }
   }
   checkUniqueKeys([...covered, ...variants], candidate.entries.keys(), 'connection');
+  const review = surveys[candidate.manifest.programVersion]?.pickups;
+  if (review) await verifyPickupProofs(candidate.pickups, baseline.entries, review);
   return covered.size;
 }

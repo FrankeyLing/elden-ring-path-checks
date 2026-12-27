@@ -45,11 +45,12 @@ export function closure(endpoints, roads, fulfilled = new Set()) {
     prior.get(to).push(from);
   }
 
-  const group = new Map(), outgoing = [];
+  const group = new Map(), outgoing = new Map(), incoming = new Map();
   for (const root of finishingOrder(next)) {
     if (group.has(root)) continue;
-    const component = outgoing.length;
-    outgoing.push(new Set());
+    const component = outgoing.size;
+    outgoing.set(component, new Set());
+    incoming.set(component, new Set());
     const pending = [root];
     group.set(root, component);
     while (pending.length) {
@@ -64,16 +65,54 @@ export function closure(endpoints, roads, fulfilled = new Set()) {
     const from = group.get(start);
     for (const end of adjacent) {
       const to = group.get(end);
-      if (from !== to) outgoing[from].add(to);
+      if (from === to) continue;
+      outgoing.get(from).add(to);
+      incoming.get(to).add(from);
     }
   }
 
-  function descendants(root) {
-    const visited = new Set([root]);
-    for (const node of visited) for (const to of outgoing[node]) visited.add(to);
-    return visited;
+  // A breadth-first visit also measures how many road sections separate two points.
+  // 广度优先遍历同时记录两点间最少要走多少段路。
+  function distances(edges, start) {
+    const steps = new Map([[start, 0]]);
+    for (const [id, depth] of steps) {
+      for (const other of edges.get(id)) if (!steps.has(other)) steps.set(other, depth + 1);
+    }
+    return steps;
   }
-  return {group, descendants, components: outgoing.length};
+
+  function survey(component, members, points, graces) {
+    const outward = distances(outgoing, component), inward = distances(incoming, component);
+    const references = [];
+    const ordered = [...members].sort();
+    let reference = ordered.find(id => graces.has(id)) ?? ordered[0];
+    const expected = reachable => new Set([...points].filter(id => reachable.has(group.get(id))));
+    const destinations = expected(outward), origins = expected(inward);
+    const outwardOnly = destinations.size - members.size, inwardOnly = origins.size - members.size;
+
+    // Start at a grace when possible. Prefer a distant pickup, then a long return in the same group.
+    // 优先从赐福开始，再选去程经过路段较多的取物点和返程经过路段较多的地点。
+    while (reference !== undefined) {
+      references.push(reference);
+      const forward = distances(next, reference), backward = distances(prior, reference);
+      const out = points.intersection(forward), back = points.intersection(backward);
+      assert.deepEqual(out, destinations, reference + ' outward');
+      assert.deepEqual(back, origins, reference + ' inward');
+      assert.deepEqual(out.intersection(back), members, reference + ' round trip');
+      if (references.length === 3) break;
+      const remaining = ordered.filter(id => !references.includes(id));
+      const pickups = remaining.filter(id => !graces.has(id));
+      const first = references.length === 1;
+      const candidates = first && pickups.length ? pickups : remaining;
+      const hops = first ? forward : backward;
+      reference = candidates.reduce((best, id) =>
+        best === undefined || hops.get(id) > hops.get(best) ? id : best, undefined);
+    }
+    return {references, both: members.size, outwardOnly, inwardOnly,
+      disconnected: points.size - members.size - outwardOnly - inwardOnly};
+  }
+  const descendants = root => new Set(distances(outgoing, root).keys());
+  return {group, descendants, survey, components: outgoing.size};
 }
 
 // Partition each old component by its new membership. A split can hide behind a larger total.
@@ -132,7 +171,8 @@ export function coverage(net, graces, sites, fulfilled = new Set()) {
   for (const id of endpoints) {
     assert.notEqual(graces.has(id), sites.has(id), id);
     const i = graph.group.get(id);
-    if (!groups.has(i)) groups.set(i, {grace: 0, site: 0});
+    if (!groups.has(i)) groups.set(i, {grace: 0, site: 0, members: new Set()});
+    groups.get(i).members.add(id);
     groups.get(i)[graces.has(id) ? 'grace' : 'site']++;
   }
 
@@ -161,5 +201,8 @@ export function coverage(net, graces, sites, fulfilled = new Set()) {
   }
   const count = graces.size + sites.size;
   assert.equal(totals.reduce((n, r) => n + r.total, 0), count * (count - 1));
-  return {graph, totals, componentsWithEndpoints: groups.size};
+  const surveys = Array.from(groups, ([component, {members}]) =>
+    graph.survey(component, members, endpoints, graces));
+  surveys.sort((a, b) => b.both - a.both || a.references[0].localeCompare(b.references[0]));
+  return {graph, totals, surveys, componentsWithEndpoints: groups.size};
 }

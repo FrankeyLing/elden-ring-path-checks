@@ -269,6 +269,37 @@ test('A local fog gate and ladder retain their own frame, direction and height',
   }
 });
 
+test('the Grand Lift requires the Rold Medallion and its own landings in each direction', () => {
+  const evidence = {frames: new Map(), graces: {
+    west: [null, null, null, ['M00', 0, 0]], east: [null, null, null, ['M00', 20, 0]],
+  }};
+  for (const rise of [-498.2416, 498.1297]) {
+    const survey = {
+      from: 'west', to: 'east', meters: 20, relief: 498, crossMap: false,
+      parts: [['m60', 2, 2], ['m60', 2, 2]], links: [{kind: 'event_lift', rise}],
+    };
+    const walk = {
+      id: 'grace-grand-lift', origin: 'west',
+      parts: [{points: [[7168, 0, 16640], [7178, 0, 16640]]},
+        {points: [[7178, rise, 16640], [7188, rise, 16640]]}],
+      receipt: {gaps: [{reason: 'event_lift', mechanism: {kind: 'medallionLift'},
+        detail: '选择「高举符节」，举起洛德符节。'}]},
+      guide: {length: 20, relief: 498, labels: Array(4), steps: [[0, 0], [0, 1, '衔接'], [1, 0], [1, 1]]},
+    };
+    checkPassageTrace(walk, survey, evidence);
+    for (const mutate of [
+      row => row.receipt.gaps[0].detail = '高举秘密符节',
+      row => row.receipt.gaps[0].mechanism.kind = 'dynasty',
+      row => row.parts[1].points.forEach(p => p[1] = rise > 0 ? 498.2416 : -498.1297),
+      row => row.guide.length += Math.round(Math.abs(rise)),
+    ]) {
+      const changed = structuredClone(walk);
+      mutate(changed);
+      assert.throws(() => checkPassageTrace(changed, survey, evidence));
+    }
+  }
+});
+
 test('Only the pinned passage proof is accepted outside the original inventory', async () => {
   const passages = approvedPassages(release);
   const [[key, {sha256}]] = passages;

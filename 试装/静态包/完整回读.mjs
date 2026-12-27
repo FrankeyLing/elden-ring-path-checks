@@ -120,7 +120,7 @@ async function openPack(root, hash, bytes, projected) {
   for (const key of passages.keys()) assert(entries.has(key), 'Missing approved passage: ' + key);
   if (!projected) assert.equal(entries.size, originals.size);
   assert.equal(entries.size, manifest.statistics.routes);
-  return {manifest, edition, entries, passages};
+  return {manifest, edition, entries, passages, pickups: new Map()};
 }
 
 const rawManifest = await compare('manifest.json');
@@ -172,6 +172,7 @@ for (const root of roots) {
 }
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;
+const reviewed = {routes: 0, rebuilt: 0, jumps: 0, seams: 0};
 for (const [key, rows] of packs) {
   const bytes = await compare('objects/' + key + '.bin');
   const {origin, unpacked} = rows[0];
@@ -190,12 +191,22 @@ for (const [key, rows] of packs) {
     const walk = await edition.route(row.id, origin);
     const approval = candidate.passages.get(row.id);
     if (approval) checkPassageTrace(walk, approval, evidence);
-    else if (baseline) checkTrace(walk, await baseline.edition.route(row.id, origin), evidence);
+    else if (baseline) {
+      const source = await baseline.edition.route(row.id, origin);
+      const counts = checkTrace(walk, source, evidence, candidate.pickups.get(row.id));
+      if (counts) {
+        reviewed.routes++;
+        for (const key of Object.keys(counts)) reviewed[key] += counts[key];
+      }
+    }
     position += row.size;
     if (++routes % 5000 === 0) console.error('Verified', routes);
   }
   assert.equal(position, unpacked, key);
   originalBytes += position;
+}
+if (projection?.pickups) {
+  for (const [key, count] of Object.entries(reviewed)) assert.equal(count, projection.pickups[key], key);
 }
 for (const name of expected) {
   if (!packs.has(name.slice(0, -4))) await compare('objects/' + name);

@@ -103,3 +103,36 @@ test('a shared stance leaves both location identities in the result', () => {
   const {totals} = coverage(network(sites, roads), new Set(), sites);
   assert.deepEqual(totals.map(r => [r.reachable, r.total]), [[0, 0], [0, 0], [0, 0], [2, 2]]);
 });
+
+test('the two traversals identify each side of a one-way link and ignore unlisted sites', () => {
+  const roads = [
+    {from: 'a', to: 'fork'}, {from: 'fork', to: 'b'}, {from: 'b', to: 'a'},
+    {from: 'drop', to: 'b'}, {from: 'a', to: 'floor'},
+    {from: 'floor', to: 'a', conditions: ['lift']},
+  ];
+  const points = ['floor', 'b', 'a', 'drop', 'island'];
+  const sites = new Set(['b', 'floor', 'drop', 'island', 'note']);
+  const inspect = open => coverage(network(points, roads), new Set(['a']), sites, new Set(open)).surveys;
+  const closed = inspect([]);
+  assert.deepEqual(closed, [
+    {references: ['a', 'b'], both: 2, outwardOnly: 1, inwardOnly: 1, disconnected: 1},
+    {references: ['drop'], both: 1, outwardOnly: 3, inwardOnly: 0, disconnected: 1},
+    {references: ['floor'], both: 1, outwardOnly: 0, inwardOnly: 3, disconnected: 1},
+    {references: ['island'], both: 1, outwardOnly: 0, inwardOnly: 0, disconnected: 4},
+  ]);
+  points.reverse();
+  roads.reverse();
+  assert.deepEqual(inspect([]), closed);
+  assert.deepEqual(inspect(['lift'])[0],
+    {references: ['a', 'b', 'floor'], both: 3, outwardOnly: 0, inwardOnly: 1, disconnected: 1});
+  assert.deepEqual(coverage(network([], []), new Set(), sites).surveys, []);
+});
+
+test('choose separate outbound and inbound witnesses even on a fully connected ring', () => {
+  const stops = ['a', 'b', 'c', 'd', 'e'];
+  const roads = stops.map((from, i) => ({from, to: stops[(i + 1) % stops.length]}));
+  const {surveys} = coverage(network(stops, roads), new Set(['a', 'e']), new Set(['b', 'c', 'd']));
+  assert.deepEqual(surveys, [
+    {references: ['a', 'd', 'e'], both: 5, outwardOnly: 0, inwardOnly: 0, disconnected: 0},
+  ]);
+});
