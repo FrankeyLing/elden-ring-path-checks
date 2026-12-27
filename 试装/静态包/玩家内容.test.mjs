@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkCategories, checkConnections, checkDescent, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedPassages, checkBank, checkCategories, checkConnections, checkDescent, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
 const id = 'walk-ruins';
@@ -123,10 +123,31 @@ test('An underground descent preserves the directed span and the on-foot cue', (
   assert.throws(() => check(link, '直接走过去。', landing));
 });
 
+test('The two lake jumps must land on opposite sides of the same bank', () => {
+  const down = {kind: 'native_transfer', forward: true, reverse: true, rise: -1.0067, meters: 0};
+  const up = {...down, rise: 1.0067};
+  const shore = [0, 0, 0], lake = [2.2956, -1.0067, .0102];
+  const east = '向东助跑，跳入湖里。', west = '向西助跑，跳上石岸。';
+  checkBank(1, down, east, shore, lake);
+  checkBank(-1, up, west, lake, shore);
+  assert.throws(() => checkBank(1, down, west, shore, lake));
+  assert.throws(() => checkBank(-1, {...up, reverse: false}, west, lake, shore));
+  assert.throws(() => checkBank(1, down, east, shore, [2.2957, ...lake.slice(1)]));
+});
+
+test('Cave ledges permit only the measured descent', () => {
+  const edge = {kind: 'stone_steps', forward: true, reverse: false, rise: -1.9549, meters: 0};
+  const cue = '向北偏东，沿半米高的石沿迈下。';
+  const check = link => checkDescent('m31_15_00_00', 0, link, cue, [0, 0, 0], [1.2492, -1.9549, 3.7363]);
+  check(edge);
+  assert.throws(() => check({...edge, reverse: true}));
+});
+
 test('New notices must match the surveyed route and warning', async () => {
   for (const [programVersion, toolVersion, mismatch] of [
     ['1.0.0-alpha.33', '1.0.0-alpha.32', '1.0.0-alpha.31'],
     ['1.0.0-alpha.34', '1.0.0-alpha.33', '1.0.0-alpha.32'],
+    ['1.0.0-alpha.35', '1.0.0-alpha.34', '1.0.0-alpha.33'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

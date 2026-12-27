@@ -111,6 +111,19 @@ function checkSeals(graph, book, world, budget, version) {
     assert(directed.has('grace_ancestral_woods>grace_aqueduct_facing_cliffs'));
     assert(!directed.has('grace_aqueduct_facing_cliffs>grace_ancestral_woods'));
   }
+  if (!['1.0.0-alpha.33', '1.0.0-alpha.34'].includes(version)) {
+    const tomb = 'grace_altus_plateau_main_auriza_side_tomb';
+    for (const start of ['grace_outer_wall_battleground', 'grace_altus_plateau_capital_outskirts_hermit_merchants_shack'])
+      cases.push(['flag:1045520500', '王城入口', start, tomb]);
+    for (const [end, starts] of [
+      ['grace_limgrave_main_coastal_cave', ['grace_church_elleh', 'grace_gatefront']],
+      ['grace_liurnia_of_the_lakes_main_stillwater_cave',
+        ['grace_liurnia_of_the_lakes_main_laskyar_ruins', 'grace_liurnia_of_the_lakes_main_liurnia_highway_south']],
+    ]) for (const start of starts) {
+      assert(directed.has(start + '>' + end));
+      assert(!directed.has(end + '>' + start));
+    }
+  }
   for (const [flag, label, a, b, oneWay] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
     const others = new Set(all);

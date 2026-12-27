@@ -179,6 +179,14 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.35': {
+    tool: '1.0.0-alpha.34', routes: [makar, ...crossings, ...roads], edges: 142, directions: 212,
+    complete: '32f5b386814813e507e7d535e768ca4d82940584aa3edde2db5cf65ace16fbc9',
+    references: '022a5bdec63be38bc785f227be0fab33198966d5dbfde67bc44ccc93f9ead4ab',
+    restrictions: 'a71ac1b3cdd9235665d9edc6d2be97dfdff37b54c490793aca671ce7bf7add2c',
+    notices: [41, 'e7ef4d25294bae646026ea85ba892bce12254a60991f0acd231057c8b45d0cfc'],
+    pickups,
+  },
   '1.0.0-alpha.34': {
     tool: '1.0.0-alpha.33', routes: [makar, ...crossings, ...roads], edges: 145, directions: 215,
     complete: '2bac7f3fec93043993631afb3c24e5f5c8a27fd6302fb02b08ce0e8cc77c3252',
@@ -362,6 +370,10 @@ const surveyedSeams = new Map([
 // The tunnel and the sloping beam contain several actions between two recorded landings.
 // 洞道和斜石梁的两端之间有多个动作。按万分之一米核对整段的有向位移。
 const descents = new Map([
+  // The two approaches to each cave share the same last ledge. Key that drop by its floor.
+  // 进入同一洞窟的两条路线共用最后一道石沿，按所在场景复核这处落差。
+  ['m31_15_00_00', {steps: [['stone_steps', [12492, -19549, 37363], /北偏东.*半米.*迈下/]]}],
+  ['m31_04_00_00', {steps: [['stone_steps', [37796, -22563, -36780], /东南.*石沿.*向下迈.*半米/]]}],
   ['grace-37f35cb52f6ea3', {floor: 'm12_02_00_00', steps: [
     ['native_transfer', [37705, -64277, 38128], /东北.*岩台.*助跑.*起跳/],
   ]}],
@@ -381,6 +393,18 @@ export function checkDescent(id, index, link, detail, end, start) {
   assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis]) * 10000)), delta, id);
   assert.match(detail, cue, id);
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/, id);
+}
+
+// Both banks have a separate surveyed approach. A reversible jump never reverses an entire walk.
+// 石岸两边各有独立核验的助跑路线。跳跃能往返时，整条路线仍按原方向检查。
+export function checkBank(sign, link, detail, end, start) {
+  assert(sign === 1 || sign === -1);
+  assert(link.kind === 'native_transfer' && link.forward && link.reverse && link.meters === 0);
+  assert.equal(link.rise, -1.0067 * sign);
+  const delta = start.map((n, axis) => Math.round((n - end[axis]) * 10000 * sign));
+  assert.deepEqual(delta, [22956, -10067, 102]);
+  assert.match(detail, sign === 1 ? /东.*助跑.*跳.*湖/ : /西.*跑.*跳.*石岸/);
+  assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/);
 }
 
 export function checkPassageTrace(walk, approval, {frames, graces}) {
@@ -415,6 +439,12 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (descent) return checkDescent(id, i, link, gap.detail, end, start);
+    if (approval.bank) return checkBank(approval.bank, link, gap.detail, end, start);
+    const floor = approval.floors?.[i];
+    if (link.kind === 'stone_steps' && descents.has(floor)) {
+      assert.equal(approval.floors[i + 1], floor, label);
+      return checkDescent(floor, 0, link, gap.detail, end, start);
+    }
     if (link.kind === 'native_transfer') {
       const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
       if (approval.horizontal !== undefined) assert(Math.abs(span - approval.horizontal) <= .005, label);

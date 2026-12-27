@@ -10,6 +10,15 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.35': {
+    catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
+    registry: 'c33487b340b0ee87ef623b844e349106628c74beb86f1caba9ca88526f9005f3',
+    sills,
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [66, '9b8c88a7864ff4ca9aba725c32b05511f6609e5cca4fa10e202ddb8dc16cd3ea'],
+    traces: [166, '80d46fc75c68057da59180f407681dea976e025654ba8ef15f17411af7fa23ec'],
+    passages: [166, '7bfa5186e035ccb4ccb3a804ef79204c3bfaeb37ce828c169e5f85f1ae7cc5d8'],
+  },
   '1.0.0-alpha.34': {
     catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
     registry: '3a2f2318ad2f9311321a23deed146c4a27b5f7f24764690a264ead975ddb6435',
@@ -95,8 +104,14 @@ export async function measuredPassages(edition, originals, previous) {
     const walk = await edition.route(id, from);
     const proof = await edition.connection(id, from);
     const floors = proof.parts.map(p => p.floor);
+    const bank = review.banks?.get(id);
+    if (bank) {
+      assert.deepEqual(floors, ['m12_01_00_00', 'm12_01_00_00'], id);
+      assert.equal(proof.links.length, 1, id);
+    }
     const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}) => {
-      assert(forward === true && reverse === false && meters === 0, id);
+      assert(forward === true && reverse === Boolean(bank) && meters === 0, id);
+      if (bank) assert.equal(kind, 'native_transfer', id);
       assert(Math.abs(Math.round(rise * 10000) / 10000 - rise) < 1e-9, id);
       return [kind, String(Math.round(rise * 10000)), offsetY];
     });
@@ -137,12 +152,12 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = walk.receipt.crossMap === true;
     const moves = [];
     for (const [i, {kind}] of proof.links.entries()) {
-      if (!['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
+      if (!bank && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
       const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }
     passages.push([id, crossMap, moves]);
-    previous.set(id, {from, to, meters, relief, parts, floors, links: proof.links, offsets, spans, crossMap, sha256: proof.digest});
+    previous.set(id, {from, to, meters, relief, parts, floors, links: proof.links, offsets, spans, crossMap, bank, sha256: proof.digest});
   }
   for (const [key, actual] of [['shifts', changes], ['traces', records], ['passages', passages]]) {
     const [count, hash] = review[key];
