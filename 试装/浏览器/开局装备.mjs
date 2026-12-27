@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 const action = (page, key) => page.locator('#page [data-action="' + key + '"]');
 
-export async function checkLoadout(page, url, capture) {
+export async function checkLoadout(page, url, capture, grouped) {
   const equipment = page.locator('.equipment');
   const pair = () => equipment.locator('select').evaluateAll(rows => rows.map(el => el.value));
   const gift = page.locator('#page select[data-field="gift"]');
@@ -16,7 +16,17 @@ export async function checkLoadout(page, url, capture) {
   await action(page, 'preview').first().waitFor();
   assert.equal(await page.locator('#page h1').innerText(), '火箭');
   assert.equal(new URL(page.url()).searchParams.get('form'), '火箭');
-  assert.equal(await action(page, 'preview').count(), 10);
+  const places = action(page, 'preview');
+  assert.equal(await places.count(), grouped ? 9 : 10);
+  if (grouped) {
+    const paired = places.filter({hasText: '同一地点有 2 条走法'});
+    assert.equal(await paired.count(), 1);
+    await paired.click();
+    const alternative = page.getByRole('button', {name: /同一地点的另一条路线/});
+    await alternative.waitFor();
+    assert.deepEqual(new Set([await paired.getAttribute('data-id'), await alternative.getAttribute('data-id')]),
+      new Set(['site-1184a1e70b06bd919598', 'site-6115d5caf15e45216b23']));
+  }
   assert.match(await page.locator('#page').innerText(), /备用箭袋 · 火箭 × 10/);
   await capture(page, 'fire-arrow');
   await action(page, 'back').filter({hasText: '比较开局装备'}).click();
@@ -40,7 +50,7 @@ export async function checkLoadout(page, url, capture) {
 
 // A genuine pickup mixed with the wrong form must return to the matching alternatives.
 // 旧链接若把真实地点和错误款式配在一起，只能返回该款式的备选地点。
-export async function checkHeadband(page, url) {
+export async function checkHeadband(page, url, grouped) {
   const query = new URLSearchParams({item: 'armor_commoner_s_headband', source: 'src-304d3218499602138a80',
     site: 'site-65cd8b8fce2de093a1fb', form: '居民头巾'});
   await page.goto(url + '?' + query);
@@ -56,7 +66,7 @@ export async function checkHeadband(page, url) {
   await checkRewardLinks(page, url);
   const context = await page.context().browser().newContext({viewport: page.viewportSize()});
   try {
-    await checkTodoForms(await context.newPage(), url);
+    await checkTodoForms(await context.newPage(), url, grouped);
   } finally {
     await context.close();
   }
@@ -97,7 +107,8 @@ async function checkRewardLinks(page, url) {
   await checkForm(page, light, 'site-5a66cde7907cd513a11b');
 }
 
-async function checkTodoForms(page, url) {
+async function checkTodoForms(page, url, grouped) {
+  const heading = '选择领取地点 · ' + (grouped ? 69 : 74);
   await page.goto(url + '?' + new URLSearchParams({item: 'armor_commoner_s_headband', form: '居民头巾'}));
   const add = async () => {
     await action(page, 'todo').filter({hasText: '加入待办'}).click();
@@ -105,7 +116,7 @@ async function checkTodoForms(page, url) {
   };
   await add();
   await page.getByLabel('实际奖励').selectOption('');
-  await page.getByText('选择领取地点 · 74', {exact: true}).waitFor();
+  await page.getByText(heading, {exact: true}).waitFor();
   await add();
   const rows = page.locator('.todo [data-action="item"]').filter({hasText: '居民头巾'});
   const all = '全部款式与等级';
@@ -116,5 +127,5 @@ async function checkTodoForms(page, url) {
     await rows.filter(form ? {hasNotText: all} : {hasText: all}).click();
     await checkForm(page, form, form && 'site-e23ee0190d16efc6c654');
   }
-  assert.equal(await page.getByText('选择领取地点 · 74', {exact: true}).count(), 1);
+  assert.equal(await page.getByText(heading, {exact: true}).count(), 1);
 }

@@ -131,10 +131,8 @@ async function twoTabs(browser) {
   assert.equal(await b.evaluate(async () => (await store.retry()).status), 'stale');
   assert.deepEqual(await b.evaluate(() => [store.state.saved.records['claim:golden-seed'].history.at(-1).value,
     Boolean(store.state.pending)]), [false, true]);
-  assert.equal(await b.evaluate(async () => {
-    const operation = merge(store.exportText(), store.state.saved);
-    return (await store.save(operation, {resolvePending: true})).status;
-  }), 'saved');
+  assert.equal(await b.evaluate(async () => (await store.reconcile()).status), 'saved');
+  assert.equal(await b.evaluate(() => store.state.saved.undo.import), undefined);
   await a.waitForFunction(() => store.state.invalidated, null, {timeout: 4000});
   await a.evaluate(() => store.refresh());
   assert.deepEqual(await a.evaluate(marks => marks.map(read), [seed, gate]), [false, true]);

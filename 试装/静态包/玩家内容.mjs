@@ -5,7 +5,7 @@ import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
-import {graceSchema} from '../版本.mjs';
+import {graceSchema, groupsScenes} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
@@ -325,7 +325,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   const approved = review ? await withBellReview(catalog, sources, review, grants?.evidenceSha256) : catalog;
   const {catalog: expected, counts: sharedGrants} = grants
     ? withGrantReview(approved, sources, grants) : {catalog: approved};
-  const scenes = manifest.programVersion === '1.0.0-alpha.24';
+  const scenes = groupsScenes(manifest.programVersion);
   if (grants) assert.deepEqual(sharedGrants, scenes
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');

@@ -55,10 +55,30 @@ async function letter(page, previous, root) {
     const rows = page.locator('#page [data-action="preview"]');
     await rows.first().waitFor();
     const sites = await rows.evaluateAll(list => list.map(row => row.dataset.id));
-    assert.equal(sites.length, 14);
+    assert.equal(sites.length, 12);
+    assert.equal(new Set(sites).size, 12);
+    assert.equal(await rows.filter({hasText: '已领取'}).count(), received ? 12 : 0);
+    const paired = rows.filter({hasText: '同一地点有 2 条走法'});
+    assert.equal(await paired.count(), 2);
+    for (const id of await paired.evaluateAll(list => list.map(row => row.dataset.id))) {
+      await page.locator('#page [data-action="preview"][data-id="' + id + '"]').click();
+      const alternate = page.getByRole('button', {name: /同一地点的另一条路线/});
+      await alternate.waitFor();
+      assert.equal(await alternate.count(), 1);
+      assert.equal((await alternate.innerText()).includes('已领取'), received);
+      sites.push(await alternate.getAttribute('data-id'));
+    }
     assert.equal(new Set(sites).size, 14);
+    if (received) {
+      await page.screenshot({path: join(out, 'letter.png'), animations: 'disabled'});
+      const alternate = page.getByRole('button', {name: /同一地点的另一条路线/});
+      const id = await alternate.getAttribute('data-id');
+      await alternate.click();
+      await action(page, 'claim').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('site'), id);
+      assert.equal(await action(page, 'claim').innerText(), '撤销领取');
+    }
     assert([first, rauh, moorth].every(site => sites.includes(site)));
-    assert.equal(await rows.filter({hasText: '已领取'}).count(), received ? 14 : 0);
     return sites;
   }
 

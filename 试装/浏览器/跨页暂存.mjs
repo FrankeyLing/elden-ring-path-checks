@@ -123,7 +123,9 @@ async function exercise(browser, url, choice) {
     await gate(a, door, true).waitFor();
     await claim(a).filter({hasText: '撤销领取'}).waitFor();
 
-    const result = marks(await readBack(b), award);
+    const after = await readBack(b);
+    assert.equal(after.undo.import, undefined);
+    const result = marks(after, award);
     assert.deepEqual(result, {statue: opened, door: true, claim: true});
     assert.deepEqual(errors, []);
     return {choice, ...result};
