@@ -199,8 +199,9 @@ async function checkCastle(page, url, {route, drawing: ref}) {
   await page.locator('.erm-pin[data-id="directions:1"]').click();
   await list.locator('li[data-leg="1"][aria-current="step"]').waitFor();
   await links.nth(route.item ? 1 : 0).click();
-  await panel.locator('[data-action="step"]').first().waitFor();
-  assert.match(await panel.innerText(), route.item ? /455 米/ : /395 米/);
+  const distance = route.item ? /455 米/ : /395 米/;
+  await panel.filter({hasText: distance}).locator('[data-action="step"]').first().waitFor();
+  assert.match(await panel.innerText(), distance);
   await page.goBack();
   await verify();
   assert.equal(page.url(), start);
