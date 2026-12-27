@@ -3,6 +3,7 @@ import {writeFile} from 'node:fs/promises';
 import {openTrial} from '../../辅助/试装.mjs';
 import {openCatalog} from '@elden-ring-path/program/catalog';
 import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/program/journey';
+import {checkpoint, checkpointRoutes} from '../取物地点步行/检查站铁门.mjs';
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
 import {checkTravel, checkWaypoints} from './途经地点.mjs';
@@ -343,11 +344,18 @@ const report = {version, conditions: {}, mapped: ids.length, registered: catalog
 report.unlocated = catalog.graces.filter(g => !g.position).map(g => g.id);
 report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget, programVersion);
 report.neighbours = neighbours();
+const scenarios = new Map([['', new Set()]]);
+if (programVersion === '1.0.0-alpha.42') {
+  await checkpointRoutes(book, sites);
+  const former = new Set(seals);
+  assert(former.delete(checkpoint) && former.size === 35);
+  scenarios.set('-previous', former);
+}
+if (seals.size) scenarios.set('-open', seals);
 for (const world of [undefined, 'intact', 'crater']) {
   report.conditions[world ?? 'default'] = checkConditions(world);
-  for (const opened of seals.size ? [false, true] : [false]) {
-    const key = (world ?? 'default') + (opened ? '-open' : '');
-    report.cases[key] = await verify(world, opened ? seals : new Set());
+  for (const [suffix, fulfilled] of scenarios) {
+    report.cases[(world ?? 'default') + suffix] = await verify(world, fulfilled);
   }
 }
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});

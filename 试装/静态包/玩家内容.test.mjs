@@ -273,6 +273,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.39', '1.0.0-alpha.38', '1.0.0-alpha.37'],
     ['1.0.0-alpha.40', '1.0.0-alpha.39', '1.0.0-alpha.38'],
     ['1.0.0-alpha.41', '1.0.0-alpha.40', '1.0.0-alpha.39'],
+    ['1.0.0-alpha.42', '1.0.0-alpha.41', '1.0.0-alpha.40'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

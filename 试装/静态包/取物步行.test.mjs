@@ -88,6 +88,34 @@ test('pickup ladders require the surveyed approach, signed descent and player fa
   }
 });
 
+test('a registered ladder preserves the approach and follows the native event on the correct floor', () => {
+  const row = fixture('native_transfer');
+  const {walk, approval} = row;
+  const detail = '在梯底正对梯子站好。出现攀爬提示后，沿梯子向上约 2 米。';
+  walk.parts[1].points = [[4, 2, 0], [7, 2, 0]];
+  walk.receipt.gaps[0] = {reason: 'ladder', detail};
+  walk.guide.steps[1][4] = detail;
+  const source = row.source = structuredClone(walk);
+  for (const part of source.parts) part.faces = [['n61_10_10_00.hkx', 2]];
+  source.receipt.gaps[0].ladder = {entity: 10, scene: 'm61_10_10_00', up: true, registration: [1, 2, 3, 4]};
+  for (const part of approval.proof.parts) part.floor = 'm61';
+  Object.assign(approval.proof.links[0], {kind: 'ladder', rise: 2});
+  const check = r => checkTrace(r.walk, r.source, {}, r.approval);
+  assert.deepEqual(check(row), {rebuilt: 0, jumps: 0, seams: 0, ladders: 1});
+  for (const mutate of [
+    r => r.source.receipt.gaps[0].ladder.registration.pop(),
+    r => r.source.receipt.gaps[0].ladder.up = false,
+    r => r.source.receipt.gaps[0].ladder.scene = 'm60_10_10_00',
+    r => r.walk.guide.steps[1][4] = '跳到梯底。',
+    r => r.source.parts[0].points[1][0] -= .01,
+    r => r.approval.proof.links[0].reverse = true,
+  ]) {
+    const copy = structuredClone(row);
+    mutate(copy);
+    assert.throws(() => check(copy));
+  }
+});
+
 test('the review binds the original bytes, displayed route and connection evidence together', async () => {
   const {approval} = fixture('native_transfer');
   const before = new Map([[key, {origin, sha256: 'old'}]]);

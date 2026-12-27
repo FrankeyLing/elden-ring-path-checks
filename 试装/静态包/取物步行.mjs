@@ -13,6 +13,7 @@ async function reconcile(rows, count, expected, label) {
 // Keep the original catalog intact. A single walk may serve multiple rewards at one stance.
 // 保留完整目录。同一取物站位上的多件奖励可能共用一条路线。
 export async function reviewPickupSites(current, original, review, pickups) {
+  let shadow = 0;
   const previous = new Map(original.sources.map(source => [source.sourceId, source]));
   const bindings = new Map();
   const sources = current.sources.map(source => {
@@ -23,7 +24,8 @@ export async function reviewPickupSites(current, original, review, pickups) {
       const {routeId, origin} = before;
       const {meters} = site.access;
       assert.match(routeId, /^walk-/);
-      assert.equal(site.position.layer, 'M00', routeId);
+      if (site.position.layer === 'M10') shadow++;
+      else assert.equal(site.position.layer, 'M00', routeId);
       assert(Number.isSafeInteger(meters) && meters > 0, routeId);
       assert.deepEqual(site.access, {...before, level: 'walk', meters}, routeId);
       assert(!bindings.has(site.siteId), site.siteId);
@@ -34,6 +36,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
     })};
   });
   await reconcile(bindings, review.sites, review.bindings, 'pickup sites');
+  assert.equal(shadow, review.shadow ?? 0, 'shadow pickups');
   assert.equal(pickups.size, review.routes, 'pickup routes');
   return {...current, sources};
 }
@@ -54,6 +57,7 @@ export async function verifyPickupProofs(pickups, originals, review) {
 // Match each ladder to its approach, floor and signed displacement in tenths of a millimetre.
 // 按出发赐福核对梯子所在的地面和有向位移，位移以十分之一毫米计。
 const descents = new Map([
+  ['grace_castle_ensis_checkpoint', ['m61', [9064, -108680, -4226], '面向东南']],
   ['grace_altus_plateau_main_shaded_castle_inner_gate', ['m60', [10508, -74743, 14], '朝东站好']],
   ['grace_liurnia_of_the_lakes_main_black_knife_catacombs', ['m30_05_00_00', [0, -51620, -11921], '朝南站好']],
   ['grace_leyndell_royal_capital_main_lower_capital_church', ['m11_00_00_00', [-5000, -30421, 8660], '面向西北']],
@@ -79,7 +83,7 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
     assert.equal(reverse, true, id);
     assert(anchors.length >= 2 && anchors[0] && anchors.at(-1), id);
     for (const [file] of source.parts[i].faces) {
-      assert.equal(floor, file.slice(1, 4) === '60_' ? 'm60' : 'm' + file.slice(1, 12), id);
+      assert.equal(floor, 'm' + file.slice(1, /^n6[01]_/.test(file) ? 3 : 12), id);
     }
     return [floor, anchors.length, guide.steps.filter(step => step[0] === i).length];
   });
@@ -88,7 +92,9 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
   assert.equal(transfers.length, proof.links.length, id);
   const gaps = receipt.gaps.map(({reason, detail}, i) => {
     const link = proof.links[i];
-    assert.equal(source.receipt.gaps[i].reason, reason === 'ladder' ? 'native_transfer' : reason, id);
+    const prior = source.receipt.gaps[i];
+    const rebuiltLadder = reason === 'ladder' && prior.reason === 'native_transfer';
+    if (!rebuiltLadder) assert.equal(prior.reason, reason, id);
     assert.equal(reason, link.kind, id);
     assert(link.forward === true && link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
     if (reason !== 'ladder') assert.equal(transfers[i][4], detail, id);
@@ -99,7 +105,7 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
       assert(link.reverse === true && Math.hypot(...delta) < .1, id);
       assert.equal(detail, source.receipt.gaps[i].detail, id);
       seams++;
-    } else if (reason === 'ladder') {
+    } else if (rebuiltLadder) {
       assert(descents.has(origin) && parts.length === 2 && link.reverse === false, id);
       const [floor, displacement, facing] = descents.get(origin);
       assert(proof.parts.every(p => p.floor === floor), id);
@@ -107,9 +113,25 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
       assert.equal(link.rise, displacement[1] / 10000, id);
       const metersDown = Math.round(-displacement[1] / 100) / 100;
       const cue = transfers[i][4];
+      if (origin === 'grace_castle_ensis_checkpoint') assert.match(guide.steps[0][4], /检查站南侧.*铁门.*升起/, id);
       assert(cue.includes(facing) && cue.endsWith('约 ' + Math.round(metersDown) + ' 米。'), id);
       assert.match(cue, /出现攀爬提示后，沿梯子(向下爬|下行)/, id);
       assert.equal(detail, `在梯顶正对梯子站好。出现攀爬提示后，沿梯子向下约 ${metersDown} 米。`, id);
+      ladders++;
+    } else if (reason === 'ladder') {
+      // Native ladder events change eligibility only. Retain every approach point and instruction.
+      // 原生梯子仅改变取物地点的通行资格，沿路坐标和提示须逐项保留。
+      const {entity, registration, up, scene} = prior.ladder;
+      assert.equal(parts.length, 2, id);
+      assert(Number.isSafeInteger(entity) && entity > 0 && link.reverse === false, id);
+      assert(registration.length === 4 && registration.every(Number.isSafeInteger), id);
+      assert.equal(up, link.rise > 0, id);
+      assert(link.rise !== 0 && Math.abs(Math.hypot(delta[0], delta[2]) - 1) < .0001, id);
+      assert(proof.parts.every(p => p.floor === (/^m6[01]_/.test(scene) ? scene.slice(0, 3) : scene)), id);
+      assert.deepEqual(parts.map(p => p.points), source.parts.map(p => p.points), id);
+      assert.deepEqual(guide, source.guide, id);
+      assert.equal(detail, prior.detail, id);
+      assert.match(detail, up ? /梯底.*攀爬提示.*向上/ : /梯顶.*攀爬提示.*向下/, id);
       ladders++;
     } else {
       assert(reason === 'native_transfer' && link.reverse === false && link.rise < 0, id);

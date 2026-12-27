@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createPlanner} from '@elden-ring-path/program/journey';
 import {closure, coverage, lostConnections} from './闭包.mjs';
+import {checkpoint, compareDoor} from './检查站铁门.mjs';
 
 function network(points, roads) {
   return {endpoints: () => points.values(), roads: () => roads.values()};
@@ -95,6 +96,25 @@ test('fixed gate confirmations apply to both graphs and to the cut replay', () =
     assert.equal(loss.pairs, count);
     assert(loss.losses.every(group => group.cut.road === 'drop'));
   }
+});
+
+test('a corrected checkpoint cannot mask an unrelated gate or a route absent after reopening', () => {
+  const points = ['a', 'b', 'c', 'd'];
+  const gate = {id: 'gate', from: 'a', to: 'b'};
+  const path = {id: 'path', from: 'c', to: 'd'};
+  const sealed = {...gate, conditions: [checkpoint]};
+  const reference = roads => ({
+    ...network(points, roads),
+    walk: (from, to) => ({state: 'available', roads: roads.filter(r => r.from === from && r.to === to)}),
+  });
+  const check = roads => {
+    const result = compareDoor(reference([gate, path]), reference([sealed, path]),
+      network(points, roads), closure(points, roads), new Set());
+    return [result.original.pairs, result.sameRule.pairs, result.reopened.pairs];
+  };
+  assert.deepEqual(check([sealed, path]), [1, 0, 0]);
+  assert.deepEqual(check([sealed, {...path, conditions: [checkpoint]}]), [2, 1, 0]);
+  assert.deepEqual(check([path]), [1, 0, 1]);
 });
 
 test('a shared stance leaves both location identities in the result', () => {

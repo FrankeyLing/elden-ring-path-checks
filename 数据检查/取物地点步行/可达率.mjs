@@ -5,6 +5,7 @@ import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
 import {coverage, lostConnections} from './闭包.mjs';
+import {checkpoint, inspectDoor} from './检查站铁门.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
 const {values, positionals} = parseArgs({allowPositionals: true, options: {
@@ -122,8 +123,18 @@ async function inspect(layer) {
   }
   const excluded = [...places.values()].filter(s => s.access.level === 'recorded').length;
   const terrain = graces.size + places.size - counts.endpoints - excluded;
-  const comparison = previous ? lostConnections(await openFootpaths(previous, layer, world), net, graph, fulfilled) : undefined;
-  return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts, comparison,
+  let comparison, correction;
+  if (previous) {
+    if (layer === 'M10' && edition.version.programVersion === '1.0.0-alpha.42' &&
+        previous.version.programVersion === '1.0.0-alpha.41' && !fulfilled.has(checkpoint)) {
+      const {sameRule, ...controls} = await inspectDoor(previous, net, graph, fulfilled, book, places, world);
+      comparison = sameRule;
+      correction = controls;
+    } else {
+      comparison = lostConnections(await openFootpaths(previous, layer, world), net, graph, fulfilled);
+    }
+  }
+  return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts, comparison, correction,
     components: graph.components, componentsWithEndpoints, surveys, totals, samples: results};
 }
 
@@ -135,6 +146,8 @@ for (const layer of planes) {
 }
 if (previous) report.previous = previous.version;
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
-if (previous) for (const [layer, {comparison}] of Object.entries(report.layers)) {
-  assert.equal(comparison.removed.length + comparison.pairs, 0, layer + ': inspect lost connections in ' + output);
+if (previous) for (const [layer, {comparison, correction}] of Object.entries(report.layers)) {
+  for (const check of correction ? [comparison, correction.reopened] : [comparison]) {
+    assert.equal(check.removed.length + check.pairs, 0, layer + ': inspect lost connections in ' + output);
+  }
 }

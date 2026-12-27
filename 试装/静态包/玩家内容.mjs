@@ -183,7 +183,21 @@ const ladderPickups = {
   bindings: 'd468390cb4892586899d34b089ba08e8fc4d62868f250dc2925df090b558aca0',
   evidence: '094d77cf81fc11ff4e3df96886e2de5980a079b7858ea64c242e629d126004ce',
 };
+const verifiedLadders = {
+  sites: 299, routes: 298, rebuilt: 162, jumps: 9, seams: 148, ladders: 148, shadow: 32,
+  bindings: 'c20efeb4146b4f35421ec1ca4f6f39c5df8868f88c71c4bd02f6b2a5371dbd05',
+  evidence: '0bcdabda20083caf585971fd3f1492f55aed0a15c6601bc0422987e7f0f06581',
+};
 const surveys = {
+  '1.0.0-alpha.42': {
+    tool: '1.0.0-alpha.41', routes: [makar, ...crossings, ...roads], edges: 136, directions: 196, landmarks: 11,
+    complete: '8519ebdf8bec6a61a02bc370ca975c5c12547c479c0ccd3d501748c985bae1b4',
+    references: '5d58ecf327a742ea5b7079fe752769b7a3423ac727345e2f034877ab87f04a71',
+    restrictions: 'a48287239313c891d3dcb672c7a78b9b89f7c1531a50d038989035579ebc6bd2',
+    notices: [48, 'faf527c4bf21e5f6678b471fb6665383487ac610d0abcf32e6cf2ed591f64b00'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.41': {
     tool: '1.0.0-alpha.40', routes: [makar, ...crossings, ...roads], edges: 138, directions: 196, landmarks: 11,
     complete: 'c4bbc16ea5b2e3af67c123b74da877ceb98cd4b623a4b48dde6791df0fe2992d',
@@ -428,6 +442,22 @@ const surveyedSeams = new Map([
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-3fcfa9d8593b75', {floors: ['m12_07_00_00', 'm12_07_00_00', 'm12_07_00_00', 'm12_02_00_00', 'm12_02_00_00'], steps: [
+    ['native_transfer', [14871, -17908, -2293], /两块地面.*检查脚下/, /东略偏南.*一米半.*一米八.*落下/],
+    ['native_transfer', [7631, -31831, -4930], /向下.*单向.*落点/, /东南.*三米.*一米.*落下/],
+    ['map_edge', [404, -113, -718], /往南.*交界处/, /向南.*东南.*拱门/],
+    ['encounter_gate', [18701, -221, -11328], /击败仿身泪滴.*西北侧.*东南/],
+  ]}],
+  ['grace-d47dbe8bbb6bc3', {floor: 'm15_00_00_00', steps: [
+    ['ladder', [3190, -148401, 9478], /梯顶.*向下约 14\.84 米/, /北偏东.*向下爬约 15 米/],
+    ['ladder', [-6820, 92074, 7314], /梯底.*向上约 9\.21 米/, /西北.*向上爬约 9 米/],
+    ['map_edge', [-554, 0, 426], /原处.*走一步/],
+  ]}],
+  ['grace-b7f4d7aa5f7144', {floor: 'm15_00_00_00', steps: [
+    ['map_edge', [554, 0, -426], /原处.*走一步/],
+    ['ladder', [6820, -92074, -7314], /梯顶.*向下约 9\.21 米/, /东南.*向下爬约 9 米/],
+    ['ladder', [-3190, 148401, -9478], /梯底.*向上约 14\.84 米/, /南偏西.*向上爬约 15 米/],
+  ]}],
   ['grace-88fc42c297429f', {floor: 'm11_00_00_00', steps: [
     ['ladder', [-5000, -30421, 8660], /梯顶.*攀爬提示.*梯子向下.*3\.04 米/],
     ['paired_lift', [57956, 85307, 15529], /升降机上行.*9 米.*停稳/],
@@ -571,7 +601,8 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   const movement = movements.get(id);
   if (movement) {
     assert.equal(receipt.gaps.length, movement.steps.length, id);
-    assert(approval.floors.every(f => f === movement.floor), id);
+    if (movement.floors) assert.deepEqual(approval.floors, movement.floors, id);
+    else assert(approval.floors.every(f => f === movement.floor), id);
   }
   parallel(receipt.gaps, approval.links, id, (gap, link, label, i) => {
     assert.equal(gap.reason, link.kind, label);
@@ -579,7 +610,17 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (movement) {
-      if (link.kind === 'encounter_gate') assert.equal(gap.mechanism?.kind, 'gate', label);
+      const hint = movement.steps[i][3];
+      if (hint) {
+        const transfer = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
+        assert.match(transfer[4], hint, label);
+      }
+      if (link.kind === 'encounter_gate') {
+        // Nokron records the gate event separately from the victory flag used by the planner.
+        // 诺克隆的雾门事件编号与规划器核验的胜利旗标不同。
+        if (id === 'grace-3fcfa9d8593b75') assert.deepEqual(gap.mechanism, {kind: 'nokronFog', flag: 12022855}, label);
+        else assert.equal(gap.mechanism?.kind, 'gate', label);
+      }
       if (id === 'grace-88fc42c297429f' || id === 'grace-1b2f29d7b9c660') {
         const [, , , action, cue, exit] = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
         const up = link.rise > 0;
