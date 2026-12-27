@@ -5,8 +5,9 @@ import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
-import {graceSchema, groupsScenes} from '../版本.mjs';
+import {graceSchema, groupsScenes, hasWaypoints, hasWyndhamSeal} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
+import {ashenBridge} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
 // Compare only declared omissions, rejecting both missing instructions and accidental private fields.
 // 每层都只允许删去约定的字段，漏掉指引或夹带内部资料都会报错。
@@ -26,7 +27,7 @@ function parallel(values, expected, label, check) {
 // 完整包提供站位坐标和底图像素，用这些原始配对反查各段的投影。
 export async function traceEvidence(baseline, edition) {
   const {toolVersion} = edition.version;
-  if (!['1.0.0-alpha.22', '1.0.0-alpha.23'].includes(toolVersion)) return {toolVersion};
+  if (toolVersion !== '1.0.0-alpha.22' && !hasWyndhamSeal(toolVersion)) return {toolVersion};
   const {sites} = await baseline.registry('player-sources');
   const groups = new Map();
   for (const site of Object.values(sites)) {
@@ -92,7 +93,7 @@ export function checkTrace(value, source, {frames, toolVersion} = {}) {
   const stop = receipt.bridgeStop;
   fields(value.receipt, receipt, ['start', 'end', 'crossMap'], key + '.receipt', stop ? ['gaps', 'bridgeStop'] : ['gaps']);
   if (stop) fields(value.receipt.bridgeStop, stop, ['grace'], key + '.bridgeStop');
-  const gaps = toolVersion === '1.0.0-alpha.23' && key === 'walk-60c5cd005a7a20' ?
+  const gaps = hasWyndhamSeal(toolVersion) && key === 'walk-60c5cd005a7a20' ?
     catacombGaps(receipt.gaps) : receipt.gaps ?? [];
   parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label) => {
     fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
@@ -208,9 +209,18 @@ async function checkBookmarks(pack, baseline, routes, sources) {
     const current = await pack.registry(resource);
     const old = await baseline.registry(resource);
     const keep = ['snapshotId', 'rulesVersion'];
-    if (group === 'guides') keep.push('assets', 'graces', 'denied', 'travelPolicy');
     const extra = [group];
-    if (group === 'guides' && ['1.0.0-alpha.18', '1.0.0-alpha.19', '1.0.0-alpha.22', '1.0.0-alpha.23'].includes(pack.version.toolVersion)) {
+    if (group === 'guides') {
+      keep.push('assets', 'graces', 'denied');
+      if (hasWaypoints(pack.version.programVersion)) {
+        extra.push('travelPolicy');
+        const forbidden = old.travelPolicy.graces.filter(id => !old.graces[id][3] || id === ashenBridge);
+        assert.deepEqual(current.travelPolicy, {...old.travelPolicy, scope: 'mapped-graces',
+          noDeparture: forbidden, noArrival: forbidden});
+      } else keep.push('travelPolicy');
+    }
+    const {toolVersion} = pack.version;
+    if (group === 'guides' && (['1.0.0-alpha.18', '1.0.0-alpha.19', '1.0.0-alpha.22'].includes(toolVersion) || hasWyndhamSeal(toolVersion))) {
       extra.push(...await checkDeparture(current, baseline, routes, sources));
       if (pack.version.toolVersion !== '1.0.0-alpha.18') assert(extra.includes('equipment'), 'missing equipment');
     }
@@ -298,6 +308,26 @@ export function checkCategories(current, old, table, consequences) {
   return counts;
 }
 
+async function checkWalkBook(edition, baseline) {
+  const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
+  assert.deepEqual(walks, await baseline.registry('grace-walks'), 'grace-walks');
+  const required = hasWaypoints(edition.version.programVersion);
+  assert.equal(waypoints !== undefined, required, 'waypoint edition');
+  if (required || restrictions !== undefined) {
+    assert(restrictions, 'missing walk restrictions');
+    assert.equal(await digest(Buffer.from(JSON.stringify(restrictions))),
+      'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
+  }
+  if (!required) return;
+  // Check the reviewed subset against the original direction and conditions, independent of the packer.
+  // 根据原始路网逐项核实方向和通行条件，独立检查选入玩家包的参考路段。
+  assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))),
+    '1a8d69eda9986249a198b68b03c9805dad3fc2548ab2c5de652d79b518e5c4c1', 'reviewed waypoints');
+  const {edges} = await baseline.registry('player-search');
+  const open = new Set(edges.filter(([, , gates]) => !gates.length).map(([from, to]) => JSON.stringify([from, to])));
+  for (const pair of waypoints.edges) assert(open.has(JSON.stringify(pair)), pair.join(' → '));
+}
+
 export async function checkProjection(candidate, baseline, table, review, consequences, grants, graceNotes, rewardNames) {
   if (consequences !== undefined) assert(table && review, 'Consequences require category and bell reviews');
   const {edition, manifest} = candidate;
@@ -316,14 +346,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
   for (const key of keys) {
     if (key === 'catalog' && table) continue;
-    if (key === 'grace-walks') {
-      const {restrictions, ...walks} = await edition.registry(key);
-      assert.deepEqual(walks, await old.registry(key), key);
-      // Older editions predate the reviewed restrictions. Every added entry is covered by this digest.
-      // 早期版本没有通行条件表。带表的版本必须逐项符合复核时的内容摘要。
-      if (restrictions !== undefined) assert.equal(await digest(Buffer.from(JSON.stringify(restrictions))),
-        'a389bc96fc6b61c871f24b768bf4c37976ffd477af6a6717d119e4620844f03a', 'walk restrictions');
-    }
+    if (key === 'grace-walks') await checkWalkBook(edition, old);
     if (['catalog', 'featured'].includes(key) || key.startsWith('maps/')) {
       assert.equal(Buffer.compare(await edition.resource(key), await old.resource(key)), 0, key);
     }

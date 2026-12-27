@@ -57,6 +57,24 @@ class ReleaseSync(unittest.TestCase):
                 ValueError, "walk-review"):
             sync.check_inputs(self.root, self.root, record, {"publication": approval.name})
 
+    def test_missing_or_stale_waypoint_review_blocks_new_editions(self):
+        raw = json.dumps({"snapshotId": "world"})
+        for name in ("publication.json", "walk-review.json", "waypoint-review.json"):
+            (self.root / name).write_text(raw, encoding="utf8")
+        record = {"repositories": {"data": {"commit": "a" * 40}}, "snapshotId": "world",
+                  "programVersion": "1.0.0-alpha.25"}
+        plan = {"publication": "publication.json"}
+        with patch.object(sync, "git", return_value=raw):
+            for version in ("1.0.0-alpha.25", "1.0.0-alpha.26", "1.0.0"):
+                with self.subTest(version=version), self.assertRaisesRegex(ValueError, "Waypoint review mismatch"):
+                    sync.check_inputs(self.root, self.root, dict(record, programVersion=version), plan)
+            for value in (None, "a" * 64):
+                record["waypointReviewSha256"] = value
+                with self.assertRaisesRegex(ValueError, "Waypoint review mismatch"):
+                    sync.check_inputs(self.root, self.root, record, plan)
+            record["waypointReviewSha256"] = sync.digest(raw.encode())
+            self.assertEqual(sync.check_inputs(self.root, self.root, record, plan), sync.digest(raw.encode()))
+
     def test_archive_must_contain_the_reviewed_bytes_only(self):
         edition = self.root / "edition"
         edition.mkdir()

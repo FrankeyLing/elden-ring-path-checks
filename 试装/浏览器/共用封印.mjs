@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {hasWyndhamSeal} from '../版本.mjs';
 
 const favor = {name: '黄金树的恩惠', item: 'accessory_erdtree_s_favor',
   source: 'src-9d2d5808cf84ed0279db', site: 'site-95f6eb88cfcb6b3a9d8c'};
@@ -68,7 +69,7 @@ export async function checkSharedSeal(page, url, capture, toolVersion) {
 
   // Two nearby statues in Wyndham open different doors.
   // 威达姆地下墓地与废墟的雕像各控制一扇门。
-  if (toolVersion === '1.0.0-alpha.23') {
+  if (hasWyndhamSeal(toolVersion)) {
     const charm = {name: '雷对蝎', item: 'accessory_lightning_scorpion_charm',
       source: 'src-afd5e2c591e1535dca51', site: 'site-a039f39e45876fb44829'};
     await visit(charm);

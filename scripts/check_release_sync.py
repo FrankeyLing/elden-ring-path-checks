@@ -105,13 +105,20 @@ def check_versions(repos, record, plan, manifest):
 def check_inputs(root, repo, record, plan):
     source = record["repositories"]["data"]["commit"]
     approval = local(root, plan["publication"])
-    review = approval.with_name("walk-review.json")
-    for path in (approval, review):
+    inputs = [approval, approval.with_name("walk-review.json")]
+    legacy = re.fullmatch(r"1\.0\.0-alpha\.(\d+)", record.get("programVersion", ""))
+    if not legacy or int(legacy[1]) >= 25 or "waypointReviewSha256" in record:
+        inputs.append(approval.with_name("waypoint-review.json"))
+    hashes = {}
+    for path in inputs:
         key = path.relative_to(repo).as_posix()
         raw = content(path)
         require(git(repo, "show", f"{source}:{key}").encode() == raw == git(repo, "show", f"HEAD:{key}").encode(), key)
         require(json.loads(raw)["snapshotId"] == record["snapshotId"], key)
-    return digest(content(review))
+        hashes[path.name] = digest(raw)
+    if "waypoint-review.json" in hashes:
+        require(hashes["waypoint-review.json"] == record.get("waypointReviewSha256"), "Waypoint review mismatch")
+    return hashes["walk-review.json"]
 
 
 def compare_git(repo, revision, files, *paths):
@@ -227,6 +234,8 @@ def main():
               "versions": {**versions, "tool": manifest["toolVersion"], "reader": reader},
               "walkReviewSha256": walk_review, "archive": archive, "web": web, "assets": assets,
               "received": received}
+    if "waypointReviewSha256" in record:
+        result["waypointReviewSha256"] = record["waypointReviewSha256"]
     if after:
         (out / "live.jsonl").write_bytes(live)
     write(out / "result.json", result)

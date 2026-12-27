@@ -5,6 +5,9 @@ import {openEdition} from '@elden-ring-path/program/release';
 import {openCatalog} from '@elden-ring-path/program/catalog';
 import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/program/journey';
 import {programVersion} from '../../辅助/程序包.mjs';
+import {hasWaypoints} from '../../试装/版本.mjs';
+import {checkTravel, checkWaypoints} from './途经地点.mjs';
+import {cave} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -16,6 +19,7 @@ assert.equal(version.manifest, sha256);
 const [places, catalog, guide, book] = await Promise.all([openCatalog(edition),
   ...['catalog', 'player-guide', 'grace-walks'].map(key => edition.registry(key))]);
 const graph = graceNetwork(book, version, Object.keys(guide.graces), guide.travelPolicy);
+assert.equal(book.waypoints !== undefined, hasWaypoints(programVersion), 'waypoint edition');
 const {gates = {}, terrain = {}, returns = {}} = book.restrictions ?? {};
 const seals = new Set(Object.values(gates).flat());
 const mapped = catalog.graces.filter(g => g.position);
@@ -112,17 +116,41 @@ function summarize(scope, dist, direct, allowed) {
     mapItems += found.size;
   }
   const n = nodes.length;
+  const counts = {pairs: ratio(pairs, n * (n - 1)), sites: selected.length, items: items.size,
+    walkOrHere: ratio(walks, n * selected.length), recorded: ratio(recorded, n * selected.length),
+    recordedOnlyItems: mapItems - certainItems, allSites: ratio(walks + recorded, n * selected.length),
+    walkOrHereItems: ratio(certainItems, n * items.size), allItems: ratio(mapItems, n * items.size)};
+  if (!direct) return counts;
   let directPairs = 0, improved = 0;
   for (const i of nodes) for (const [j, meters] of direct[i]) {
     directPairs++;
     if (dist[i][j] < meters) improved++;
   }
-  return {graces: n, isolated, directPairs, multiOnly: pairs - directPairs, improved, pairs: ratio(pairs, n * (n - 1)),
+  return {graces: n, isolated, directPairs, multiOnly: pairs - directPairs, improved, ...counts,
     weak: components(nodes, weak), strong: components(nodes, (a, b) => reachable(a, b) && reachable(b, a)),
-    sites: selected.length, items: items.size, walkOrHere: ratio(walks, n * selected.length),
-    recorded: ratio(recorded, n * selected.length), recordedOnlyItems: mapItems - certainItems,
-    allSites: ratio(walks + recorded, n * selected.length),
-    walkOrHereItems: ratio(certainItems, n * items.size), allItems: ratio(mapItems, n * items.size)};
+  };
+}
+
+// With every eligible grace lit, the cheapest transfer joins the shortest prefix and suffix.
+// 全部可用赐福都点亮时，可将最短的出发段和抵达段用一次传送接起来。
+function withTravel(dist, world, fulfilled, allowed) {
+  const {rule, noDeparture, noArrival, graces} = guide.travelPolicy;
+  const remove = banned => ids.flatMap((id, i) => banned.includes(id) ? [] : [i]);
+  const departure = remove(noDeparture), arrival = remove(noArrival);
+  const after = ids.map((_, j) => Math.min(...arrival.map(k => dist[k][j])));
+  const facts = {version: version.rulesVersion, keys: 0, lit: new Set(graces), fulfilled: new Set([...fulfilled, rule])};
+  const actual = ids.map((from, i) => {
+    const before = Math.min(...departure.map(k => dist[i][k]));
+    const {complete, costs} = graph.approaches({from, facts, preference: 'balanced', budget}, world);
+    assert(complete, from);
+    return ids.map((to, j) => {
+      const option = costs.get(to);
+      const score = option ? option.meters + option.transfers : Infinity;
+      assert.equal(score, Math.min(dist[i][j], before + 1 + after[j]), from + ' → ' + to);
+      return score;
+    });
+  });
+  return {main: summarize(layers.main, actual, null, allowed), shadow: summarize(layers.shadow, actual, null, allowed)};
 }
 
 // Seed both direct and disconnected controls from the manifest so failed cases can be replayed.
@@ -228,12 +256,23 @@ async function verify(world, fulfilled) {
     assert(trace.guide.steps.at(-1)[4].includes(places.grace(to).name));
     verifiedReturns.push({id, meters, used, shortest: plan.meters});
   }
-  return {comparisons, verifiedReturns, samples,
+  let waypoints;
+  if (book.waypoints) {
+    waypoints = checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled});
+    const site = byGrace.get(cave.to).find(s => s.id === cave.site);
+    const {walk} = pickup(site, cave.item, cave.from, world, fulfilled);
+    assert.equal(walk.state, 'incomplete');
+    const hint = graph.inspect(cave.from, cave.to, budget, world, fulfilled, site.routeId);
+    assert.deepEqual(hint.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
+  }
+  const travel = withTravel(dist, world, fulfilled, allowed);
+  return {comparisons, verifiedReturns, samples, waypoints, travel,
     coverage: Object.fromEntries(Object.entries(layers).map(([name, scope]) => [name, summarize(scope, dist, direct, allowed)]))};
 }
 
 const report = {version, conditions: {}, mapped: ids.length, registered: catalog.graces.length, sites: sites.length,
   items: catalog.items.length, mapItems: new Set(sites.flatMap(s => s.items)).size, seals: [...seals], cases: {}};
+report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget);
 for (const world of [undefined, 'intact', 'crater']) {
   report.conditions[world ?? 'default'] = checkConditions(world);
   for (const opened of seals.size ? [false, true] : [false]) {

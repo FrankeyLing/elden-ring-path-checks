@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {graceSchema} from '../版本.mjs';
+import {graceSchema, hasWaypoints} from '../版本.mjs';
+import {checkConnections} from './途经地点.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
 // Four separate first edits give each operation a stable name, including its undo references.
@@ -141,5 +142,6 @@ export async function recordParity({url, open, pin, snapshotId}) {
   await page.locator('nav [data-action="cycle"]').click();
   result.progress = progressEvidence(await downloadProgress(page), snapshotId);
   await page.close();
+  if (hasWaypoints(pin.programVersion)) result.connections = await checkConnections(open, url);
   return result;
 }

@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import {travelBlock} from '@elden-ring-path/program/journey';
+import {ashenBridge, cave, missing} from './龙墓洞窟.mjs';
+
+export function checkTravel(graph, policy, mapped, budget) {
+  const {graces, noDeparture, noArrival, rule, rulesVersion} = policy;
+  const modern = policy.scope === 'mapped-graces';
+  const usable = new Set(mapped.map(g => g.id));
+  if (modern) assert(usable.delete(ashenBridge));
+  else {
+    assert.equal(policy.scope, 'outdoor-trial');
+    for (const id of noDeparture) usable.delete(id);
+    assert.equal(usable.size, 177);
+  }
+  const excluded = graces.filter(id => !usable.has(id));
+  assert.deepEqual(noDeparture, excluded);
+  assert.deepEqual(noArrival, excluded);
+  const all = {version: rulesVersion, keys: 0, lit: new Set(graces), fulfilled: new Set([rule])};
+  assert.equal(all.lit.size, graces.length);
+  assert.equal(usable.size + excluded.length, graces.length);
+  let pairs = 0;
+  for (const from of graces) for (const to of graces) {
+    const allowed = from !== to && usable.has(from) && usable.has(to);
+    assert.equal(travelBlock(graph.rules, all, from, to) === null, allowed, from + ' → ' + to);
+    if (allowed) pairs++;
+  }
+  for (const [from, to] of [[cave.from, ashenBridge], [ashenBridge, cave.from]]) {
+    const facts = {version: rulesVersion, keys: 0, lit: new Set([from, to]), fulfilled: new Set([rule])};
+    const {travel} = graph.solve({from, to, budget, facts, preference: 'balanced'});
+    assert.equal(travel.state, 'blocked');
+  }
+  const controls = [];
+  for (const {from, to} of missing) {
+    for (const [lit, permitted] of [[[from], true], [[to], true], [[from, to], false], [[from, to], true]]) {
+      const facts = {version: rulesVersion, keys: 0, lit: new Set(lit), fulfilled: new Set(permitted ? [rule] : [])};
+      const {walk, travel} = graph.solve({from, to, budget, facts, preference: 'balanced'});
+      assert.equal(walk.state, 'blocked');
+      if (!permitted || lit.length < 2 || !usable.has(from) || !usable.has(to)) {
+        assert.equal(travel.state, 'blocked');
+        continue;
+      }
+      assert.equal(travel.state, 'available');
+      assert.deepEqual(travel.route.map(e => [e.kind, e.from, e.to]), [['travel', from, to]]);
+    }
+    controls.push({from, to, permitted: usable.has(from) && usable.has(to)});
+  }
+  return {eligible: usable.size, excluded: excluded.length, pairs, controls};
+}
+
+// Only direct walks from this particular world can join the reviewed references.
+// 只有当前地形和封印允许的步行段才能与参考地点接续。
+export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled}) {
+  const {nodes, edges} = book.waypoints;
+  const ids = mapped.map(g => g.id);
+  const position = new Map(ids.map((id, i) => [id, i]));
+  const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));
+  for (const [id, name] of Object.entries(nodes)) {
+    assert(!links.has(id) && /\p{Script=Han}/u.test(name), id);
+    links.set(id, new Set());
+  }
+  for (const [a, b] of edges) {
+    assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
+    assert(!book.pairs[a]?.[b] && !book.pairs[b]?.[a], 'Conflicting reference ' + a + ' → ' + b);
+    links.get(a).add(b);
+  }
+  let viaLandmark = 0;
+  const totals = {main: 0, shadow: 0};
+  const realm = i => mapped[i].position.layer === 'M10' ? 'shadow' : 'main';
+  for (const [i, from] of ids.entries()) {
+    const seen = new Set([from]);
+    for (const at of seen) for (const next of links.get(at)) seen.add(next);
+    const range = graph.walkingRange(from, false, budget, world, fulfilled);
+    assert(range.complete);
+    for (const to of seen) {
+      if (to === from || !position.has(to)) continue;
+      const label = from + ' → ' + to;
+      const j = position.get(to);
+      assert.equal(realm(i), realm(j), label);
+      const result = graph.inspect(from, to, budget, world, fulfilled);
+      if (Number.isFinite(dist[i][j]) || range.conditional.has(to)) {
+        assert.equal(result.waypoints, undefined, label);
+        assert.equal(result.meters ?? Infinity, dist[i][j], label);
+        if (range.conditional.has(to)) assert(['locked', 'terrain'].includes(result.state), label);
+        continue;
+      }
+      assert.equal(result.state, 'blocked', label);
+      assert.equal(result.meters, undefined, label);
+      assert.equal(result.legs, undefined, label);
+      assert(result.waypoints?.length >= 2, label);
+      const path = result.waypoints.map(p => p.id);
+      assert.equal(path[0], from, label);
+      assert.equal(path.at(-1), to, label);
+      assert.equal(new Set(path).size, path.length, label);
+      for (const [k, {id, name}] of result.waypoints.entries()) {
+        if (k) assert(links.get(path[k - 1]).has(id), label);
+        if (position.has(id)) assert.equal(realm(position.get(id)), realm(i), label);
+        else assert.equal(name, nodes[id], label);
+      }
+      if (path.some(id => !position.has(id))) viaLandmark++;
+      totals[realm(i)]++;
+    }
+  }
+  for (const {from, to} of missing) {
+    const result = graph.inspect(from, to, budget, world, fulfilled);
+    assert.equal(result.state, 'blocked');
+    assert.equal(result.waypoints, undefined);
+  }
+  const test = graph.inspect(cave.from, cave.to, budget, world, fulfilled);
+  assert.deepEqual(test.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
+  assert(viaLandmark > 0);
+  return {...totals, viaLandmark};
+}
