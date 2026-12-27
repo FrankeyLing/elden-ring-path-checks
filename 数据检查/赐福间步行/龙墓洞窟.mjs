@@ -22,6 +22,21 @@ export function requiredGates(trip, version) {
   return trip.to === gate ? [...castle, 'stormveil:portcullis-open', 'flag:10000850'] : [...castle];
 }
 
+// Once the tower has a direct walk, start at the sanctum to keep testing an incomplete approach.
+// 雷恩魔法师塔到洞窟有了完整路线后，从野兽神殿出发复核前段缺路时的提示。
+export function caveReference(version) {
+  if (!hasMixedRoutes(version) || ['1.0.0-alpha.32', '1.0.0-alpha.33'].includes(version)) {
+    return {...cave, ids: [cave.from, cave.via, cave.to]};
+  }
+  const from = 'grace_bestial_sanctum';
+  return {
+    ...cave, from, via: cave.from,
+    ids: [from, 'grace_caelid_greyoll_s_dragonbarrow_farum_greatbridge', cave.from, cave.to],
+    names: ['野兽神殿', '法姆大桥', '雷恩魔法师塔', '龙墓洞窟'],
+    direct: {outward: 494, back: 490, item: 613},
+  };
+}
+
 export const missing = [
   {from: shore, to: 'grace_stormveil_castle_main_gateside_chamber', names: ['利耶尼亚湖（湖边）', '门旁小屋']},
   {from: shore, to: gate, names: ['利耶尼亚湖（湖边）', '关卡前方']},
@@ -46,9 +61,9 @@ export const longTrips = [
     outward: null, back: null},
 ];
 
-// Only the trip from the well to the tower acquired a guide. The descent in the study hall is one-way.
-// 新增走法从出口井前往神授塔。书斋内的落差仍然只能单向通过。
+// Only the approach to the tower is verified. Reversing it would turn the fall into a 15 m climb.
+// 已核实的走法从出口井前往神授塔。倒放这条路线会要求玩家从横梁向上跳近 15 米。
 export function tripsFor(version) {
-  if (version !== '1.0.0-alpha.33') return longTrips;
+  if (!hasMixedRoutes(version) || version === '1.0.0-alpha.32') return longTrips;
   return longTrips.map(trip => trip.to === 'grace_deep_siofra_well' ? {...trip, back: [10, 9]} : trip);
 }

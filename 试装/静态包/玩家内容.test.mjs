@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkCategories, checkConnections, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedPassages, checkCategories, checkConnections, checkDescent, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
 const id = 'walk-ruins';
@@ -111,10 +111,26 @@ test('Connections may only replace the digest with that of the current trace', a
   await assert.rejects(checkConnections(missing, old, new Set()), /walk-other/);
 });
 
+test('An underground descent preserves the directed span and the on-foot cue', () => {
+  const link = {kind: 'stone_steps', forward: true, reverse: false, rise: -13.293, meters: 0};
+  const cue = '跳到石梁，沿梁脊走，再跳到外沿。';
+  const landing = [15.7302, -13.293, -3.3685];
+  const check = (edge, text, point) => checkDescent('grace-dc3f4aaacd0705', 1, edge, text, [0, 0, 0], point);
+  check(link, cue, landing);
+  assert.throws(() => check({...link, reverse: true}, cue, landing));
+  assert.throws(() => check(link, cue + '召唤灵马。', landing));
+  assert.throws(() => check(link, cue, [15.7303, ...landing.slice(1)]));
+  assert.throws(() => check(link, '直接走过去。', landing));
+});
+
 test('New notices must match the surveyed route and warning', async () => {
-  const version = {programVersion: '1.0.0-alpha.33', toolVersion: '1.0.0-alpha.32'};
-  assert.equal(approvedPassages(version).size, 23);
-  assert.throws(() => approvedPassages({...version, toolVersion: '1.0.0-alpha.31'}));
+  for (const [programVersion, toolVersion, mismatch] of [
+    ['1.0.0-alpha.33', '1.0.0-alpha.32', '1.0.0-alpha.31'],
+    ['1.0.0-alpha.34', '1.0.0-alpha.33', '1.0.0-alpha.32'],
+  ]) {
+    assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
+    assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));
+  }
   const original = {castle: '门已打开'};
   const current = {...original, tomb: '联机时可能出现雾墙'};
   const passages = new Set(['tomb']);

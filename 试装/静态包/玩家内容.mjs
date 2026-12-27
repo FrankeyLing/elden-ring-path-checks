@@ -179,6 +179,14 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.34': {
+    tool: '1.0.0-alpha.33', routes: [makar, ...crossings, ...roads], edges: 145, directions: 215,
+    complete: '2bac7f3fec93043993631afb3c24e5f5c8a27fd6302fb02b08ce0e8cc77c3252',
+    references: 'a7cfb88da1def38bb803f593630739fb352befe109eb0a178c8eccdf5590e3d8',
+    restrictions: '6159edd9c35ff23e22c9b5d1b2dc8b892228407aa89ed61967cb6144cc143ffa',
+    notices: [29, 'efda805ea83049b30bf1a99aceb68e97c44e648179a6a4bed36fd05597eaa1ae'],
+    pickups,
+  },
   '1.0.0-alpha.33': {
     tool: '1.0.0-alpha.32', routes: [makar, ...crossings, ...roads], edges: 150, directions: 178,
     complete: '64427721e795a906b965da624868a0edae1b0161bc52783d3876ccae72be7674',
@@ -342,6 +350,39 @@ function checkSpans(walk, approval, frames) {
   assert.equal(guide.relief, approval.relief, id);
 }
 
+// Quantization puts these measured seams just above 10 cm. Pin the direction and all three axes.
+// 取整后，这些接缝略宽于 10 厘米。逐一核对方向和三轴位移。
+const surveyedSeams = new Map([
+  ['grace-8cf92a10e93a93', [48, 567, 999]],
+  ['grace-f03fca504db062', [-48, -567, -999]],
+  ['grace-17fb477586b9fa', [998, 178, 65]],
+  ['grace-3a6742738fa4ab', [-998, -178, -65]],
+]);
+
+// The tunnel and the sloping beam contain several actions between two recorded landings.
+// 洞道和斜石梁的两端之间有多个动作。按万分之一米核对整段的有向位移。
+const descents = new Map([
+  ['grace-37f35cb52f6ea3', {floor: 'm12_02_00_00', steps: [
+    ['native_transfer', [37705, -64277, 38128], /东北.*岩台.*助跑.*起跳/],
+  ]}],
+  ['grace-92692f4071affc', {floor: 'm12_01_00_00', steps: [
+    ['native_transfer', [43088, -43477, -39447], /河床.*东南.*助跑.*起跳/],
+  ]}],
+  ['grace-dc3f4aaacd0705', {floor: 'm12_02_00_00', steps: [
+    ['stone_steps', [152000, -11727, 67200], /洞壁.*山崖/],
+    ['stone_steps', [157302, -132930, -33685], /跳.*石梁.*梁脊.*跳.*外沿/],
+  ]}],
+]);
+
+export function checkDescent(id, index, link, detail, end, start) {
+  const [kind, delta, cue] = descents.get(id).steps[index];
+  assert.equal(link.kind, kind, id);
+  assert(link.forward && !link.reverse && link.meters === 0 && link.rise < 0, id);
+  assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis]) * 10000)), delta, id);
+  assert.match(detail, cue, id);
+  assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/, id);
+}
+
 export function checkPassageTrace(walk, approval, {frames, graces}) {
   checkSpans(walk, approval, frames);
   const {id, parts, receipt} = walk;
@@ -363,11 +404,17 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
   }
   checkLanding(single ?? parts[0], parts[0].points[0], graces[approval.from], id);
   checkLanding(single ?? parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
+  const descent = descents.get(id);
+  if (descent) {
+    assert.equal(receipt.gaps.length, descent.steps.length, id);
+    assert(approval.floors.every(f => f === descent.floor), id);
+  }
   parallel(receipt.gaps, approval.links, id, (gap, link, label, i) => {
     assert.equal(gap.reason, link.kind, label);
     const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
     const offset = approval.offsets?.[i] ?? approval.offset;
+    if (descent) return checkDescent(id, i, link, gap.detail, end, start);
     if (link.kind === 'native_transfer') {
       const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
       if (approval.horizontal !== undefined) assert(Math.abs(span - approval.horizontal) <= .005, label);
@@ -432,12 +479,15 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     } else if (!link.offsetY) {
       const limit = link.kind === 'map_edge' ? .1 : .3;
       if (link.kind === 'map_edge' && Math.hypot(start[0] - end[0], start[2] - end[2]) >= limit) {
-        // Only the two surveyed seams straddle the decimal cutoff. Keep all three axes pinned.
-        // 两处已核对的接缝略超小数阈值。逐轴核对原始位移，保留其他接缝的距离限制。
-        const older = ['grace-8cf92a10e93a93', 'grace-f03fca504db062'].includes(id);
-        if (!older) assert(approval.floors && gap.detail.includes('坡'), label);
-        assert.deepEqual([0, 1, 2].map(i => Math.abs(start[i] - end[i]).toFixed(4)),
-          older ? ['0.0048', '0.0567', '0.0999'] : ['0.0312', '0.0058', '0.0952'], label);
+        const delta = start.map((n, axis) => Math.round((n - end[axis]) * 10000));
+        const seam = surveyedSeams.get(id);
+        if (seam) {
+          assert.match(gap.detail, /交界处/, label);
+          assert.deepEqual(delta, seam, label);
+        } else {
+          assert(approval.floors && gap.detail.includes('坡'), label);
+          assert.deepEqual(delta, gap.detail.includes('上坡') ? [312, 58, 952] : [-312, -58, -952], label);
+        }
         return;
       }
       assert(Math.hypot(start[0] - end[0], start[2] - end[2]) < limit, label);

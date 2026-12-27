@@ -1,7 +1,7 @@
 import {hasMixedRoutes, hasRestoredGraces} from '../../试装/版本.mjs';
 import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
-import {ashenBridge, cave, missing, requiredGates} from './龙墓洞窟.mjs';
+import {ashenBridge, cave, caveReference, missing, requiredGates} from './龙墓洞窟.mjs';
 
 // These measured positions retain their original travel restrictions.
 // 这九处赐福有了实测位置，传送资格沿用原来的限制。
@@ -91,20 +91,36 @@ function checkCastle(graph, budget, world, from, to, gates) {
 
 // Test each passage with its own flag and with every flag except its own.
 // 分别只开本段的门和只关本段的门，检验其他门的状态会不会误放行。
-function checkSeals(graph, book, world, budget) {
+function checkSeals(graph, book, world, budget, version) {
   const labels = new Map(journey.gateLabels());
   const all = new Set(Object.values(book.restrictions.gates).flat());
-  assert.equal(all.size, 25);
   const cases = [
     ['flag:1036510570', '丑恶地下墓地', 'grace_altus_plateau_main_unsightly_catacombs', 'grace_altus_plateau_main_abandoned_coffin'],
     ['flag:15000850', '圣树骑士', 'grace_elphael_prayer_room', 'grace_elphael_inner_wall'],
     ['flag:21000850', '黄金河马', 'grace_shadow_keep_main_gate', 'grace_shadow_keep_main_gate_plaza'],
   ];
-  for (const [flag, label, a, b] of cases) {
+  if (version !== '1.0.0-alpha.33') cases.push(
+    ['flag:1042550800', '神皮使徒', 'grace_altus_plateau_main_windmill_village', 'grace_altus_plateau_main_windmill_heights'],
+    ['flag:12030800', '菲雅的英雄', 'grace_deeproot_depths_main_across_the_roots', 'grace_prince_of_deaths_throne'],
+    ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
+    ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
+  );
+  assert.equal(all.size, version === '1.0.0-alpha.33' ? 25 : 28);
+  const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (version !== '1.0.0-alpha.33') {
+    assert(directed.has('grace_ancestral_woods>grace_aqueduct_facing_cliffs'));
+    assert(!directed.has('grace_aqueduct_facing_cliffs>grace_ancestral_woods'));
+  }
+  for (const [flag, label, a, b, oneWay] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
     const others = new Set(all);
     others.delete(flag);
-    for (const [from, to] of [[a, b], [b, a]]) {
+    const directions = [[a, b]];
+    if (oneWay) {
+      assert.equal(book.pairs[b]?.[a], undefined, flag);
+      assert(!directed.has(b + '>' + a), flag);
+    } else directions.push([b, a]);
+    for (const [from, to] of directions) {
       const id = book.pairs[from][to];
       assert.deepEqual(book.restrictions.gates[id], [flag], id);
       const locked = graph.inspect(from, to, budget, world, others);
@@ -149,7 +165,9 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   // A downhill walk may keep a landmark for the climb back. Check each direction separately.
   // 下行路段可保留返程地标。每个地标都要核对方向，防止把跳落倒放成上坡。
   const mixed = hasMixedRoutes(programVersion);
-  if (programVersion === '1.0.0-alpha.33' && !fulfilled.size) checkSeals(graph, book, world, budget);
+  if (mixed && programVersion !== '1.0.0-alpha.32' && !fulfilled.size) {
+    checkSeals(graph, book, world, budget, programVersion);
+  }
   const oneWay = new Set();
   if (hasRestoredGraces(programVersion)) {
     oneWay.add('grace-a66cc8430dc676');
@@ -258,8 +276,17 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       assert(result.waypoints.some(point => point.requires?.length));
     } else assert.equal(result.waypoints, undefined);
   }
-  const test = graph.inspect(cave.from, cave.to, budget, world, fulfilled);
-  assert.deepEqual(test.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
+  const ref = caveReference(programVersion);
+  const test = graph.inspect(ref.from, ref.to, budget, world, fulfilled);
+  assert.deepEqual(test.waypoints?.map(p => p.id), ref.ids);
+  if (ref.direct) {
+    for (const [a, b, meters] of [[cave.from, cave.to, ref.direct.outward], [cave.to, cave.from, ref.direct.back]]) {
+      const path = graph.inspect(a, b, budget, world, fulfilled);
+      assert.equal(path.state, 'available');
+      assert.equal(path.meters, meters);
+      assert.deepEqual(path.legs.map(leg => leg.id), [book.pairs[a][b]]);
+    }
+  }
   assert(viaLandmark > 0);
   return {...totals, viaLandmark, ...(mixed ? {conditionalGuides} : {}),
     ...(directions.length ? {guides, withRequirements, mounted} : {})};

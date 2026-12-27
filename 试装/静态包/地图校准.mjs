@@ -8,11 +8,20 @@ const approved = {
   catalog: '4178ed91f2f6c02baf47920d2f53262eb7baa636e6bfac07c4d3206dfeca8d08',
 };
 
+const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.34': {
+    catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
+    registry: '3a2f2318ad2f9311321a23deed146c4a27b5f7f24764690a264ead975ddb6435',
+    sills,
+    shifts: [56, '6d6653cacf00e82616abbe6e11c602821f3c9694e64aaf5c6908a94d32a0caec'],
+    traces: [152, 'b3cf4e6d8ba7db1aa72093ad4ab831bb6f68063a048c7139227fcd3c7e4c781c'],
+    passages: [152, '347dbd4c2ca67df2729a12a99e32a4f6d90d2053dd83c6c806e697a15fd322c0'],
+  },
   '1.0.0-alpha.33': {
     catalog: 'd5cf7abacb6da865548f72b1ad9a1e9dbfc905ac373b46ab7bdb786a36b45b8a',
     registry: '925ec779b670ed7bdeb21abdffbf9ca63379eee408abc34683e6f863b6de9eba',
-    sills: [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}],
+    sills,
     shifts: [34, '711a9bc8467a4453487175235d230b91c406c89c27b6516f636b756745d5ec01'],
     traces: [123, 'd78cde7095adaa65b7eff54142ee6d0fba6b45e64627e6df7a2f009fd19aa1a5'],
     passages: [123, '3432e9933109fcf2e6a3f6c63e33d0f8f7bc6d47336b268a49774d2e735ba830'],
@@ -128,7 +137,7 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = walk.receipt.crossMap === true;
     const moves = [];
     for (const [i, {kind}] of proof.links.entries()) {
-      if (!['ladder', 'encounter_gate', 'switch_door', 'event_lift'].includes(kind)) continue;
+      if (!['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
       const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }

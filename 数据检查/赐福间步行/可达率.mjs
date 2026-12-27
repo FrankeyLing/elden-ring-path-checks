@@ -6,7 +6,7 @@ import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/prog
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
 import {checkTravel, checkWaypoints} from './途经地点.mjs';
-import {cave, tripsFor} from './龙墓洞窟.mjs';
+import {cave, caveReference, tripsFor} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -317,10 +317,18 @@ async function verify(world, fulfilled) {
   if (book.waypoints) {
     waypoints = checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion});
     const site = byGrace.get(cave.to).find(s => s.id === cave.site);
-    const {walk} = pickup(site, cave.item, cave.from, world, fulfilled);
+    const ref = caveReference(programVersion);
+    const {walk} = pickup(site, cave.item, ref.from, world, fulfilled);
     assert.equal(walk.state, 'incomplete');
-    const hint = graph.inspect(cave.from, cave.to, budget, world, fulfilled, site.routeId);
-    assert.deepEqual(hint.waypoints?.map(p => p.id), [cave.from, cave.via, cave.to]);
+    const hint = graph.inspect(ref.from, cave.to, budget, world, fulfilled, site.routeId);
+    assert.deepEqual(hint.waypoints?.map(p => p.id), ref.ids);
+    if (ref.direct) {
+      const direct = pickup(site, cave.item, cave.from, world, fulfilled).walk;
+      assert.equal(direct.state, 'available');
+      assert.equal(direct.path.walkingMeters, ref.direct.item);
+      assert.equal(direct.reachable, null);
+      await loadPath(direct.path, edition);
+    }
   }
   const travel = withTravel(dist, world, fulfilled, allowed);
   const coverage = Object.fromEntries(Object.entries(layers).map(([name, scope]) =>

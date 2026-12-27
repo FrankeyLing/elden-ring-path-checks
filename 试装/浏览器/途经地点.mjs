@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import {cave, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, caveReference, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 import {hasMixedRoutes, hasPassages, hasRestoredGraces} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {checkOverviews, verifyOverviews} from './混合行程.mjs';
 
 const route = ({from, to}) => ({page: 'explore', from, destination: to});
-const expected = {grace: cave.names, item: cave.names, transfers: missing.map(row => row.names)};
 
 const makar = 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar';
 const coffin = 'grace_altus_plateau_main_abandoned_coffin';
@@ -15,6 +14,9 @@ const fruit = {page: 'guide', from: cave.via, item: 'item_rowa_fruit', site: 'si
 const phone = {width: 390, height: 844};
 
 export function verifyConnections(record, programVersion, webDigest) {
+  const {names, direct} = caveReference(programVersion);
+  const expected = {grace: names, item: names, transfers: missing.map(row => row.names)};
+  if (direct) expected.direct = direct;
   if (!hasPassages(programVersion)) return assert.deepEqual(record, expected);
   const {lift, passages, mixed, overviews, ...core} = record;
   assert.deepEqual(core, expected);
@@ -42,14 +44,38 @@ export function verifyConnections(record, programVersion, webDigest) {
     supplemented: [cave.via, gate].sort()});
 }
 
-async function preview(page, params) {
+async function walkToCave(page, go) {
+  const panel = page.locator('#page');
+  async function measure(from, to) {
+    await go(route({from, to}));
+    const button = panel.locator('[data-action="destination"]');
+    await button.waitFor();
+    const meters = Number((await button.innerText()).match(/步行到这里 · (\d+) 米/)?.[1]);
+    await button.click();
+    await panel.locator('[data-action="step"]').first().waitFor();
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('from'), from);
+    assert.equal(params.get('destination'), to);
+    return meters;
+  }
+  const outward = await measure(cave.from, cave.to);
+  const back = await measure(cave.to, cave.from);
+  await go({page: 'guide', from: cave.from, item: cave.item, site: cave.site});
+  const walk = panel.locator('[data-action="mode"][data-id="walk"]:enabled');
+  await walk.waitFor();
+  const item = Number((await walk.innerText()).match(/步行 (\d+) 米/)?.[1]);
+  assert.equal(await panel.locator('.waypoints').count(), 0);
+  return {outward, back, item};
+}
+
+async function preview(page, params, ref) {
   const panel = page.locator('#page');
   const block = panel.locator('.waypoints');
   await block.waitFor();
   const names = await block.locator('li .waypoint-name').allInnerTexts();
-  assert.deepEqual(names, cave.names);
+  assert.deepEqual(names, ref.names);
   assert.doesNotMatch(await block.innerText(), /\d+ 米/);
-  const locate = block.locator('[data-action="waypoint"][data-id="' + cave.via + '"]');
+  const locate = block.locator('[data-action="waypoint"][data-id="' + ref.via + '"]');
   const current = page.url();
   for (const pressed of [true, false]) {
     await locate.click();
@@ -282,18 +308,20 @@ export async function checkConnections(open, url, programVersion, webDigest) {
   const overviews = hasMixedRoutes(programVersion) && await checkOverviews(open, url, programVersion, webDigest);
   const page = await open(phone);
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
-  await go(route(cave));
-  const grace = await preview(page, route(cave));
+  const ref = caveReference(programVersion);
+  const direct = ref.direct && await walkToCave(page, go);
+  await go(route(ref));
+  const grace = await preview(page, route(ref), ref);
   assert.equal(await page.locator('#page [data-action="destination"]').count(), 0);
 
-  const target = {page: 'guide', from: cave.from, item: cave.item, site: cave.site};
+  const target = {page: 'guide', from: ref.from, item: cave.item, site: cave.site};
   await go(target);
-  const item = await preview(page, target);
+  const item = await preview(page, target, ref);
   assert(await page.locator('#page [data-action="mode"][data-id="walk"]').isDisabled());
   await page.locator('#page [data-action="walking-origins"]').click();
   const local = page.locator('#page [data-action="origin"][data-id="' + cave.to + '"]');
   await local.waitFor();
-  assert.equal(await page.locator('#page [data-action="origin"][data-id="' + cave.from + '"]').count(), 0);
+  assert.equal(await page.locator('#page [data-action="origin"][data-id="' + ref.from + '"]').count(), 0);
   await local.click();
   await page.locator('#page [data-action="mode"][data-id="walk"]:enabled').waitFor();
   const params = new URL(page.url()).searchParams;
@@ -307,6 +335,7 @@ export async function checkConnections(open, url, programVersion, webDigest) {
   const passages = hasPassages(programVersion) ? [] : undefined;
   for (const trip of missing) transfers.push(await confirmTrip(open, url, trip, passages, programVersion));
   const result = {grace, item, transfers};
+  if (direct) result.direct = direct;
   if (overviews) result.overviews = overviews;
   if (passages) {
     result.passages = passages;
