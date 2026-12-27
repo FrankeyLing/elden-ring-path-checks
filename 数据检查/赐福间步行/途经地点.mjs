@@ -105,7 +105,7 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
     ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
   );
-  const keep = version === '1.0.0-alpha.37';
+  const keep = ['1.0.0-alpha.37', '1.0.0-alpha.38'].includes(version);
   const coast = keep || version === '1.0.0-alpha.36';
   if (coast) cases.push(
     ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave', 'grace_limgrave_main_church_of_dragon_communion', true],
@@ -123,6 +123,23 @@ function checkSeals(graph, book, world, budget, version) {
   }
   assert.equal(all.size, keep ? 33 : coast ? 30 : version === '1.0.0-alpha.33' ? 25 : 28);
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (version === '1.0.0-alpha.38') {
+    // The lift has two surveyed walks. Each drop has a landing only in the downhill direction.
+    // 升降机往返各有实测线路。两处跳落只核准了下行方向的落点。
+    const well = 'grace_siofra_well_depths', bank = 'grace_siofra_river_bank';
+    for (const [from, to, meters] of [[well, bank, 473], [bank, well, 474]]) {
+      const id = book.pairs[from][to];
+      assert.equal(book.routes[id][2], meters, id);
+      assert(directed.has(from + '>' + to), id);
+    }
+    for (const [from, to] of [
+      ['grace_scadu_altus_moorth_ruins', 'grace_rauh_ancient_ruins_base'],
+      ['grace_ainsel_river_main_ainsel_river_sluice_gate', 'grace_ainsel_river_main_ainsel_river_downstream'],
+    ]) {
+      assert(directed.has(from + '>' + to) && !directed.has(to + '>' + from), from);
+      assert(!book.waypoints.directions.some(([a, b]) => a === to && b === from), to);
+    }
+  }
   if (version !== '1.0.0-alpha.33') {
     assert(directed.has('grace_ancestral_woods>grace_aqueduct_facing_cliffs'));
     assert(!directed.has('grace_aqueduct_facing_cliffs>grace_ancestral_woods'));
@@ -226,7 +243,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     assert(!links.has(id) && /\p{Script=Han}/u.test(name), id);
     links.set(id, new Set());
   }
-  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37'].includes(programVersion) ? openDetours(links, directions) : undefined;
+  const open = ['1.0.0-alpha.36', '1.0.0-alpha.37', '1.0.0-alpha.38'].includes(programVersion) ? openDetours(links, directions) : undefined;
   const detours = {main: 0, shadow: 0};
   for (const [a, b] of edges) {
     assert(a !== b && links.has(a) && links.has(b) && !links.get(a).has(b), a + ' → ' + b);
@@ -247,7 +264,7 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     links.get(a).add(b);
   }
   const preview = mixed ? previewLinks(graph, book, world, fulfilled, ids) : undefined;
-  const partial = programVersion === '1.0.0-alpha.37';
+  const partial = ['1.0.0-alpha.37', '1.0.0-alpha.38'].includes(programVersion);
   let viaLandmark = 0, conditionalGuides = 0, conditionalReferences = 0;
   const guides = {main: 0, shadow: 0};
   const withRequirements = {main: 0, shadow: 0};

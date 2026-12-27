@@ -39,6 +39,23 @@ test('Keep both directions, the fog seal and its exact cost', () => {
   }
 });
 
+test('Keep the Ainsel lift before the drop and never reverse either descent', () => {
+  const sluice = 'grace-c223b8cb042c05';
+  for (const [route, index, kind, point, text] of [
+    [sluice, 0, 'paired_lift', [.0594, -30.0549, -.0199], '乘升降机下行约 30 米，等平台停稳。'],
+    [sluice, 1, 'stone_steps', [-2.1655, -8.754, -4.1702], '朝南偏西看 4.7 米外、低约 8.8 米的岩石，助跑起跳。'],
+    ['grace-7d267deee6ca91', 0, 'native_transfer', [-.3141, -9.1929, 6.5881], '向北稍偏西看 6.6 米外的下层岩台，助跑起跳。'],
+  ]) {
+    const link = {kind, rise: point[1], forward: true, reverse: false, meters: 0};
+    const check = (edge, cue = text, at = index) => checkDescent(route, at, edge, cue, [0, 0, 0], point);
+    check(link);
+    assert.throws(() => check({...link, reverse: true}));
+    assert.throws(() => check({...link, rise: -link.rise}));
+    assert.throws(() => check(link, text + '骑马返回。'));
+    if (route === sluice) assert.throws(() => check(link, text, 1 - index));
+  }
+});
+
 test('A recorded stop keeps both anchors, the next action and every nonzero span', () => {
   const archived = {
     id, origin: 'gate', parts: [{points: [[1, 0, 0], [1, 0, 0]]}, {points: [[2, 0, 0], [5, 0, 0]]}],
@@ -219,6 +236,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.35', '1.0.0-alpha.34', '1.0.0-alpha.33'],
     ['1.0.0-alpha.36', '1.0.0-alpha.35', '1.0.0-alpha.34'],
     ['1.0.0-alpha.37', '1.0.0-alpha.36', '1.0.0-alpha.35'],
+    ['1.0.0-alpha.38', '1.0.0-alpha.37', '1.0.0-alpha.36'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

@@ -179,6 +179,15 @@ const pickups = {
   evidence: '4636868aeefb22c53c4431160c8008f22fb3f2f3c270873144294455b8ea157d',
 };
 const surveys = {
+  '1.0.0-alpha.38': {
+    tool: '1.0.0-alpha.37', routes: [makar, ...crossings, ...roads], edges: 139, directions: 197, landmarks: 11,
+    complete: '7e54bfa371025fe6626900f34ade0c7b8f6fb1b837f2a8dc05fac51de41938bf',
+    references: '8c177f43ae5b23d63b1d3a9802972f57cce16a22e96b027bbad198900d9c1cd0',
+    restrictions: '0b31f4082dddca79fe59f172e88b219570d3a844cbd73ac8a74ba34f972b6141',
+    notices: [47, '03e2c01974feb305bed704229abc64fe6485c03efd25ee226aed97b0866b8269'],
+    pickups,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.37': {
     tool: '1.0.0-alpha.36', routes: [makar, ...crossings, ...roads], edges: 139, directions: 207,
     complete: '3ba820c715123746ab50855ef8c26224d0c1455d1589ac79662e8b3681a00203',
@@ -391,6 +400,13 @@ const descents = new Map([
   // 进入同一洞窟的两条路线共用最后一道石沿，按所在场景复核这处落差。
   ['m31_15_00_00', {steps: [['stone_steps', [12492, -19549, 37363], /北偏东.*半米.*迈下/]]}],
   ['m31_04_00_00', {steps: [['stone_steps', [37796, -22563, -36780], /东南.*石沿.*向下迈.*半米/]]}],
+  ['grace-c223b8cb042c05', {floor: 'm12_01_00_00', steps: [
+    ['paired_lift', [594, -300549, -199], /升降机下行.*30 米.*停稳/],
+    ['stone_steps', [-21655, -87540, -41702], /南偏西.*4\.7 米.*8\.8 米.*助跑.*起跳/],
+  ]}],
+  ['grace-7d267deee6ca91', {floor: 'm61', steps: [
+    ['native_transfer', [-3141, -91929, 65881], /北稍偏西.*6\.6 米.*下层岩台.*助跑.*起跳/],
+  ]}],
   ['grace-37f35cb52f6ea3', {floor: 'm12_02_00_00', steps: [
     ['native_transfer', [37705, -64277, 38128], /东北.*岩台.*助跑.*起跳/],
   ]}],
@@ -927,7 +943,7 @@ async function checkWalkBook({edition, passages}, baseline) {
     const {edges, nodes, directions} = waypoints;
     const used = new Set(edges.flat());
     original = {edges, nodes: Object.fromEntries(Object.entries(nodes).filter(([id]) => used.has(id)))};
-    assert.equal(Object.keys(nodes).length - Object.keys(original.nodes).length, 14, 'new landmarks');
+    assert.equal(Object.keys(nodes).length - Object.keys(original.nodes).length, survey.landmarks ?? 14, 'new landmarks');
     assert.equal(edges.length, survey.edges, 'reference edges');
     assert.equal(directions.length, survey.directions, 'reference directions');
     for (const [from, to] of [...edges, ...directions]) {
