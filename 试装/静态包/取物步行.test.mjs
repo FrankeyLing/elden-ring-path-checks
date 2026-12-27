@@ -97,12 +97,15 @@ test('a registered ladder preserves the approach and follows the native event on
   walk.guide.steps[1][4] = detail;
   const source = row.source = structuredClone(walk);
   for (const part of source.parts) part.faces = [['n61_10_10_00.hkx', 2]];
+  source.parts[0].faces.unshift(['q61_10_11_00_101100_1.hkx', 5]);
   source.receipt.gaps[0].ladder = {entity: 10, scene: 'm61_10_10_00', up: true, registration: [1, 2, 3, 4]};
   for (const part of approval.proof.parts) part.floor = 'm61';
   Object.assign(approval.proof.links[0], {kind: 'ladder', rise: 2});
   const check = r => checkTrace(r.walk, r.source, {}, r.approval);
   assert.deepEqual(check(row), {rebuilt: 0, jumps: 0, seams: 0, ladders: 1});
   for (const mutate of [
+    r => r.source.parts[0].faces[0][0] = 'q60_10_11_00_101100_1.hkx',
+    r => r.source.parts[0].faces[0][0] = 'z61_10_11_00_101100_1.hkx',
     r => r.source.receipt.gaps[0].ladder.registration.pop(),
     r => r.source.receipt.gaps[0].ladder.up = false,
     r => r.source.receipt.gaps[0].ladder.scene = 'm60_10_10_00',

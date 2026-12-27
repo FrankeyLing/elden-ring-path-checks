@@ -83,7 +83,8 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
     assert.equal(reverse, true, id);
     assert(anchors.length >= 2 && anchors[0] && anchors.at(-1), id);
     for (const [file] of source.parts[i].faces) {
-      assert.equal(floor, 'm' + file.slice(1, /^n6[01]_/.test(file) ? 3 : 12), id);
+      assert.match(file, /^[nq]\d{2}(?:_\d{2}){3}[_.]/, id);
+      assert.equal(floor, 'm' + file.slice(1, /^[nq]6[01]_/.test(file) ? 3 : 12), id);
     }
     return [floor, anchors.length, guide.steps.filter(step => step[0] === i).length];
   });
