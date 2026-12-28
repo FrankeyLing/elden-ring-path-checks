@@ -21,10 +21,18 @@ async function camera(page) {
   });
 }
 
-async function inspect(page, width, height, zoom) {
+async function inspect(page, width, height, zoom, navigation) {
   await page.setViewportSize({width, height});
   await page.evaluate(value => { document.documentElement.style.fontSize = value + '%'; }, zoom);
   await frames(page);
+  if (navigation) {
+    for (const name of ['探索', '本周目']) {
+      const button = page.getByRole('navigation').getByRole('button', {name, exact: true});
+      assert(await button.isVisible(), name);
+      const box = await button.boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= width, name);
+    }
+  }
   const result = await page.evaluate(() => {
     const find = key => document.querySelector(key);
     const page = find('#page'), panel = find('#panel').getBoundingClientRect();
@@ -136,7 +144,38 @@ async function keyboard(page, url) {
   await page.locator('[data-action="preview"][aria-current="true"][data-id="' + id + '"]').waitFor();
 }
 
-export async function verifyLayout(open, url, report, capture) {
+async function mapChoices(page, url, capture) {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(url + '?page=explore&from=grace_gatefront&destination=grace_limgrave_main_agheel_lake_north&world=intact');
+  await page.locator('#swap').waitFor();
+  await page.locator('#clearTrip').click();
+  await page.getByText('从哪里出发？', {exact: true}).waitFor();
+  const params = new URL(page.url()).searchParams;
+  assert.equal(params.get('world'), 'intact');
+  assert(!params.has('from') && !params.has('destination'));
+  await page.locator('.erm-pin:is([data-kind="start"],[data-kind="end"])').first().waitFor({state: 'hidden'});
+  await page.locator('nav [data-action="cycle"]').click();
+  await page.waitForURL(/page=cycle/);
+  await page.locator('nav [data-action="home"]').click();
+  await page.getByText('从哪里出发？', {exact: true}).waitFor();
+  await page.locator('[data-tool="fit"]').click();
+  await frames(page);
+  const pin = page.locator('.erm-pin[aria-label$="处地点"]').first();
+  await pin.click();
+  const choices = page.getByRole('group', {name: '相邻地点'});
+  await choices.waitFor();
+  const box = await choices.boundingBox(), mark = await pin.boundingBox();
+  const panel = await page.locator('#panel').boundingBox();
+  assert(box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= panel.y + 1);
+  assert(Math.hypot(Math.max(box.x - mark.x - mark.width, mark.x - box.x - box.width, 0),
+    Math.max(box.y - mark.y - mark.height, mark.y - box.y - box.height, 0)) <= 8);
+  await capture(page, 'nearby-places');
+  await page.keyboard.press('Escape');
+  assert(await choices.isHidden());
+  assert(await pin.evaluate(el => document.activeElement === el));
+}
+
+export async function verifyLayout(open, url, report, capture, navigation) {
   const page = await open({width: 320, height: 568});
   await page.emulateMedia({reducedMotion: 'reduce'});
   await page.goto(url + '?page=guide&item=weapon_sword_of_st_trina&from=grace_first_step');
@@ -144,7 +183,7 @@ export async function verifyLayout(open, url, report, capture) {
   report.layout = [];
   for (const zoom of [100, 200]) {
     for (const [width, height] of sizes) {
-      report.layout.push(await inspect(page, width, height, zoom));
+      report.layout.push(await inspect(page, width, height, zoom, navigation));
       if (zoom === 200 && height === 320) await capture(page, 'compact-warnings');
     }
   }
@@ -165,6 +204,10 @@ export async function verifyLayout(open, url, report, capture) {
   assert(await page.locator('.erm-map').evaluate(map => map === document.activeElement));
   await keyboard(page, url);
   await capture(page, 'keyboard-preview');
+  if (navigation) {
+    await mapChoices(page, url, capture);
+    report.cases.push('mobile-navigation', 'clear-trip', 'nearby-places');
+  }
   report.cases.push('orientation', 'keyboard-navigation', 'composition', 'same-name-graces', 'reduced-motion');
   await page.close();
 }

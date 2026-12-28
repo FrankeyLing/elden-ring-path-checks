@@ -609,6 +609,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.58', '1.0.0-alpha.57', '1.0.0-alpha.56'],
     ['1.0.0-alpha.57', '1.0.0-alpha.56', '1.0.0-alpha.55'],
     ['1.0.0-alpha.56', '1.0.0-alpha.55', '1.0.0-alpha.54'],
     ['1.0.0-alpha.55', '1.0.0-alpha.54', '1.0.0-alpha.53'],

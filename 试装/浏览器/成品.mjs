@@ -906,7 +906,7 @@ try {
   if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture);
   if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
   await verifyItinerary(open, url, report, capture);
-  await verifyLayout(open, url, report, capture);
+  await verifyLayout(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 58));
   report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId, webDigest: report.webDigest});
   assert.equal(await webDigest(web), report.webDigest, 'Web files changed during the trial');
   assert.deepEqual(report.failures, []);

@@ -54,15 +54,21 @@ const castleMeasurements = {
   passages: [258, 'e23200bb06263a6fa6cacae1f27717bec6700c2196ec7258359998e538ea084f'],
 };
 
+const battlefieldMeasurements = {
+  ...castleMeasurements,
+  registry: '65efc702b89014d0aab32e3f345d51b50333276848883aa84c3ca4d2924d6bf3',
+  jumps: new Set([...castleMeasurements.jumps, 'grace-727db5c6726f79']),
+  crags: [...castleMeasurements.crags, ['grace-727db5c6726f79', 1, 3, 6]],
+  traces: [262, '290e20eab9a4c560dfe54d517bac45a504fd6e1a22fd388b5c0503929efb6da5'],
+  passages: [262, 'c56eefdbe0346d143e116a9033119ae144bb50030c6d8f2aa69389ea105eb967'],
+};
+
 const measurements = {
-  '1.0.0-alpha.57': {
-    ...castleMeasurements,
-    registry: '65efc702b89014d0aab32e3f345d51b50333276848883aa84c3ca4d2924d6bf3',
-    jumps: new Set([...castleMeasurements.jumps, 'grace-727db5c6726f79']),
-    crags: [...castleMeasurements.crags, ['grace-727db5c6726f79', 1, 3, 6]],
-    traces: [262, '290e20eab9a4c560dfe54d517bac45a504fd6e1a22fd388b5c0503929efb6da5'],
-    passages: [262, 'c56eefdbe0346d143e116a9033119ae144bb50030c6d8f2aa69389ea105eb967'],
+  '1.0.0-alpha.58': {
+    ...battlefieldMeasurements,
+    registry: 'eb8f2972c7d4d0c6687ac71b4cd27c80e49948757c5f23083f33e4ede1957f29',
   },
+  '1.0.0-alpha.57': battlefieldMeasurements,
   '1.0.0-alpha.56': castleMeasurements,
   '1.0.0-alpha.55': keepMeasurements,
   '1.0.0-alpha.54': {

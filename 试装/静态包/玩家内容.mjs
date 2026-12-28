@@ -369,16 +369,23 @@ const castleSurvey = {
   },
 };
 
+const battlefieldSurvey = {
+  ...castleSurvey,
+  tool: '1.0.0-alpha.56',
+  edges: 128, directions: 145, approaches: 131, turns: 21,
+  notices: [84, '3903c294338dafd12dc1b9ee89d78b50cb69f9a6b21ff0843f8155b461c9836a'],
+  complete: '2b5f4de5982c226c450e696a63782526aed1b44c9b86db67526f3f5309846ecd',
+  references: '5159eadaa4ef2829a44a88370be71fcacc4e0f3e3300afe2e33104f1b351c53a',
+  restrictions: '88599a022834f9c1c9a9ce55bc2b026ce671dbdd978ba2ffc3028df900119bc7',
+};
+
 const surveys = {
-  '1.0.0-alpha.57': {
-    ...castleSurvey,
-    tool: '1.0.0-alpha.56',
-    edges: 128, directions: 145, approaches: 131, turns: 21,
-    notices: [84, '3903c294338dafd12dc1b9ee89d78b50cb69f9a6b21ff0843f8155b461c9836a'],
-    complete: '2b5f4de5982c226c450e696a63782526aed1b44c9b86db67526f3f5309846ecd',
-    references: '5159eadaa4ef2829a44a88370be71fcacc4e0f3e3300afe2e33104f1b351c53a',
-    restrictions: '88599a022834f9c1c9a9ce55bc2b026ce671dbdd978ba2ffc3028df900119bc7',
+  '1.0.0-alpha.58': {
+    ...battlefieldSurvey,
+    tool: '1.0.0-alpha.57', joins: 35,
+    complete: '141660d4a4c997378a9d3847006e4376de4027c6e7d27e090e0bf78b68a5db7a',
   },
+  '1.0.0-alpha.57': battlefieldSurvey,
   '1.0.0-alpha.56': castleSurvey,
   '1.0.0-alpha.55': keepSurvey,
   '1.0.0-alpha.54': slopeSurvey,
@@ -1942,13 +1949,20 @@ async function checkWalkBook({edition, passages, fragments}, baseline) {
     // Resolve both ends against public route files. The exit is walked in reverse.
     // 从成品路线逐端回读实线，核对接回终点的路段是否允许反向通行。
     const unused = new Set(fragments.keys());
-    let approaches = 0;
+    let approaches = 0, joins = 0;
     for (const [from, to, , , trails] of directions) {
       for (const [side, stop] of Object.entries(trails ?? {})) {
         assert(side === 'before' || side === 'after');
         const reverse = side === 'after';
         const track = await readTrack(edition, stop.routeId, reverse ? to : from);
         assert(trailStop(track, stop, reverse).distance > 0, stop.landmark);
+        if (stop.join !== undefined) {
+          assert.equal(stop.join, true);
+          assert(!stop.throughText && !stop.part && track.evidence.canDepart, stop.landmark);
+          assert.equal(track.evidence.parts.length, 1);
+          assert(track.evidence.parts[0].reverse && !track.trace.parts[0].frame, stop.landmark);
+          joins++;
+        }
         unused.delete(stop.routeId);
         approaches++;
       }
@@ -1958,6 +1972,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline) {
       assert.equal(checkTurns(directions, graces), survey.turns, 'surveyed turns');
     }
     assert.equal(unused.size, 0, 'orphan approach');
+    assert.equal(joins, survey.joins ?? 0, 'pickup junctions');
     assert.equal(approaches, survey.approaches ?? 0, 'measured approaches');
     for (const [from, to] of [...edges, ...directions]) {
       assert(!Object.hasOwn(expected.pairs[from] ?? {}, to), 'duplicate reference: ' + from + ' → ' + to);
