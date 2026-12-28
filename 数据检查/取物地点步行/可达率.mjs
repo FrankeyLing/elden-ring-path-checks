@@ -5,7 +5,7 @@ import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
 import {coverage, lostConnections} from './闭包.mjs';
-import {checkpoint, inspectDoor} from './检查站铁门.mjs';
+import {checkpoint, garden, inspectDoor} from './检查站铁门.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
 const {values, positionals} = parseArgs({allowPositionals: true, options: {
@@ -125,9 +125,12 @@ async function inspect(layer) {
   const terrain = graces.size + places.size - counts.endpoints - excluded;
   let comparison, correction;
   if (previous) {
-    if (layer === 'M10' && edition.version.programVersion === '1.0.0-alpha.42' &&
-        previous.version.programVersion === '1.0.0-alpha.41' && !fulfilled.has(checkpoint)) {
-      const {sameRule, ...controls} = await inspectDoor(previous, net, graph, fulfilled, book, places, world);
+    const correctionFlag = [
+      ['1.0.0-alpha.41', '1.0.0-alpha.42', checkpoint],
+      ['1.0.0-alpha.49', '1.0.0-alpha.50', garden],
+    ].find(([a, b]) => previous.version.programVersion === a && edition.version.programVersion === b)?.[2];
+    if (layer === 'M10' && correctionFlag && !fulfilled.has(correctionFlag)) {
+      const {sameRule, ...controls} = await inspectDoor(previous, net, graph, fulfilled, book, places, world, correctionFlag);
       comparison = sameRule;
       correction = controls;
     } else {

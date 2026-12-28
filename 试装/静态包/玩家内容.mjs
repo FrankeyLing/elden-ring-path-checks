@@ -190,9 +190,18 @@ const verifiedLadders = {
 };
 // Keep landing checks tied to the tool formats that emit them.
 // 对会写出落脚点的工具版本统一检查落脚点。
-const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48']);
+const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49']);
 
 const surveys = {
+  '1.0.0-alpha.50': {
+    tool: '1.0.0-alpha.49', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
+    complete: '9b3195cfc9f5ed1bc73b97e2d444c746d1caa6cd01381d4781894978d45059bf',
+    references: '8c740cd734e4dd89e915469d9aef8d230d18ff378bcba90edbe7440e51ea3b02',
+    restrictions: 'b0ed244fb4c80f96f2f8cf9b81d0098c76e85149d72ac8f23bb2720132b23610',
+    notices: [74, '333e411329cef8cf468cb9343e29cfe7a84f7846fa111e01601bbe6fb89e738f'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.49': {
     tool: '1.0.0-alpha.48', routes: [makar, ...crossings, ...roads], edges: 130, directions: 158, landmarks: 11,
     complete: '5516cebd6944b5376cf0fea02140fe4649433befeeb6834692374e9433f5f312',
@@ -553,6 +562,25 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 // 按行进方向分别核对候梯位置、登梯提示和出梯落点。
 const platform = /升降机.*平台.*拉杆/;
 const movements = new Map([
+  ['grace-a0e8fbf2d69a24', {floor: 'm20_01_00_00', steps: [
+    ['stone_steps', [-9507, -181, -12703], /东偏南.*转身向西/, /4\.7 米.*5\.5 米/],
+  ]}],
+  ['grace-b0610f320069ef', {floor: 'm20_01_00_00', steps: [
+    ['stone_steps', [9507, 181, 12703], /往东.*转身向西偏北/, /5\.5 米.*4\.7 米/],
+  ]}],
+  ['grace-8bf0925fc8b6bf', {floors: ['m41_02_00_00', 'm61', 'm61'], steps: [
+    ['map_edge', [-227, 106, 371], /沿洞道/, /地面.*沿洞道/, [11904, 0, 10368]],
+    ['stone_steps', [33582, 34748, -109549], /东南.*向南上坡/, /右转.*10 米/],
+  ]}],
+  ['grace-9e5890232613c4', {floors: ['m61', 'm61', 'm41_02_00_00'], steps: [
+    ['stone_steps', [-33582, -34748, 109549], /往北.*左转/, /沿缓坡.*出口/],
+    ['map_edge', [227, -106, -371], /沿洞道/, /地面.*沿洞道/, [-11904, 0, -10368]],
+  ]}],
+  ['grace-ebad5421952932', {floor: 'm60', ledge: 2, steps: [
+    ['native_transfer', [33722, -30554, -10311], /东偏南.*岩台/, /退后.*起跳/],
+    ['native_transfer', [40435, -8701, -20787], /东南偏东.*宽岩台/, /退后.*起跳/],
+    ['native_transfer', [-19086, 9244, -20596], /西南.*岩沿/, /退后.*起跳/],
+  ]}],
   ['grace-3fa8b899f3b1cf', {floor: 'm21_00_00_00', steps: [
     ['stone_steps', [14000, -1395, 24248], /台阶.*东北.*双扇门/],
     ['event_lift', [28000, -2400000, 48498], platform, /东北.*短跳.*踏板/],

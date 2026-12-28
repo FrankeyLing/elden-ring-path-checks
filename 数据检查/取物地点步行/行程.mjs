@@ -3,6 +3,19 @@ import * as journey from '@elden-ring-path/program/journey';
 
 export function checkRoads(net, graces, sites, book, world) {
   const {gates, terrain, returns = {}} = book.restrictions;
+  // Replay a threshold as a directed step, independently of the planner's span test.
+  // 按行进顺序重放门槛位置，独立检查压缩路段是否跨门。
+  function expectedGates(id, first, last) {
+    const marks = book.restrictions.thresholds?.[id] ?? [];
+    if (!marks.length) return gates[id] ?? [];
+    const flags = new Set(gates[id]);
+    for (const [flag] of marks) flags.delete(flag);
+    const step = Math.sign(last - first);
+    for (let point = first; point !== last; point += step)
+      for (const [flag, a, b] of marks)
+        if (point === a && point + step === b) flags.add(flag);
+    return [...flags].sort();
+  }
   const endpoints = new Set(net.endpoints()), walks = new Map();
   const expected = new Set(graces);
   for (const [id, {access}] of sites) {
@@ -47,7 +60,7 @@ export function checkRoads(net, graces, sites, book, world) {
       const {routeId, origin, first, last} = segment;
       assert.equal(walks.get(routeId), origin, id);
       assert([first, last].every(i => Number.isInteger(i) && i >= 0) && first !== last, id);
-      assert.deepEqual(conditions, gates[routeId] ?? [], id);
+      assert.deepEqual(conditions, expectedGates(routeId, first, last), id);
       bind(from, origin);
       bind(to, origin);
     } else if (graces.has(from) && graces.has(to)) {
@@ -63,7 +76,7 @@ export function checkRoads(net, graces, sites, book, world) {
       const {origin, routeId, level} = sites.get(site).access;
       assert.equal(id, (leaving ? 'leave:' : 'arrive:') + site);
       assert.equal(cost, 0, id);
-      assert.deepEqual(conditions, gates[routeId] ?? [], id);
+      assert.deepEqual(conditions, expectedGates(routeId, 0, 0), id);
       if (level === 'here') assert.equal(node, origin, site);
       bind(node, origin);
     }

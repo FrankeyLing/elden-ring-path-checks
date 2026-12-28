@@ -158,7 +158,7 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, hasMixedRoutes(version, 49) ? 46 : hasMixedRoutes(version, 48) ? 44 : hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
+    assert.equal(all.size, hasMixedRoutes(version, 50) ? 48 : hasMixedRoutes(version, 49) ? 46 : hasMixedRoutes(version, 48) ? 44 : hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
     const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
     assert.match(labels.get(bridgeGates[0]), /王城大道东端.*双扇门/);
@@ -192,6 +192,31 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (hasMixedRoutes(version, 50)) {
+    const first = 'grace_enir_ilim_first_rise', spiral = 'grace_enir_ilim_spiral_rise';
+    const tomb = 'grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave';
+    const gaol = 'grace_gravesite_plain_charo_s_hidden_grave_lamenter_s_gaol';
+    const river = 'grace_altus_plateau_mt_gelmir_seethewater_river';
+    const hill = 'grace_altus_plateau_main_erdtree_gazing_hill';
+    const tree = 'flag:330', garden = 'flag:20018540';
+    assert.match(labels.get(tree), /火种/);
+    assert.match(labels.get(garden), /花园/);
+    const paths = [
+      [[first, spiral], 453, [tree]], [[spiral, first], 453, [garden]],
+      [[tomb, gaol], 538, []], [[gaol, tomb], 538, []], [[river, hill], 501, []],
+    ];
+    for (const [stops, meters, required] of paths) {
+      for (const opened of [new Set(), new Set([tree]), new Set([garden]), all]) {
+        const trip = graph.inspect(stops[0], stops.at(-1), budget, world, opened);
+        const missing = required.filter(gate => !opened.has(gate));
+        assert.equal(trip.state, missing.length ? 'locked' : 'available', stops.join(' → '));
+        assert.deepEqual(new Set(trip.gates), new Set(missing.length ? missing : required));
+        if (missing.length) continue;
+        assert.equal(trip.meters, meters);
+        assert.deepEqual(trip.legs.map(leg => leg.id), [book.pairs[stops[0]][stops[1]]]);
+      }
+    }
+  }
   if (hasMixedRoutes(version, 49)) {
     const crag = 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_ruin_strewn_precipice';
     const chapel = 'grace_shadow_keep_sunken_chapel', store = 'grace_shadow_keep_storehouse_back_section';
