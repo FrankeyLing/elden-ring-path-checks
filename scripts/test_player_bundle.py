@@ -155,6 +155,22 @@ class PlayerBundle(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Object set"):
             audit.audit_data(*args)
 
+    def test_terrain_is_verified_separately_from_map_images_and_route_packs(self):
+        names = []
+        for name in ("terrain/index", "terrain/sheet"):
+            body = name.encode()
+            sha = audit.digest(body)
+            self.manifest["resources"][name] = {"sha256": sha, "size": len(body)}
+            names.append(sha + ".bin")
+            (self.objects / names[-1]).write_bytes(body)
+        raw = json.dumps(self.manifest).encode()
+        (self.pack / "manifest.json").write_bytes(raw)
+        self.edition["manifestSha256"] = audit.digest(raw)
+        receipt = {"files": 3, "packs": 0, "totalBytes": len(raw) + sum(map(len, self.manifest["resources"])),
+                   "objectsHash": audit.digest("\n".join(sorted(names)).encode())}
+        rows = audit.audit_data(self.root, self.edition, self.manifest, receipt, {}, [])
+        self.assertEqual(sorted(row["group"] for row in rows), ["manifest", "terrain", "terrain"])
+
     def test_rights_must_have_one_source(self):
         name = "maps/field.webp"
         sha = audit.digest(b"field")

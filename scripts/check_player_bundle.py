@@ -143,13 +143,14 @@ def audit_data(root: Path, edition, manifest: dict, receipt: dict, inventory: di
     kinds = {"featured": "featured", "player-guide": "guide-and-travel", "catalog": "catalog", "player-search": "search",
              "walk-index": "walk-index", "grace-walks": "grace-index",
              "player-sources": "sources", "player-trails": "trails"}
+    groups = {"maps": "map", "routes": "route-index", "connections": "connections", "terrain": "terrain"}
     refs = {}
     distribution = manifest["audience"] + "-data"
     for name, ref in manifest["resources"].items():
         path = "objects/" + ref["sha256"] + ".bin"
         require(path not in refs, path)
-        groups = {"maps": "map", "routes": "route-index", "connections": "connections"}
-        group = groups[name.split("/")[0]] if "/" in name else kinds[name]
+        prefix, sep, _ = name.partition("/")
+        group = groups[prefix] if sep else kinds[name]
         scope = distribution
         if group == "map":
             labels = {m["redistributionStatus"] for m in records if m.get("image") == "/assets/" + name}
