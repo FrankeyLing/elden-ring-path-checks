@@ -188,7 +188,20 @@ const verifiedLadders = {
   bindings: 'c20efeb4146b4f35421ec1ca4f6f39c5df8868f88c71c4bd02f6b2a5371dbd05',
   evidence: '0bcdabda20083caf585971fd3f1492f55aed0a15c6601bc0422987e7f0f06581',
 };
+// Keep landing checks tied to the tool formats that emit them.
+// 对会写出落脚点的工具版本统一检查落脚点。
+const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47']);
+
 const surveys = {
+  '1.0.0-alpha.48': {
+    tool: '1.0.0-alpha.47', routes: [makar, ...crossings, ...roads], edges: 130, directions: 163, landmarks: 11,
+    complete: '7bf8f56d4d9e20171e58579b93d054c123584aff24368c95080386d4fc2e9c86',
+    references: '8c740cd734e4dd89e915469d9aef8d230d18ff378bcba90edbe7440e51ea3b02',
+    restrictions: 'fb9526c672d758a937f5a61afd3777e343c8c4570f74be370d95d80c69ac3877',
+    notices: [70, '495c39ce572c7f724b690c4b3bcb262eda35bc5cca6c84d5a7ee5a10e65472ba'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.47': {
     tool: '1.0.0-alpha.46', routes: [makar, ...crossings, ...roads], edges: 133, directions: 172, landmarks: 11,
     complete: '86dd5f386dcabe0962c0f05886daeb4b3e1517be903a11d8554caabd47d619b5',
@@ -528,6 +541,54 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-4ad54e46ae2389', {floor: 'm21_00_00_00', steps: [
+    ['stone_steps', [6400, -17800, 22400], /北偏东.*岩面.*站稳.*往北/],
+  ]}],
+  ['grace-6cdad7eb98bfdc', {floor: 'm10_00_00_00', steps: [
+    ['map_edge', [-249, -1, -521], /庭院西侧.*门洞.*赐福/],
+  ]}],
+  ['grace-6dd0de1bf8eae1', {floor: 'm22_00_00_00', steps: [
+    ['stone_steps', [16743, -13016, 39090], /北偏东.*四米三.*石台/],
+    ['stone_steps', [26757, -2986, -31385], /东南.*4\.1 米.*石棺/],
+    ['stone_steps', [22003, -2880, 21909], /东北.*3\.1 米.*窄台/],
+    ['stone_steps', [5939, 8643, -7075], /东南.*短跳.*85 厘米/],
+    ['stone_steps', [8656, 10264, 1543], /东略偏北.*原地起跳/],
+    ['stone_steps', [13613, -14318, -8489], /东南.*1\.6 米.*石面/],
+  ]}],
+  ['grace-6f64b07e397971', {floor: 'm10_00_00_00', steps: [
+    ['map_edge', [249, 1, 521], /门洞.*庭院东南角/],
+  ]}],
+  ['grace-73ac17329dcb8c', {floor: 'm22_00_00_00', steps: [
+    ['stone_steps', [4012, -7926, 7667], /十字记号.*墓守鸟.*东北/],
+    ['native_transfer', [3469, -9922, 13019], /向下.*单向.*落点/],
+    ['native_transfer', [-28963, -57158, 14460], /落差.*停下.*落点/],
+    ['native_transfer', [-11501, -11732, 18217], /向下.*单向.*落点/],
+    ['stone_steps', [-8619, 6450, 26070], /光束.*北偏西.*起跳/],
+    ['stone_steps', [-4200, -65729, 18600], /石棺.*北略偏西.*光束/],
+    ['native_transfer', [-8481, -14589, 21321], /向下.*单向.*落点/],
+    ['stone_steps', [-10132, 10071, 22805], /西北.*碎石.*东北/],
+    ['stone_steps', [15414, -85333, -5883], /石棺东北边.*东南.*斜台/],
+    ['stone_steps', [-1173, -5665, 10139], /朝北跨过.*一米.*缺口/],
+    ['stone_steps', [-7872, -79400, 53882], /北略偏西.*5\.4 米.*岩台/],
+  ]}],
+  ['grace-8de5e8035dcc01', {floor: 'm22_00_00_00', steps: [
+    ['stone_steps', [37170, -47215, -1630], /向东看.*3\.7 米.*石棺/],
+    ['stone_steps', [6373, 4653, -32216], /南偏东.*3\.3 米.*半米/],
+    ['stone_steps', [-32703, -11863, -25069], /西偏南.*4\.1 米.*1\.2 米/],
+    ['stone_steps', [25696, -419041, 1512], /东边.*助跑.*向东短跳/],
+  ]}],
+  ['grace-d6ac14cdbc04f3', {floor: 'm10_00_00_00', steps: [
+    ['map_edge', [-249, -1, -521], /庭院西侧.*门洞.*赐福/],
+  ]}],
+  ['grace-d9e3a564457c0b', {floor: 'm10_00_00_00', steps: [
+    ['map_edge', [249, 1, 521], /门洞.*庭院北侧/],
+  ]}],
+  ['grace-e0398101157364', {floor: 'm22_00_00_00', steps: [
+    ['stone_steps', [-11475, -5165962, -38797], /牛头前缘.*南偏西.*跳出/],
+  ]}],
+  ['grace-e58a10b2322f20', {floor: 'm21_00_00_00', steps: [
+    ['stone_steps', [-14400, 18776, -24800], /南方.*向前跳.*岩面.*西南/],
+  ]}],
   ['grace-1f4a7cadf31cd6', {floor: 'm61', steps: [
     ['map_edge', [8427, -1153, 11082], /草地.*东北.*一两步/],
   ]}],
@@ -814,7 +875,7 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
     // The survey pins every coordinate through the route digest. Also check where the overlay rejoins the ground.
     // 复核表用整条路线的摘要锁定每个坐标。这里再核对落脚点与下一段地面的衔接。
-    if (['1.0.0-alpha.45', '1.0.0-alpha.46'].includes(toolVersion) && gap.reason === 'stone_steps') {
+    if (footholdVersions.has(toolVersion) && gap.reason === 'stone_steps') {
       assert.deepEqual(parts[i].frame, parts[i + 1].frame, label);
       assert.deepEqual(gap.footholds.at(-1), start, label);
     } else assert(!Object.hasOwn(gap, 'footholds'), label);
@@ -1065,7 +1126,7 @@ export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
     catacombGaps(receipt.gaps) : receipt.gaps ?? []);
   parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label, i) => {
     const expected = b.mechanism ? ['mechanism'] : [];
-    if (['1.0.0-alpha.45', '1.0.0-alpha.46'].includes(toolVersion) && b.stones && !b.frameOffset?.some(Boolean) &&
+    if (footholdVersions.has(toolVersion) && b.stones && !b.frameOffset?.some(Boolean) &&
         isDeepStrictEqual(value.parts[i].frame, value.parts[i + 1].frame)) {
       expected.push('footholds');
       checkFootholds(a, b, value.parts[i], value.parts[i + 1], label);

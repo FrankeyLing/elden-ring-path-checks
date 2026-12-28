@@ -10,6 +10,21 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.48': {
+    catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
+    registry: '2caeaf4224956df643c2d9dad7a618569a6c5f1f3f4b6cb5bb860be4a9607c8d',
+    sills: [...sills,
+      {room: 'm22_00_00_00', field: 'm61', shift: [12672, -435, 9200], span: [-21711, 5173, -9176]},
+      {room: 'm21_02_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-4186, -151, -4298]},
+      {room: 'm21_02_00_00', field: 'm21_01_00_00', shift: [0, 0, 0], span: [9848, -59, 1737]},
+    ],
+    pit: ['grace-42bd89eb900728', 1],
+    roof: ['grace-31c2820694c092', 2],
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [79, '50ae18dc3b5d62b8a7092626748ee13020cfee38079cb2e2bf77871f26248052'],
+    traces: [233, 'd9b0dcad59800b8ddabf235934c2440dd9abfe59b6ee27995f17dbc91b9f7ac7'],
+    passages: [233, 'cbe4f00feaafb45ea98cf00024e88e88f7f7953bbc60e50c3133581d95ada549'],
+  },
   '1.0.0-alpha.47': {
     catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
     registry: '0254fa58fd58272a82ea9a6b58366c0aea2cb83bc60c8641753daab53a91eb1c',

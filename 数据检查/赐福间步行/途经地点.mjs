@@ -158,7 +158,7 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
+    assert.equal(all.size, hasMixedRoutes(version, 48) ? 44 : hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
     const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
     assert.match(labels.get(bridgeGates[0]), /王城大道东端.*双扇门/);
@@ -192,6 +192,50 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (hasMixedRoutes(version, 48)) {
+    const shaft = 'grace_gravesite_plain_cerulean_coast_the_fissure';
+    const cave = 'grace_gravesite_plain_stone_coffin_fissure_';
+    const stops = [shaft, ...['stone_coffin_fissure', 'fissure_cross', 'fissure_waypoint', 'fissure_depths',
+      'garden_of_deep_purple'].map(id => cave + id)];
+    const seal = 'flag:2047350500', knight = 'flag:22000800';
+    const lengths = [113, 255, 427, 279, 210];
+    assert.match(labels.get(knight), /融泥骑士/);
+    // Apply the seal only at the entrance and the boss check only at the garden.
+    // 入口封印和花园首领各自只限制经过该处的行程。
+    for (const opened of [new Set(), new Set([seal]), new Set([knight]), new Set([seal, knight]), all]) {
+      for (const [i, from] of stops.entries()) {
+        for (const [j, to] of stops.entries()) {
+          if (i === j) continue;
+          const trip = graph.inspect(from, to, budget, world, opened);
+          if (i > j) {
+            assert.equal(trip.state, 'blocked');
+            continue;
+          }
+          const required = [i === 0 && seal, j === lengths.length && knight].filter(Boolean);
+          const missing = required.filter(gate => !opened.has(gate));
+          assert.equal(trip.state, missing.length ? 'locked' : 'available');
+          assert.deepEqual(new Set(trip.gates), new Set(missing.length ? missing : required));
+          if (!missing.length) {
+            assert.equal(trip.meters, lengths.slice(i, j).reduce((sum, n) => sum + n, 0));
+            assert.deepEqual(trip.legs.map(leg => leg.id),
+              stops.slice(i, j).map((id, k) => book.pairs[id][stops[i + k + 1]]));
+          }
+        }
+      }
+    }
+    const lift = 'grace_stormveil_liftside_chamber', cell = 'grace_stormveil_secluded_cell';
+    const room = 'grace_stormveil_castle_main_gateside_chamber';
+    const passage = 'grace_shadow_keep_tree_worship_passage', hall = 'grace_shadow_keep_tree_worship_sanctum';
+    for (const [a, b, meters] of [[cell, lift, 201], [lift, room, 354], [passage, hall, 185]]) {
+      assert.notEqual(book.pairs[a][b], book.pairs[b][a]);
+      for (const [from, to] of [[a, b], [b, a]]) {
+        const trip = graph.inspect(from, to, budget, world, new Set());
+        assert.equal(trip.state, 'available');
+        assert.equal(trip.meters, meters);
+        assert.deepEqual(trip.legs.map(leg => leg.id), [book.pairs[from][to]]);
+      }
+    }
+  }
   if (hasMixedRoutes(version, 47)) {
     const shore = 'grace_gravesite_plain_cerulean_coast_cerulean_coast';
     const cross = shore + '_cross', pit = 'grace_gravesite_plain_main_dragon_s_pit';
