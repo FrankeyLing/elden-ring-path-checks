@@ -96,3 +96,22 @@ test('拒绝错误的高度层、未闭合的多边形和断裂的等高线', as
     await assert.rejects((await fixture({geometry})).check, /m61_40_40_00/);
   }
 });
+
+test('核对场景入口的两端，拒绝错层、重复和越界的预览点', async () => {
+  function review(data) {
+    const tile = data.tiles[0];
+    const id = 'm30_00_00_00';
+    data.tiles.push({...tile, id, kind: 'scene'});
+    data.passages = {names: {[id]: '墓室'}, links: [['map_edge', [id, 32, 58, 13], [tile.id, 31, 59, 12]]]};
+  }
+  await (await fixture({index: review})).check();
+  for (const change of [
+    p => {p.links[0][1][3] = 15;},
+    p => {p.links[0][2][1] = 52;},
+    p => {p.links[0][2][0] = 'unknown';},
+    p => {p.links.push(p.links[0]);},
+  ]) {
+    const test = await fixture({index(data) { review(data); change(data.passages); }});
+    await assert.rejects(test.check, /passage/);
+  }
+});

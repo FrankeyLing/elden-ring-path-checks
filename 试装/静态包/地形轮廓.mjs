@@ -90,13 +90,39 @@ function checkGraces(graces, scenes, guide) {
   }
 }
 
+function checkPassages(passages, scenes) {
+  assert.deepEqual(Object.keys(passages).sort(), ['links', 'names']);
+  const rooms = [...scenes.values()].filter(t => t.kind !== 'outside').map(t => t.id);
+  checkUniqueKeys(Object.keys(passages.names), rooms, 'passage names');
+  for (const name of Object.values(passages.names)) assert(typeof name === 'string' && name.trim());
+  const seen = new Set();
+  for (const link of passages.links) {
+    const [kind, a, b] = link;
+    assert.equal(link.length, 3);
+    assert(['loading', 'map_edge', 'portal', 'waygate', 'event_lift', 'paired_lift', 'coffin',
+      'stone_steps', 'encounter_gate'].includes(kind), 'passage type');
+    assert.notEqual(a[0], b[0], 'same passage tile');
+    const pair = JSON.stringify([a, b].sort(([u], [v]) => u.localeCompare(v)));
+    assert(!seen.has(pair), 'duplicate passage');
+    seen.add(pair);
+    for (const [id, ...position] of [a, b]) {
+      assert(vector(position, 3) && scenes.has(id), 'passage coordinates');
+      const [x, y, h] = position;
+      const {bounds: [l, t, r, d], height: [low, high]} = scenes.get(id);
+      assert(x >= l - .1 && x <= r + .1 && y >= t - .1 && y <= d + .1 && h >= low - .1 && h <= high + .1,
+        'passage beyond terrain ' + id);
+    }
+  }
+}
+
 export async function checkTerrain(candidate, approved) {
   const {resources} = candidate.manifest;
   assert(isDigest(approved), 'terrain approval');
   assert.equal(resources[indexKey]?.contentSha256, approved, indexKey);
-  const {tiles, graces, ...header} = await read(candidate, indexKey);
+  const {tiles, graces, passages, ...header} = await read(candidate, indexKey);
   assert.deepEqual(header, {version: 1, interval: 12, contours: 2, atlas}, indexKey);
   const {scenes, objects} = tileIndex(tiles, resources);
+  if (passages !== undefined) checkPassages(passages, scenes);
   const keys = [indexKey, ...objects.keys()];
   checkUniqueKeys(Object.keys(resources).filter(key => key.startsWith('terrain/')), keys, 'terrain');
   checkGraces(graces, scenes, await candidate.edition.registry('player-guide'));

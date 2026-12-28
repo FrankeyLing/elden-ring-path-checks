@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import {graceNetwork} from '@elden-ring-path/program/journey';
+import {openTrial} from '../../辅助/试装.mjs';
+
+const [pack, pin, output] = process.argv.slice(2);
+assert(pack && pin && output, 'Expected PACK MANIFEST_SHA256 REPORT');
+const edition = await openTrial(pack, pin, {audience: 'public'});
+const [catalog, guide, book, raw] = await Promise.all([
+  edition.registry('catalog'), edition.registry('player-guide'), edition.registry('grace-walks'),
+  edition.resource('terrain/index'),
+]);
+const terrain = JSON.parse(new TextDecoder().decode(raw));
+const kinds = new Map(terrain.tiles.map(tile => [tile.id, tile.kind]));
+const tileOf = id => terrain.graces[id]?.[0];
+
+// A marker can link two views even when the journey stops short of the door.
+// 入口标记可以切换两侧的地图。只有路线两端的赐福才计入场景通行统计。
+const scenes = new Map();
+for (const {id, kind, layer} of terrain.tiles) {
+  if (kind === 'outside') continue;
+  const counts = () => ({solid: 0, overland: 0, outdoorSolid: 0, outdoorOverland: 0});
+  scenes.set(id, {layer, name: terrain.passages?.names[id], graces: 0, previews: 0,
+    incoming: counts(), outgoing: counts()});
+}
+for (const [, a, b] of terrain.passages?.links ?? []) {
+  for (const [tile] of [a, b]) {
+    const scene = scenes.get(tile);
+    if (scene) scene.previews++;
+  }
+}
+
+function recordCrossing(a, b, solid) {
+  if (a === b) return;
+  function count(row, other) {
+    if (!row) return;
+    row.overland++;
+    if (solid) row.solid++;
+    if (kinds.get(other) === 'outside') {
+      row.outdoorOverland++;
+      if (solid) row.outdoorSolid++;
+    }
+  }
+  count(scenes.get(a)?.outgoing, b);
+  count(scenes.get(b)?.incoming, a);
+}
+const graph = graceNetwork(book, edition.version, Object.keys(guide.graces), guide.travelPolicy);
+const facts = {version: edition.version.rulesVersion, keys: 0, lit: new Set(), fulfilled: new Set()};
+const query = {budget: 300000, preference: 'balanced', facts};
+const mapped = catalog.graces.filter(g => g.position);
+const groups = Map.groupBy(mapped, g => g.position.layer);
+
+// A one-way drop can leave a grace reachable in just one direction. Exclude the fixed point.
+// 单向落差可能让赐福只能进或只能出。统计时排除已经选定的赐福。
+function choices(id, reverse, group) {
+  const result = graph.range(id, reverse, query);
+  assert(result.complete, id);
+  const solid = new Set(), guided = new Set();
+  let ready = 0;
+  for (const other of group) {
+    if (other.id === id) continue;
+    if (result.costs.has(other.id)) ready++;
+    if (result.costs.has(other.id) || result.conditional.has(other.id)) solid.add(other.id);
+    else if (result.guided?.has(other.id)) guided.add(other.id);
+  }
+  return {solid, guided, counts: {ready, solid: solid.size, overland: solid.size + guided.size}};
+}
+
+const entries = [];
+for (const [layer, group] of groups) {
+  const forward = new Map(group.map(({id}) => [id, choices(id, false, group)]));
+  for (const {id, name, area} of group) {
+    const tile = tileOf(id);
+    assert(kinds.has(tile), id);
+    if (scenes.has(tile)) scenes.get(tile).graces++;
+    const reverse = choices(id, true, group);
+    for (const [other, result] of forward) {
+      assert.equal(reverse.solid.has(other), result.solid.has(id), other + ' → ' + id);
+      assert.equal(reverse.guided.has(other), result.guided.has(id), other + ' → ' + id);
+      if (reverse.solid.has(other) || reverse.guided.has(other)) {
+        recordCrossing(tileOf(other), tile, reverse.solid.has(other));
+      }
+    }
+    entries.push({id, name, area, layer, tile, kind: kinds.get(tile),
+      incoming: reverse.counts, outgoing: forward.get(id).counts});
+  }
+}
+
+const summary = {};
+for (const [kind, rows] of Map.groupBy(entries, entry => entry.kind)) {
+  summary[kind] = {count: rows.length,
+    noOrigins: rows.filter(r => !r.incoming.solid).length,
+    noDestinations: rows.filter(r => !r.outgoing.solid).length,
+    neither: rows.filter(r => !r.incoming.solid && !r.outgoing.solid).length};
+}
+const access = {solid: 0, guided: 0, preview: 0, none: 0};
+for (const {incoming, outgoing, previews} of scenes.values()) {
+  if (incoming.solid || outgoing.solid) access.solid++;
+  else if (incoming.overland || outgoing.overland) access.guided++;
+  else if (previews) access.preview++;
+  else access.none++;
+}
+const report = {pin, summary, entries, access, scenes: Object.fromEntries(scenes)};
+await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
+console.log(summary, access);

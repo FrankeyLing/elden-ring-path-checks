@@ -74,7 +74,7 @@ export async function verifyItinerary(open, url, report, capture) {
       const locked = new Map(rows.slice(ready));
       assert(locked.has('grace_belurat_tower_settlement') && locked.has('grace_castle_lord_chamber'));
       for (const text of locked.values()) {
-        assert.match(text, /步行需确认地形或封印/);
+        assert.match(text, hasMixedRoutes(version, 59) ? /步行前需确认通行条件/ : /步行需确认地形或封印/);
         assert.doesNotMatch(text, /步行 \d+ 米/);
       }
     }
@@ -113,5 +113,39 @@ export async function verifyItinerary(open, url, report, capture) {
   await panel.getByRole('button', {name: '已拿到物品'}).waitFor();
   assert.equal(page.url(), before);
   report.cases.push('claim-preserves-journey');
+  await page.close();
+}
+
+export async function verifyCastle(open, url, report, capture) {
+  const page = await open({width: 390, height: 844});
+  const hill = 'grace_altus_plateau_main_erdtree_gazing_hill';
+  const wall = 'grace_altus_plateau_main_shaded_castle_ramparts';
+  const gate = 'grace_altus_plateau_main_shaded_castle_inner_gate';
+  const hall = 'grace_altus_plateau_main_castellan_s_hall';
+  const panel = page.locator('#page');
+  const action = key => panel.locator('[data-action="' + key + '"]');
+  const from = id => panel.locator('[data-action="origin"][data-id="' + id + '"]');
+  for (const destination of [gate, wall]) {
+    await page.goto(url + '?page=graces&destination=' + destination);
+    await action('served').click();
+    await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    if (destination === gate) {
+      await from(hall).waitFor();
+      assert.match(await from(hall).innerText(), /需确认/);
+      assert.doesNotMatch(await panel.getByRole('status').innerText(), /可步行 0 处/);
+      await capture(page, 'castle-origins');
+      // The alternative sits above the first grace. Refreshing the list must keep focus on the same checkbox.
+      // 分段走法按钮排在首行赐福之前。点亮后刷新列表，焦点应留在原来的复选框上。
+      const mark = panel.locator('[data-action="lit"][data-id="' + hall + '"]');
+      await mark.click();
+      await panel.locator('[data-action="lit"][aria-checked="true"][data-id="' + hall + '"]').waitFor();
+      assert(await mark.evaluate(el => el === document.activeElement), 'castle origin lost focus');
+    }
+    await panel.getByRole('button', {name: /^查看分段走法 · [0-9]+ 处/}).click();
+    await from(hill).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('destination'), destination);
+    assert.equal(await action('served').getAttribute('aria-pressed'), 'false');
+  }
+  report.cases.push('castle-origins');
   await page.close();
 }

@@ -54,3 +54,36 @@ export async function verifyRelief(open, url, report, capture) {
   await page.close();
   report.cases.push('indoor-ink', 'outdoor-zoom', 'elevation-step');
 }
+
+// Previewing a doorway must not advance the walk. A subsequent step resumes automatic selection.
+// 查看门的另一侧不改变步行进度，翻步时恢复按路线选图。
+export async function verifyDoor(open, url, report, capture) {
+  const page = await open({width: 390, height: 844});
+  const dungeon = 'grace_altus_plateau_main_wyndham_catacombs';
+  const river = 'grace_altus_plateau_mt_gelmir_seethewater_river';
+  const view = style => page.locator('.erm-map[data-relief="' + style + '"] .erm-etching').waitFor();
+  const door = page.locator('.erm-pin[data-kind="passage"]');
+  const camera = () => page.locator('.erm-map img').evaluate(el => el.style.transform);
+  for (const [from, destination, step] of [[river, dungeon, 17], [dungeon, river, 2]]) {
+    const entering = from === river;
+    const before = entering ? 'paper' : 'survey', after = entering ? 'survey' : 'paper';
+    await page.goto(url + '?' + new URLSearchParams({page: 'march', from, destination, section: step - 1}));
+    await view(before);
+    const initial = page.url(), position = await camera();
+    for (const style of [after, before, after]) {
+      await door.click();
+      await view(style);
+      assert.equal(page.url(), initial);
+      assert.equal(await camera(), position);
+    }
+    if (entering) await capture(page, 'wyndham-preview');
+    await page.getByRole('button', {name: '下一步', exact: true}).click();
+    await page.locator('.elevation svg[aria-valuenow="' + (step + 1) + '"]').waitFor();
+    await view(after);
+    await page.getByRole('button', {name: '上一步', exact: true}).click();
+    await view(before);
+    assert.equal(page.url(), initial);
+  }
+  report.cases.push('door-preview-both-sides');
+  await page.close();
+}

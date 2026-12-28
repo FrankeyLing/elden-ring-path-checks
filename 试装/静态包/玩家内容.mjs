@@ -379,7 +379,44 @@ const battlefieldSurvey = {
   restrictions: '88599a022834f9c1c9a9ce55bc2b026ce671dbdd978ba2ffc3028df900119bc7',
 };
 
+// Four independent landing checks replace the approaches retired at the two cave mouths.
+// 两处洞口改走整条路线后，撤下旧的接近段，再登记日荫城和两座墓地的落脚点。
+const retiredMouths = new Set(['walk-6b9da60c021a11', 'walk-43bd9bc9d351fa', 'walk-f7e5927912ab7f', 'walk-9e9cd58e7e4286']);
+const valleySurvey = {
+  ...battlefieldSurvey,
+  tool: '1.0.0-alpha.58',
+  edges: 117, directions: 145, approaches: 139, turns: 22, joins: 35,
+  notices: [92, '52c467da05dc404a7d600b471c2353d96469c53a69bb6fb11bc333d582dce2ad'],
+  complete: '0e8a3958d011f4c40f2a80d386584d23f4335a58e95afb87756b9da67264f7b8',
+  references: '2f66f408f48053cf7da4a4fd902eedb1fda164885143e4c1e7dcb5e551856599',
+  restrictions: 'fb84b631203afffe2e353ecebb79a5a7d75da7ef16bc6b2e44e9877fec2fe273',
+  fragments: [
+    ...battlefieldSurvey.fragments.filter(([id]) => !retiredMouths.has(id)),
+    ['walk-0d3c57beec6966', {
+      from: 'grace_altus_plateau_main_shaded_castle_ramparts',
+      sha256: '3b4a3674802f85f6b577c1530f393abb23a2a43b5562336fc6d5e427ac36e15c',
+      proof: '836b3707f45988701f582fee83fab142209c8fb30bbd96bddc47df6a1c87f526',
+    }],
+    ['walk-1f5d0300827a22', {
+      from: 'grace_altus_plateau_main_erdtree_gazing_hill',
+      sha256: '8d086a65a352272f69d881c7fec285f06e5e9d7434dc9e7a4bdf1e08d990ce53',
+      proof: '08c3267784b6000c1289613979da252173a1df95647dc03ab131af35b287971f',
+    }],
+    ['walk-3aad52ec98fb1f', {
+      from: 'grace_altus_plateau_main_gelmir_hero_s_grave',
+      sha256: '6412bf58c88e5b33a1af8f874fc0d48cf73d987f14d9fcbc798de7d87ec2415b',
+      proof: '69164c6eb0cf31f4c15911483cade2e92977f4d5f45b065f5ae369236184e296',
+    }],
+    ['walk-6315a5fd769c7a', {
+      from: 'grace_caelid_main_minor_erdtree_catacombs',
+      sha256: 'bc750e081a3ba1854e178d5d27e2e811ab8124ac744d5ebafe8975376d3ec705',
+      proof: 'a36ed60925a67edb1e0f5bd1e2e9c481ad2b4ea448213be7417ac1c46f4bd391',
+    }],
+  ],
+};
+
 const surveys = {
+  '1.0.0-alpha.59': valleySurvey,
   '1.0.0-alpha.58': {
     ...battlefieldSurvey,
     tool: '1.0.0-alpha.57', joins: 35,

@@ -8,9 +8,9 @@ import {webDigest} from './网页清单.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
-import {verifyRelief} from './局部地形.mjs';
+import {verifyDoor, verifyRelief} from './局部地形.mjs';
 import {verifyPickupDeparture} from './取物点出发.mjs';
-import {verifyItinerary} from './行程选点.mjs';
+import {verifyCastle, verifyItinerary} from './行程选点.mjs';
 import {verifyComparison} from './走法.mjs';
 import {checkSharedSeal} from './共用封印.mjs';
 import {checkLoadout, checkHeadband} from './开局装备.mjs';
@@ -906,6 +906,10 @@ try {
   if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture);
   if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
   await verifyItinerary(open, url, report, capture);
+  if (hasMixedRoutes(manifest.programVersion, 59)) {
+    await verifyDoor(open, url, report, capture);
+    await verifyCastle(open, url, report, capture);
+  }
   await verifyLayout(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 58));
   report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId, webDigest: report.webDigest});
   assert.equal(await webDigest(web), report.webDigest, 'Web files changed during the trial');
