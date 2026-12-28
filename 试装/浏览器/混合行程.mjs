@@ -46,33 +46,37 @@ function additional(version) {
   return ['1.0.0-alpha.34', '1.0.0-alpha.35'].includes(version) ? dense : [...dense, tunnel];
 }
 
+// Two trips to the rampart start at different graces. Match the entire journey.
+// 拉妮魔法师塔与安歇教堂都能选王城城墙前方为终点，须用起终点共同查找预期轨迹。
+const journey = ({from, to}) => from + '>' + to;
+
 // Both new walks contribute five polylines. Keep the original expectations for earlier bundles.
 // 经过大道旁露台的两段步行共增加五条折线。旧发行包仍按原来的轨迹检查。
 const bridge = new Map([
-  [longTrips[1].to, {spans: 16, points: 856, rows: [4, 6]}],
-  [tower.to, {spans: 32, points: 1811, rows: [4, 6, 14, 16, 17]}],
-  [others[0].to, {spans: 39, points: 2525, rows: [4, 6, 14]}],
-  [cave.to, {spans: 42, points: 2552, rows: [4, 6, 14, 23]}],
-  [tunnel.to, {spans: 43, points: 2409, rows: [4, 6, 14]}],
+  [journey(longTrips[1]), {spans: 16, points: 856, rows: [4, 6]}],
+  [journey(tower), {spans: 32, points: 1811, rows: [4, 6, 14, 16, 17]}],
+  [journey(others[0]), {spans: 39, points: 2525, rows: [4, 6, 14]}],
+  [journey(dense[0]), {spans: 42, points: 2552, rows: [4, 6, 14, 23]}],
+  [journey(tunnel), {spans: 43, points: 2409, rows: [4, 6, 14]}],
 ]);
 
 // Two crossings of the arena and one mountain pass replace numbered directions.
 // 两段战场路线和一段山路取代了原来的文字指引，后续编号按地图顺序核对。
 const passes = new Map([
-  [longTrips[1].to, {spans: 19, points: 1007, rows: [4]}],
-  [tower.to, {spans: 35, points: 1962, rows: [4, 14, 16, 17]}],
-  [others[0].to, {spans: 42, points: 2676, rows: [4, 14]}],
-  [cave.to, {spans: 45, points: 2703, rows: [4, 14, 23]}],
-  [tunnel.to, {spans: 46, points: 2560, rows: [4, 14]}],
-  [dense[1].to, {spans: 9, points: 238, rows: [0, 3, 4, 5, 6, 8, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}],
+  [journey(longTrips[1]), {spans: 19, points: 1007, rows: [4]}],
+  [journey(tower), {spans: 35, points: 1962, rows: [4, 14, 16, 17]}],
+  [journey(others[0]), {spans: 42, points: 2676, rows: [4, 14]}],
+  [journey(dense[0]), {spans: 45, points: 2703, rows: [4, 14, 23]}],
+  [journey(tunnel), {spans: 46, points: 2560, rows: [4, 14]}],
+  [journey(dense[1]), {spans: 9, points: 238, rows: [0, 3, 4, 5, 6, 8, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}],
 ]);
 
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
   const latest = version === '1.0.0-alpha.44';
   return cases.map((trip, index) => {
-    const fresh = latest ? passes.get(trip.to)
-      : version === '1.0.0-alpha.43' && trip.from === from && bridge.get(trip.to);
+    const fresh = latest ? passes.get(journey(trip))
+      : version === '1.0.0-alpha.43' && bridge.get(journey(trip));
     const drawing = fresh || trip.drawing || expected[index];
     const gain = latest && trip.from === from ? 3 : 2;
     const outward = fresh && index >= longTrips.length ? [trip.outward[0] + gain, drawing.rows.length] : trip.outward;
