@@ -189,6 +189,15 @@ const verifiedLadders = {
   evidence: '0bcdabda20083caf585971fd3f1492f55aed0a15c6601bc0422987e7f0f06581',
 };
 const surveys = {
+  '1.0.0-alpha.45': {
+    tool: '1.0.0-alpha.44', routes: [makar, ...crossings, ...roads], edges: 135, directions: 182, landmarks: 11,
+    complete: 'ed4ace93757a9a27d8c58b03eb10655a52f4c758e77441237eeeb27a3155fe78',
+    references: 'cba6da3fd5b17e43092ac31bcfb4671e54ad4e761ea275c988f79910da7abb40',
+    restrictions: '8744cb91bb2e9eb2008d1704efb5edf6295b36efa42a85e263af9fe645f5c3f5',
+    notices: [58, '93fe3d1319219454ce0c3c12619a796fdc0f63952fe76e565b18de86ad9a4388'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.44': {
     tool: '1.0.0-alpha.43', routes: [makar, ...crossings, ...roads], edges: 135, directions: 188, landmarks: 11,
     complete: '0491dd2ce3a2342a664a7b34dee6a552246aa561a48bbce81444513d7b1dbd92',
@@ -501,6 +510,34 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-17e0010eb23ec1', {floors: ['m21_00_00_00', 'm21_01_00_00'], plaza: true, steps: [
+    ['event_lift', [76000, 799886, 131636], /升降机.*平台.*拉杆/, /下层.*东南侧.*拉杆.*停稳.*踏板/],
+  ]}],
+  ['grace-a60181b8a99469', {floors: ['m21_01_00_00', 'm21_00_00_00'], plaza: true, steps: [
+    ['event_lift', [-76000, -799886, -131636], /升降机.*平台.*拉杆/, /上层.*东南侧.*拉杆.*停稳.*踏板/],
+  ]}],
+  ['grace-50c6dec9920a5a', {floor: 'm21_01_00_00', steps: [
+    ['ladder', [5000, 390318, 8660], /梯底.*向上约 39\.03 米/],
+    ['stone_steps', [25947, -535, -24887], /东南.*墙洞.*助跑.*3\.6 米.*木台/],
+  ]}],
+  ['grace-48da6ffcb3cf90', {floor: 'm21_01_00_00', steps: [
+    ['stone_steps', [-25947, 535, 24887], /西北.*墙洞.*助跑.*右转.*3\.6 米.*书架/],
+    ['ladder', [-5000, -390318, -8660], /梯顶.*向下约 39\.03 米/],
+  ]}],
+  ['grace-62c03bf7013f3c', {floor: 'm21_01_00_00', steps: [
+    ['stone_steps', [8628, -111326, 51046], /北偏东.*助跑.*5\.2 米.*低约 11 米/],
+  ]}],
+  ['grace-31c2820694c092', {floors: [...Array(9).fill('m21_00_00_00'), 'm21_01_00_00'], church: true, steps: [
+    ['stone_steps', [-36590, -71067, 21320], /断桥.*西北.*斜屋顶.*7\.1 米.*4\.2 米.*助跑/],
+    ['stone_steps', [-47300, 13300, 15200], /西偏北.*残垣.*5 米.*1\.3 米.*助跑/],
+    ['native_transfer', [17484, -2882, 31687], /衔接处/, /残垣.*东北.*平台.*3\.6 米.*助跑起跳/],
+    ['stone_steps', [-35720, -9868, 16407], /西偏北.*4 米.*屋顶.*助跑/],
+    ['stone_steps', [-2815, 2143, -23436], /20 厘米.*南略偏西.*2\.4 米/],
+    ['stone_steps', [-25500, 74261, -423000], /跳约 5\.8 米.*斜石梁.*18 米.*左跳约 1\.5 米/],
+    ['stone_steps', [7241, -30453, -46767], /南偏东.*3 米.*助跑.*4\.7 米/],
+    ['stone_steps', [-7508, -84965, 41209], /北偏西.*8\.5 米.*石廊.*4\.2 米/],
+    ['event_lift', [-52254, 2360346, 89616], /北侧井口.*左侧.*拉杆.*停稳.*踏板/],
+  ]}],
   ['grace-27a10f60c08d94', {floor: 'm61', steps: [
     ['encounter_gate', [-2208, 0, -20538], /蕾菈娜.*战场边界/, /击败.*蕾菈娜.*短跳/],
   ]}],
@@ -650,7 +687,7 @@ export function checkPassageStep(id, index, link, detail, end, start) {
   const [kind, delta, cue] = steps[index];
   const shift = movement?.tower === index ? movement.shift : [0, 0, 0];
   assert.equal(link.kind, kind, id);
-  assert(link.forward && !link.reverse && link.meters === 0, id);
+  assert(link.forward && link.reverse === (movement?.church === true && kind === 'native_transfer') && link.meters === 0, id);
   assert.equal(link.rise, delta[1] / 10000, id);
   assert.equal(link.offsetY ?? 0, shift[1], id);
   assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis] - shift[axis]) * 10000)), delta, id);
@@ -732,7 +769,16 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
         const transfer = walk.guide.steps.filter(step => step[0] === i && step.at(-1) === '衔接');
         assert.equal(transfer.length, 1, label);
         const [, , , action, cue, exit] = transfer[0];
-        if (movement.tower !== undefined) {
+        if (movement.plaza) {
+          assert.equal(gap.mechanism?.kind, 'lift', label);
+          assert.equal(action, link.rise > 0 ? '乘升降机上行约 80 米' : '乘升降机下行约 80 米', label);
+          assert.match(exit, link.rise > 0 ? /上层.*东北/ : /下层.*西南/, label);
+        } else if (movement.church) {
+          assert.equal(gap.mechanism?.kind, 'lift', label);
+          assert.equal(action, '乘升降机前往保藏库', label);
+          assert.equal(cue, gap.detail, label);
+          assert.match(exit, /到顶.*西偏北.*上层.*保藏库/, label);
+        } else if (movement.tower !== undefined) {
           checkBridgeLift(gap, movement.tower === i, link.rise > 0, action, cue, exit, label);
         } else {
           assert.equal(gap.mechanism?.kind, 'lift', label);

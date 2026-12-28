@@ -10,6 +10,16 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.45': {
+    catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
+    registry: '9f0adfee65a4a8ed36d63f2a8da5816803ecf417b7e040f75d079bb5f58e188b',
+    sills,
+    roof: ['grace-31c2820694c092', 2],
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [74, 'a6e250a05620cd31fe1295b2d6ac4cd69aff05015ec7915ac9cc40143da3be00'],
+    traces: [213, '31d5207d2174e82a2834f347f45925638461e0fd27fe79848a7fd95ef3a0e980'],
+    passages: [213, '127eca5fb49997f6c9dfd3a01e5a15828af8dcc8148dfc43fab8578adc4ef005'],
+  },
   '1.0.0-alpha.44': {
     catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
     registry: '2486908ad9f6015e1d53e6ee80e6d4ca7dbd0e45e13f5b24c1471b0756774277',
@@ -190,9 +200,13 @@ export async function measuredPassages(edition, originals, previous) {
       assert.deepEqual(floors, ['m12_01_00_00', 'm12_01_00_00'], id);
       assert.equal(proof.links.length, 1, id);
     }
-    const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}) => {
-      assert(forward === true && reverse === Boolean(bank) && meters === 0, id);
-      if (bank) assert.equal(kind, 'native_transfer', id);
+    // The roof jump is reversible. The drops beyond it are not.
+    // 残垣到平台的一跳可以往返，后面的跳落限制了整条路线的方向。
+    const roof = review.roof?.[0] === id ? review.roof[1] : -1;
+    const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}, i) => {
+      const both = Boolean(bank) || i === roof;
+      assert(forward === true && reverse === both && meters === 0, id);
+      if (both) assert.equal(kind, 'native_transfer', id);
       assert(Math.abs(Math.round(rise * 10000) / 10000 - rise) < 1e-9, id);
       return [kind, String(Math.round(rise * 10000)), offsetY];
     });
@@ -233,7 +247,7 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = walk.receipt.crossMap === true;
     const moves = [];
     for (const [i, {kind}] of proof.links.entries()) {
-      if (!bank && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
+      if (!bank && i !== roof && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
       const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }

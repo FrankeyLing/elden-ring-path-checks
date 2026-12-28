@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {hasMixedRoutes} from '../版本.mjs';
 import {cave, longTrips, missing, tripsFor} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
 // A web-only update shares its data pin with the previous player. Only the signed-off
@@ -71,10 +72,17 @@ const passes = new Map([
   [journey(dense[1]), {spans: 9, points: 238, rows: [0, 3, 4, 5, 6, 8, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}],
 ]);
 
+// Three routes through the Shadow Keep replace rows 4–6 on the way to the garden.
+// 去深紫花园时，玩家会沿着幽影城的三段新轨迹走过原来编号 4 到 6 的路段。
+const keep = {spans: 23, points: 453, rows: [0, 3, 8, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]};
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
-  const latest = version === '1.0.0-alpha.44';
+  const latest = hasMixedRoutes(version, 44);
   return cases.map((trip, index) => {
+    if (trip === dense[1] && hasMixedRoutes(version, 45)) {
+      return {...trip, outward: [9, 14], drawing: keep, visit: true, tower: false};
+    }
     const fresh = latest ? passes.get(journey(trip))
       : version === '1.0.0-alpha.43' && bridge.get(journey(trip));
     const drawing = fresh || trip.drawing || expected[index];

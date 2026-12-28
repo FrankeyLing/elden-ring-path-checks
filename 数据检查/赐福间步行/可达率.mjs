@@ -345,10 +345,10 @@ report.unlocated = catalog.graces.filter(g => !g.position).map(g => g.id);
 report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget, programVersion);
 report.neighbours = neighbours();
 const scenarios = new Map([['', new Set()]]);
-if (['1.0.0-alpha.42', '1.0.0-alpha.43', '1.0.0-alpha.44'].includes(programVersion)) {
+if (hasMixedRoutes(programVersion, 42)) {
   await checkpointRoutes(book, sites);
   const former = new Set(seals);
-  if (programVersion === '1.0.0-alpha.44') {
+  if (hasMixedRoutes(programVersion, 44)) {
     assert(former.delete('flag:2048440800') && former.size === 39);
   } else if (programVersion === '1.0.0-alpha.43') {
     for (const key of bridgeGates) assert(former.delete(key), key);

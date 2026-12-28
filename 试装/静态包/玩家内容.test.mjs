@@ -346,6 +346,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.42', '1.0.0-alpha.41', '1.0.0-alpha.40'],
     ['1.0.0-alpha.43', '1.0.0-alpha.42', '1.0.0-alpha.41'],
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
+    ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));
@@ -706,4 +707,18 @@ test('reject wrong sources, missing approvals, invalid references and forged ite
     mutate(altered, altered.entries['src-0'], changed.sources[0].details, changed.sources);
     assert.throws(() => checkCategories(changed, old, table, altered), assert.AssertionError);
   }
+});
+
+test('The church roof jump is reversible and the loft ladder prompts depend on direction', () => {
+  const church = 'grace-31c2820694c092';
+  const roof = {kind: 'native_transfer', rise: -.2882, forward: true, reverse: true, meters: 0};
+  const jump = rev => checkPassageStep(church, 2, {...roof, reverse: rev}, '两块地面的衔接处',
+    [0, 0, 0], [1.7484, -.2882, 3.1687]);
+  jump(true);
+  assert.throws(() => jump(false));
+  const descend = (reverse, detail) => checkPassageStep('grace-48da6ffcb3cf90', 1,
+    {...roof, kind: 'ladder', rise: -39.0318, reverse}, detail, [0, 0, 0], [-.5, -39.0318, -.866]);
+  descend(false, '从梯顶向下约 39.03 米');
+  assert.throws(() => descend(true, '从梯顶向下约 39.03 米'));
+  assert.throws(() => descend(false, '从梯底向上约 39.03 米'));
 });
