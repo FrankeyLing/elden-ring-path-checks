@@ -173,7 +173,10 @@ for (const root of roots) {
 }
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;
-const reviewed = {routes: 0, rebuilt: 0, jumps: 0, seams: 0, ...(projection?.pickups?.ladders && {ladders: 0})};
+const reviewed = {routes: 0, rebuilt: 0, jumps: 0, seams: 0};
+for (const field of ['ladders', 'descents']) {
+  if (projection?.pickups?.[field] !== undefined) reviewed[field] = 0;
+}
 for (const [key, rows] of packs) {
   const bytes = await compare('objects/' + key + '.bin');
   const {origin, unpacked} = rows[0];
@@ -197,7 +200,10 @@ for (const [key, rows] of packs) {
       const counts = checkTrace(walk, source, evidence, candidate.pickups.get(row.id));
       if (counts) {
         reviewed.routes++;
-        for (const key of Object.keys(counts)) reviewed[key] += counts[key];
+        for (const [key, value] of Object.entries(counts)) {
+          assert(Object.hasOwn(reviewed, key), 'Unapproved pickup count: ' + key);
+          reviewed[key] += value;
+        }
       }
     }
     position += row.size;

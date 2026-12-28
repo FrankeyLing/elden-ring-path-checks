@@ -63,6 +63,33 @@ function fixture(kind) {
   return {walk, source, approval: {origin, meters: 6, proof}};
 }
 
+test('城前镇的取物路线须保留向东下跳的落脚点和单向提示', () => {
+  const row = fixture('native_transfer');
+  const {walk, source, approval} = row;
+  walk.origin = source.origin = approval.origin = 'grace_castle_front';
+  for (const part of source.parts) part.faces = [['n61_48_43_00.hkx', 8]];
+  for (const p of approval.proof.parts) p.floor = 'm61';
+  approval.proof.links[0].rise = -10.9966;
+  walk.parts[1].points = [[5.1565, -10.9966, -.0893], [8.1565, -10.9966, -.0893]];
+  source.parts[1].points[1] = [...walk.parts[1].points[1]];
+  walk.guide.relief = 11;
+  const detail = '面向东看下方约 11 米的岩台，助跑后朝东跳。';
+  walk.receipt.gaps[0].detail = detail;
+  walk.guide.steps[1] = [0, 1, 0, '跳下', detail, '落地后向东走。', '无法原路跳回。', '衔接'];
+  const check = r => checkTrace(r.walk, r.source, {}, r.approval);
+  assert.deepEqual(check(row), {rebuilt: 1, jumps: 1, seams: 0, descents: 1});
+  for (const change of [
+    r => r.approval.proof.links[0].reverse = true,
+    r => r.walk.parts[1].points[0][2] *= -1,
+    r => r.walk.guide.steps[1][6] = '沿原路返回。',
+    r => r.walk.guide.steps[1][4] = r.walk.receipt.gaps[0].detail = '面向西朝西跳。',
+  ]) {
+    const changed = structuredClone(row);
+    change(changed);
+    assert.throws(() => check(changed));
+  }
+});
+
 test('pickup ladders require the surveyed approach, signed descent and player facing', () => {
   const row = fixture('native_transfer');
   const {walk, source, approval} = row;

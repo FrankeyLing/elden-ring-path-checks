@@ -5,10 +5,11 @@ import {readTrack, trailStop} from '@elden-ring-path/program/journey';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
-import {originalPositions} from './地图校准.mjs';
+import {keepSill, originalPositions} from './地图校准.mjs';
+import {checkTerrain} from './地形轮廓.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding} from './取物步行.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
-import {graceSchema, groupsScenes, hasFootholds, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
+import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
 import {ashenBridge} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
@@ -302,26 +303,56 @@ const towerSurvey = {
   stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
 };
 
+const slopeSurvey = {
+  ...towerSurvey,
+  tool: '1.0.0-alpha.53',
+  approaches: 135,
+  fragments: [
+    ...towerSurvey.fragments,
+    ['walk-89b8f7f3e024d2', {
+      from: 'grace_gravesite_plain_main_dragon_s_pit',
+      sha256: 'cfadbc1b7a6bb5a20569962bb4cf77f70646e5b83adb0b93a926e5a215097409',
+      proof: 'e52eb8738650c69851205042a743084f6bb0d0a215e233ee78d2616f5a112966',
+    }],
+    ['walk-a1247e53a88a2c', {
+      from: 'grace_shadow_keep_scaduview_hinterland',
+      sha256: 'e84d6eb4e04b084124059a39ecca0b7b3595028fc001bb37fe986b13e37271d3',
+      proof: '84cefbffd0d1e465bac2f1441fa2cfac44d4679030c43e3767e8137803f2eb74',
+    }],
+  ],
+  complete: '16492c1ef5a0d399c2eb1c16019a990caf7ae2cd72b6c3aaa97b84551f54d56d',
+};
+
 const surveys = {
-  '1.0.0-alpha.54': {
-    ...towerSurvey,
-    tool: '1.0.0-alpha.53',
-    approaches: 135,
+  '1.0.0-alpha.55': {
+    ...slopeSurvey,
+    tool: '1.0.0-alpha.54',
+    terrain: '2ceabe418f7d4649f047e9d5e426fc5db5cdd619661381de88126b6af44b3b1f',
+    edges: 129, directions: 149, approaches: 133,
+    verify: checkShadowPassages,
     fragments: [
-      ...towerSurvey.fragments,
-      ['walk-89b8f7f3e024d2', {
-        from: 'grace_gravesite_plain_main_dragon_s_pit',
-        sha256: 'cfadbc1b7a6bb5a20569962bb4cf77f70646e5b83adb0b93a926e5a215097409',
-        proof: 'e52eb8738650c69851205042a743084f6bb0d0a215e233ee78d2616f5a112966',
+      ...slopeSurvey.fragments.filter(([id]) => id !== 'walk-ade83b54fd8980'),
+      ['walk-bcac39c2d5ad4a', {
+        from: 'grace_gravesite_plain_cerulean_coast_the_fissure',
+        sha256: '994873aeed84916f45d5f7f97ec058a4664ecb90b1d07d3d3bdece57adbf9b17',
+        proof: 'ef923e57c2fa4e32942c58108645916d89ffe6ab9a5e60aed90a36a27fc0c144',
       }],
-      ['walk-a1247e53a88a2c', {
-        from: 'grace_shadow_keep_scaduview_hinterland',
-        sha256: 'e84d6eb4e04b084124059a39ecca0b7b3595028fc001bb37fe986b13e37271d3',
-        proof: '84cefbffd0d1e465bac2f1441fa2cfac44d4679030c43e3767e8137803f2eb74',
+      ['walk-106fd14292b1a9', {
+        from: 'grace_gravesite_plain_main_ellac_river_cave',
+        sha256: 'b9e03960a1c57383bc28ddef99a6d88c99d92cabe6f1b94c3fbaffb61df5a79c',
+        proof: '5c61fd3bfcd8afc260064c510539b24e63ce6eb3f2353d40028481b8679f2430',
       }],
     ],
-    complete: '16492c1ef5a0d399c2eb1c16019a990caf7ae2cd72b6c3aaa97b84551f54d56d',
+    complete: '6f4b2f4ded9b8a656dfd192f7ee8f9479f5c647970b63a67b8dbe4b6d7c432bb',
+    references: '11f65ef8a8f0bc9876b2574e267d25ed775b477b7fb19ef3f275ffc955d87729',
+    restrictions: '141107c4e29666bc3bb61a7702594ea9e220772018d38589f18082cdc51b43d4',
+    pickups: {
+      sites: 381, routes: 380, rebuilt: 244, jumps: 91, seams: 148, ladders: 148, shadow: 114, descents: 82,
+      bindings: '3952a6c227e2edf88449a2d0a938348f7fbb17957e67473c416ccfb61d37451c',
+      evidence: '68929a126f2c58be0abc4b7b8cb20ea1999ef9e4fa2393686dc393645d403319',
+    },
   },
+  '1.0.0-alpha.54': slopeSurvey,
   '1.0.0-alpha.53': towerSurvey,
   '1.0.0-alpha.52': {
     tool: '1.0.0-alpha.51', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
@@ -715,12 +746,26 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
   }
 }
 
-// Match each action to the signed displacement between its two landings, in tenths of a millimetre.
-// 按万分之一米核对每个动作的起点到落点的有向位移。
 // Check the landing and the player's approach separately at each end of a lift.
 // 按行进方向分别核对候梯位置、登梯提示和出梯落点。
 const platform = /升降机.*平台.*拉杆/;
+function keepCrossing(entering) {
+  const signed = values => values.map(n => entering ? -n : n);
+  const gate = ['map_edge', signed(keepSill.span), /两侧地面.*幽影城正门/,
+    entering ? /门外推开.*门内地面显示完整/ : /城外地面显示完整.*已打开的正门/, signed(keepSill.shift)];
+  const lift = ['event_lift', signed([27385, -1500043, -103568]), platform,
+    entering ? /西北短跳约 1\.3 米.*中央踏板/ : /西南.*中央踏板/];
+  const {room, field} = keepSill;
+  return entering
+    ? {floors: [field, room, room], steps: [gate, lift], lifts: {1: ['乘升降机上行约 150 米', /上层.*东北.*井口/]}}
+    : {floors: [room, room, field], steps: [lift, gate], lifts: {0: ['乘升降机下行约 150 米', /下层.*东南短跳约 1\.3 米.*井沿/]}};
+}
+
+// Match each action to the signed displacement between its two landings, in tenths of a millimetre.
+// 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-b36198d0513e4b', keepCrossing(true)],
+  ['grace-c446e7e681dd93', keepCrossing(false)],
   // The first jump descends to the ridge. The second clears a higher roof from that ridge.
   // 第一次跳向低处的屋脊，第二次从屋脊助跑跳上较高的屋顶。
   ['grace-22ec85ca95a142', {floor: 'm20_00_00_00', steps: [
@@ -1633,10 +1678,39 @@ export function checkTurns(directions, graces) {
   return turns;
 }
 
+// Check actual destinations, independently of the order of the reference table.
+// 按起终点核对走法，避免把表中行号误当成固定编号。
+export function checkShadowPassages({pairs, restrictions, waypoints}) {
+  const gate = 'grace_shadow_keep_main_gate', road = 'grace_scadu_altus_highroad_cross';
+  assert.equal(pairs[road]?.[gate], 'grace-b36198d0513e4b');
+  assert.equal(pairs[gate]?.[road], 'grace-c446e7e681dd93');
+  assert.equal(restrictions.gates[pairs[road][gate]], undefined);
+  assert.deepEqual(restrictions.gates[pairs[gate][road]], ['shadow-keep:main-gate-open']);
+  const directions = [
+    ['grace_castle_front', 'grace_gravesite_plain_main_ellac_river_cave', /无法原路跳回/],
+    ['grace_scadu_altus_main_recluses_river_downstream', 'grace_scadu_altus_main_darklight_catacombs', /墓碑.*河岸.*升降机/],
+    ['grace_gravesite_plain_main_dragon_s_pit_terminus', 'grace_gravesite_plain_foot_of_the_jagged_peak_foot_of_the_jagged_peak',
+      /灵魂气流.*吊桥/, /灵马.*气流/],
+    ['grace_gravesite_plain_cerulean_coast_cerulean_coast_cross', 'grace_gravesite_plain_cerulean_coast_the_fissure',
+      /东南跳.*坑底/, /只能逐层向下跳/],
+  ];
+  for (const [from, to, cue, requirement] of directions) {
+    const row = waypoints.directions.find(([a, b]) => a === from && b === to);
+    assert(row?.[4]?.before && row[4].after, to);
+    assert.match(row[2], cue, to);
+    if (requirement) assert.match(row[3].join(' '), requirement, to);
+    assert(!pairs[to]?.[from], to);
+    for (const list of [waypoints.edges, waypoints.directions]) {
+      assert(!list.some(([a, b]) => a === to && b === from), 'Unsupported return: ' + to);
+    }
+  }
+}
+
 async function checkWalkBook({edition, passages, fragments}, baseline) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
+  survey?.verify?.({pairs: walks.pairs, restrictions, waypoints});
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
   assert(isDeepStrictEqual(walks, expected), 'grace-walks');
   const required = hasWaypoints(edition.version.programVersion);
@@ -1733,6 +1807,13 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   assert.equal(baseline.manifest.audience, 'internal');
   fields(manifest, {...baseline.manifest, audience: edition.audience}, same, 'manifest', changed);
   const keys = Object.keys(baseline.manifest.resources).filter(key => !['player-search', 'walk-index'].includes(key));
+  const annotations = {};
+  const survey = surveys[manifest.programVersion];
+  if (hasMixedRoutes(manifest.programVersion, 55)) {
+    const terrain = await checkTerrain(candidate, survey.terrain);
+    keys.push(...terrain.keys);
+    annotations.terrain = terrain.counts;
+  }
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
   const graces = await checkWalkBook(candidate, old);
   for (const key of keys) {
@@ -1751,18 +1832,18 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   let current = table && await edition.registry('catalog');
-  const annotations = {};
   const stops = new Map();
-  const stationary = surveys[manifest.programVersion]?.stationary;
+  const stationary = survey?.stationary;
   if (stationary) {
     current = await reviewRecordedStops(current, expected, candidate, baseline, stationary, stops);
     annotations.stationary = {routes: stationary.routes, stops: stationary.stops};
   }
-  const pickups = surveys[manifest.programVersion]?.pickups;
+  const pickups = survey?.pickups;
   if (pickups) {
     current = await reviewPickupSites(current, expected, pickups, candidate.pickups);
     const {routes, sites, rebuilt, jumps, seams, ladders} = pickups;
-    annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders})};
+    annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders}),
+      ...(pickups.descents && {descents: pickups.descents})};
   }
   if (edition.audience === 'public') {
     assert.equal(current.audience, 'public');

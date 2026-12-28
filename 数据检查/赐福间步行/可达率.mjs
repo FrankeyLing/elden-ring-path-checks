@@ -6,7 +6,7 @@ import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/prog
 import {checkpoint, checkpointRoutes} from '../取物地点步行/检查站铁门.mjs';
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
-import {bridgeGates, checkTravel, checkWaypoints} from './途经地点.mjs';
+import {bridgeGates, checkTravel, checkWaypoints, shadowKeepGate} from './途经地点.mjs';
 import {cave, caveReference, tripsFor} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
@@ -299,6 +299,26 @@ async function verify(world, fulfilled) {
     await checkPair(index.get(from), index.get(to), outward);
     await checkPair(index.get(to), index.get(from), back);
   }
+  if (hasMixedRoutes(programVersion, 55)) {
+    // The pickup itself is ungated. A start inside the keep still requires the outbound lift.
+    // 物品所在的路段没有门禁。从幽影城内出发时，必须先确认出城的升降机已启用。
+    const gate = 'grace_shadow_keep_main_gate', cross = 'grace_scadu_altus_highroad_cross';
+    const site = sites.find(s => s.id === 'site-1937ed2ae8e94f2ff940');
+    assert.equal(site?.origin, cross);
+    assert.equal(site.routeId, 'walk-87a574f23da404');
+    const {walk} = pickup(site, 'armor_perfumer_gloves', gate, world, fulfilled);
+    const open = fulfilled.has(shadowKeepGate);
+    assert.equal(walk.state, open ? 'available' : 'incomplete');
+    const range = graph.walkingRange(cross, true, budget, world, fulfilled, site.routeId);
+    assert(range.complete);
+    assert.equal(range.conditional.has(gate), !open);
+    assert.equal(range.costs.get(gate)?.meters, open ? 642 : undefined);
+    if (open) {
+      assert.equal(walk.path.walkingMeters, 1305);
+      assert.deepEqual(walk.path.sections.map(s => s.conditions), [[shadowKeepGate], []]);
+      await loadPath(walk.path, edition);
+    }
+  }
   const verifiedReturns = [];
   for (const [id, meters] of Object.entries(returns)) {
     const [to, from] = book.routes[id];
@@ -348,7 +368,9 @@ const scenarios = new Map([['', new Set()]]);
 if (hasMixedRoutes(programVersion, 42)) {
   await checkpointRoutes(book, sites);
   const former = new Set(seals);
-  if (hasMixedRoutes(programVersion, 51)) {
+  if (hasMixedRoutes(programVersion, 55)) {
+    assert(former.delete(shadowKeepGate) && former.size === 48);
+  } else if (hasMixedRoutes(programVersion, 51)) {
     assert.equal(former.size, 48);
   } else if (hasMixedRoutes(programVersion, 50)) {
     for (const key of ['flag:330', 'flag:20018540']) assert(former.delete(key), key);

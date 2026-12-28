@@ -8,6 +8,7 @@ import {webDigest} from './网页清单.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
+import {verifyRelief} from './局部地形.mjs';
 import {verifyItinerary} from './行程选点.mjs';
 import {verifyComparison} from './走法.mjs';
 import {checkSharedSeal} from './共用封印.mjs';
@@ -170,7 +171,14 @@ async function interruption(url) {
   const count = calls.length;
   await byAction(page, 'retry').click();
   await byAction(page, 'claim').waitFor();
-  assert.deepEqual(calls.slice(count).map(o => o.key), ['objects/' + suffix]);
+  // Framing a recovered route may start its first terrain requests in parallel.
+  // 路线恢复后地图会对准当前步骤，此时可能同时开始加载周围地形。
+  const terrain = new Map(Object.entries(manifest.resources).filter(([key]) => key.startsWith('terrain/'))
+    .map(([, file]) => ['objects/' + file.sha256 + '.bin', file.size]));
+  const recovered = calls.slice(count);
+  assert.equal(new Set(recovered.map(o => o.key)).size, recovered.length);
+  const retries = recovered.filter(({key, bytes}) => !terrain.has(key) || bytes !== terrain.get(key));
+  assert.deepEqual(retries.map(o => o.key), ['objects/' + suffix]);
   await capture(page, 'tablet');
   await page.locator('[data-action="collapse"]').click();
   await page.locator('#resume').waitFor();
@@ -188,7 +196,7 @@ async function interruption(url) {
   const failure = requests.find(row => row.action === 'plan' && row.outcome === 'failed');
   assert(failure);
   assert(requests.some(row => row.action === 'plan' && row.nextSuccessAfter === failure.id &&
-    row.outcome === 'ok' && row.bytes === calls[count].bytes && row.elapsedMs >= 0 && row.readMs >= 0));
+    row.outcome === 'ok' && row.bytes === retries[0].bytes && row.elapsedMs >= 0 && row.readMs >= 0));
   report.cases.push('interrupted-pack', 'diagnostic-export');
   await page.close();
 }
@@ -890,6 +898,7 @@ try {
   browser = await launch();
   const {url, configuration} = site;
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
+  if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture);
   await verifyItinerary(open, url, report, capture);
   await verifyLayout(open, url, report, capture);
   report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId, webDigest: report.webDigest});

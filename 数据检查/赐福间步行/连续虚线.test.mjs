@@ -47,3 +47,12 @@ test('a partial approach separates bearings without removing a written leg or cl
   assert.deepEqual(run({before: trail}, {before: trail, after: trail}), [0, 0, 1, 0, 0]);
   assert.deepEqual(run({before: trail}, {after: trail}), [1, 1, 2, 0, 0]);
 });
+
+test('report the actual directional endpoints and count a missing neighbour only once per trip', () => {
+  const rows = [];
+  const audit = bearingAudit(mapped, (...row) => rows.push(row));
+  audit.inspect([{id: 'a', directions: 'east', trails: {after: {routeId: 'bridge'}}},
+    {id: 'b', directions: 'south'}, {id: 'c'}]);
+  assert.deepEqual(rows, [['a', 'b', false, true], ['b', 'c', true, false]]);
+  assert.equal(audit.report().M00.unguarded, 1);
+});

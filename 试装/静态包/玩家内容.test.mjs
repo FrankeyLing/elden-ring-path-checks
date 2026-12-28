@@ -2,8 +2,66 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
+
+test('幽影城入城过门再乘梯，出城时动作顺序和位移方向都要反转', () => {
+  const outside = [12466.235, 431.0206, 12006.974], inside = [0, 0, 0];
+  const landing = [-2.7385, 150.0043, 10.3568];
+  for (const entering of [true, false]) {
+    const id = entering ? 'grace-b36198d0513e4b' : 'grace-c446e7e681dd93';
+    const sign = entering ? 1 : -1;
+    for (const [i, kind, rise, detail, a, b] of [
+      [entering ? 0 : 1, 'map_edge', -.0206, '两侧地面显示后穿过幽影城正门', outside, inside],
+      [entering ? 1 : 0, 'event_lift', 150.0043, '升降机平台不在本层时拉动拉杆', inside, landing],
+    ]) {
+      const link = {kind, rise: sign * rise, reverse: false, forward: true, meters: 0};
+      if (kind === 'map_edge') link.offsetY = -431 * sign;
+      const [from, to] = entering ? [a, b] : [b, a];
+      checkPassageStep(id, i, link, detail, from, to);
+      assert.throws(() => checkPassageStep(id, 1 - i, link, detail, from, to));
+      assert.throws(() => checkPassageStep(id, i, link, detail, from, [to[0] + .0001, ...to.slice(1)]));
+      assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, from, to));
+    }
+  }
+});
+
+test('幽影城的返程条件独立于墓地、气流和岩台的单向限制', () => {
+  const gate = 'grace_shadow_keep_main_gate', road = 'grace_scadu_altus_highroad_cross';
+  const up = 'grace-b36198d0513e4b', down = 'grace-c446e7e681dd93';
+  const directions = [
+    ['grace_castle_front', 'grace_gravesite_plain_main_ellac_river_cave', '无法原路跳回', []],
+    ['grace_scadu_altus_main_recluses_river_downstream', 'grace_scadu_altus_main_darklight_catacombs', '沿墓碑到河岸，再乘升降机', []],
+    ['grace_gravesite_plain_main_dragon_s_pit_terminus', 'grace_gravesite_plain_foot_of_the_jagged_peak_foot_of_the_jagged_peak',
+      '借灵魂气流上吊桥', ['灵马与气流']],
+    ['grace_gravesite_plain_cerulean_coast_cerulean_coast_cross', 'grace_gravesite_plain_cerulean_coast_the_fissure',
+      '向东南跳到坑底', ['只能逐层向下跳']],
+  ].map(row => [...row, {before: {}, after: {}}]);
+  const book = {pairs: {[road]: {[gate]: up}, [gate]: {[road]: down}},
+    restrictions: {gates: {[down]: ['shadow-keep:main-gate-open']}}, waypoints: {directions, edges: []}};
+  checkShadowPassages(book);
+  const [river, crypt] = directions[1];
+  for (const change of [
+    b => delete b.restrictions.gates[down],
+    b => b.restrictions.gates[up] = ['shadow-keep:main-gate-open'],
+    b => b.waypoints.edges.push([crypt, river]),
+    b => b.waypoints.directions.push([crypt, river, '原路返回', []]),
+    b => b.waypoints.directions[2][3] = [],
+    b => delete b.waypoints.directions[3][4].after,
+  ]) {
+    const changed = structuredClone(book);
+    change(changed);
+    assert.throws(() => checkShadowPassages(changed));
+  }
+});
+
+test('幽影城实线取代门前短路，另加入大洞与艾拉克河洞窟落脚段', () => {
+  const older = approvedApproaches({programVersion: '1.0.0-alpha.54'});
+  const newer = approvedApproaches({programVersion: '1.0.0-alpha.55'});
+  assert(older.delete('walk-ade83b54fd8980'));
+  for (const [id, record] of older) assert.deepEqual(newer.get(id), record);
+  assert.deepEqual([...newer.keys()].filter(id => !older.has(id)).sort(), ['walk-106fd14292b1a9', 'walk-bcac39c2d5ad4a']);
+});
 
 test('龙洞与隐匿之地共用往返轨迹，摩恩城沿用原有取物路线', () => {
   const prior = approvedApproaches({programVersion: '1.0.0-alpha.53'});
@@ -403,6 +461,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.55', '1.0.0-alpha.54', '1.0.0-alpha.53'],
     ['1.0.0-alpha.54', '1.0.0-alpha.53', '1.0.0-alpha.52'],
     ['1.0.0-alpha.53', '1.0.0-alpha.52', '1.0.0-alpha.51'],
     ['1.0.0-alpha.52', '1.0.0-alpha.51', '1.0.0-alpha.50'],

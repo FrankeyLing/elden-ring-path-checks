@@ -28,7 +28,20 @@ const towerMeasurements = {
   passages: [245, '5fd484019939875f18e11ba4fb538e0af0eefa6b33dee246a1820c465af2cfb5'],
 };
 
+// The signed offset points out of the keep. The entrance uses its exact inverse.
+// 有向位移从城内指向城外，入城时三轴全部取反。
+export const keepSill = {room: 'm21_00_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-150, 206, -260]};
+
 const measurements = {
+  '1.0.0-alpha.55': {
+    ...towerMeasurements,
+    catalog: 'ed373b57ed62cf5737b48b67cb65b42c1a73caf1e1d5ef3131923414d7c8d4f2',
+    registry: 'b7b944bfb6e244eb58c996ac56b78b8c24331abdd5fbc608ff6f0e756054a4b1',
+    sills: [...towerMeasurements.sills, keepSill],
+    shifts: [83, '31525b21bd2fa1b6f03ec4d4d2c7f6eb4bf45b4aaebdadb4ece265920725ee25'],
+    traces: [247, '87abc68043223b54196f2a60c42db64566a71029bd99f88748f5f917482157c9'],
+    passages: [247, '78040dcc6243abfb8ba8013240e434c31823181a7443b77c7ff75e07544306ae'],
+  },
   '1.0.0-alpha.54': {
     ...towerMeasurements,
     registry: 'cf5155a8215cca976c9c530b9fd90c8998bc747865b5d670081a0422e01c8b49',

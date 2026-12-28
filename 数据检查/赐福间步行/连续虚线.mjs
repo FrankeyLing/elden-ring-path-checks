@@ -1,6 +1,6 @@
 // Measure the planner's ordered legs before drawing. Only located ends on one layer form a bearing.
 // 按规划顺序检查各段。文字段两端都在同一张地图上有位置时，才会出现方向虚线。
-export function bearingAudit(mapped) {
+export function bearingAudit(mapped, onDash) {
   const layers = new Map(mapped.map(p => [p.id, p.position.layer]));
   const totals = Object.fromEntries([...new Set(layers.values())].map(layer => [layer, {
     dashes: 0, trips: 0, consecutive: 0, joins: 0, longest: 0, starts: 0, ends: 0,
@@ -28,15 +28,17 @@ export function bearingAudit(mapped) {
       (legs[i] === 'dash' && points[i].trails?.before);
     if (legs[0] === 'dash' && !between(0)) row.starts++;
     if (legs.at(-1) === 'dash' && !between(legs.length)) row.ends++;
-    if (legs.some((kind, i) => kind === 'dash' &&
-        ((!between(i) && legs[i - 1] !== 'walk') || (!between(i + 1) && legs[i + 1] !== 'walk')))) row.unguarded++;
-    let length = 0, seen = false;
+    let length = 0, seen = false, unguarded = false;
     for (const [i, kind] of legs.entries()) {
       if (kind !== 'dash') {
         length = 0;
         continue;
       }
       if (between(i)) length = 0;
+      const before = !!between(i) || legs[i - 1] === 'walk';
+      const after = !!between(i + 1) || legs[i + 1] === 'walk';
+      if (!before || !after) unguarded = true;
+      onDash?.(points[i].id, points[i + 1].id, before, after);
       row.dashes++;
       row.longest = Math.max(row.longest, ++length);
       if (length < 2) continue;
@@ -48,6 +50,7 @@ export function bearingAudit(mapped) {
       if (!runs.has(key)) runs.set(key, {layer, triple, first, last, count: 0});
       runs.get(key).count++;
     }
+    if (unguarded) row.unguarded++;
   }
   function report() {
     for (const [layer, row] of Object.entries(totals)) {

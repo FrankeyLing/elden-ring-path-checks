@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import {atlasOffset} from '@elden-ring-path/program/catalog';
+import {digest, isDigest} from '@elden-ring-path/program/release';
+import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
+
+const atlas = {M00: [9728, 9216], M01: [6400, 6912], M10: [5120, 6144]};
+const vector = (value, size) => Array.isArray(value) && value.length === size && value.every(Number.isFinite);
+const indexKey = 'terrain/index';
+
+async function read({edition, manifest}, name) {
+  const ref = manifest.resources[name];
+  assert(ref && ref.codec === 'gzip', name);
+  checkUniqueKeys(Object.keys(ref), ['sha256', 'size', 'codec', 'unpacked', 'contentSha256'], name);
+  // The reader authenticates the compressed object. Check its decoded content against the separate receipt.
+  // 读取器会核对压缩文件，回读时再按解压后的内容摘要逐份复验。
+  const bytes = await edition.resource(name);
+  assert.equal(bytes.length, ref.unpacked, name);
+  assert.equal(await digest(bytes), ref.contentSha256, name);
+  return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+}
+
+function tileIndex(tiles, resources) {
+  const scenes = new Map(), objects = new Map();
+  assert(Array.isArray(tiles) && tiles.length, 'empty terrain');
+  for (const tile of tiles) {
+    const {id, layer, kind, variant, frame, point, bounds, height, sha256, size} = tile;
+    assert.match(id, /^m\d\d_\d\d_\d\d_(00|10)$/);
+    assert(!scenes.has(id) && Object.hasOwn(atlas, layer), id);
+    const field = id.startsWith('m60_') || id.startsWith('m61_');
+    assert.equal(kind, field ? 'outside' : layer === 'M01' ? 'below' : 'scene', id);
+    if (field) assert.equal(layer, id.startsWith('m60_') ? 'M00' : 'M10', id);
+    assert.equal(variant, field && id.endsWith('_10') ? 'alternate' : 'base', id);
+    assert(vector(frame, 2) && vector(point, 2) && vector(bounds, 4) && vector(height, 2), id);
+    assert(bounds[0] < bounds[2] && bounds[1] < bounds[3] && height[0] <= height[1], id);
+    assert(isDigest(sha256), id);
+    const name = 'terrain/' + sha256;
+    assert.equal(resources[name]?.sha256, sha256, id);
+    assert.equal(resources[name].size, size, id);
+    scenes.set(id, tile);
+    if (!objects.has(name)) objects.set(name, []);
+    objects.get(name).push(tile);
+  }
+  for (const {id, variant} of tiles) {
+    if (variant === 'alternate') assert(scenes.has(id.slice(0, -2) + '00'), id);
+  }
+  return {scenes, objects};
+}
+
+function checkContours({origin, layers}, tile) {
+  const {id, point: [x, y], frame, bounds: [left, top, right, bottom], height: [low, high]} = tile;
+  assert(vector(origin, 3) && Array.isArray(layers) && layers.length, id);
+  assert(Math.abs(x - origin[0] - frame[0]) < 1e-6 && Math.abs(y + origin[2] - frame[1]) < 1e-6, id);
+  // Repaired edges use a centimetre grid. Allow half a grid unit at the measured boundary.
+  // 重算投影重叠的边界时会用到厘米网格，在测量边界处允许半个最小刻度的舍入误差。
+  const inside = p => vector(p, 2) && x + p[0] >= left - .005 && x + p[0] <= right + .005
+    && y - p[1] >= top - .005 && y - p[1] <= bottom + .005;
+  let previous = -Infinity;
+  for (const row of layers) {
+    assert(Array.isArray(row) && row.length === 3, id);
+    const [base, rings, lines] = row;
+    assert(Number.isInteger(base) && base % 12 === 0 && base > previous && base <= high && base + 12 >= low, id);
+    previous = base;
+    assert(Array.isArray(rings) && rings.length && Array.isArray(lines), id);
+    for (const ring of rings) {
+      assert(Array.isArray(ring) && ring.length >= 4 && ring.every(inside), id);
+      assert.deepEqual(ring[0], ring.at(-1), id);
+    }
+    for (const line of lines) assert(Array.isArray(line) && line.length >= 2 && line.every(inside), id);
+  }
+}
+
+function checkGraces(graces, scenes, guide) {
+  assert(graces && !Array.isArray(graces) && Object.keys(graces).length, 'terrain graces');
+  const mapped = Object.keys(guide.graces).filter(key => guide.graces[key][3]);
+  checkUniqueKeys(Object.keys(graces), mapped, 'terrain grace');
+  for (const [layer, size] of Object.entries(atlas)) {
+    assert.deepEqual(guide.assets[layer].slice(1, 3), size, layer);
+  }
+  for (const [id, entry] of Object.entries(graces)) {
+    assert(Array.isArray(entry) && entry.length === 2 && Number.isFinite(entry[1]), id);
+    const scene = scenes.get(entry[0]);
+    const pin = guide.graces[id]?.[3];
+    assert(scene && pin?.[0] === scene.layer, id);
+    const [layer, u, v] = pin;
+    const [dx, dy] = atlasOffset(layer, guide.assets[layer], u, v);
+    const [left, top, right, bottom] = scene.bounds;
+    const [low, high] = scene.height;
+    assert(u + dx >= left - .1 && u + dx <= right + .1 && v + dy >= top - .1 && v + dy <= bottom + .1, id);
+    assert(entry[1] >= low - .1 && entry[1] <= high + .1, id);
+  }
+}
+
+export async function checkTerrain(candidate, approved) {
+  const {resources} = candidate.manifest;
+  assert(isDigest(approved), 'terrain approval');
+  assert.equal(resources[indexKey]?.contentSha256, approved, indexKey);
+  const {tiles, graces, ...header} = await read(candidate, indexKey);
+  assert.deepEqual(header, {version: 1, interval: 12, contours: 2, atlas}, indexKey);
+  const {scenes, objects} = tileIndex(tiles, resources);
+  const keys = [indexKey, ...objects.keys()];
+  checkUniqueKeys(Object.keys(resources).filter(key => key.startsWith('terrain/')), keys, 'terrain');
+  checkGraces(graces, scenes, await candidate.edition.registry('player-guide'));
+  // Shared geometry is decoded once. Check every placement, including alternate fields.
+  // 共用的地形文件只解压一次，每个场景及其变体都要复核坐标。
+  for (const [name, placements] of objects) {
+    const shape = await read(candidate, name);
+    for (const tile of placements) checkContours(shape, tile);
+  }
+  return {keys, counts: {index: approved, tiles: scenes.size, objects: objects.size, graces: Object.keys(graces).length}};
+}

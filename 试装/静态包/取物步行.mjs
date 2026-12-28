@@ -3,6 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
+const castleFront = 'grace_castle_front';
 
 async function reconcile(rows, count, expected, label) {
   assert.equal(rows.size, count, label);
@@ -56,7 +57,7 @@ export async function verifyPickupProofs(pickups, originals, review) {
 
 // Match each ladder to its approach, floor and signed displacement in tenths of a millimetre.
 // 按出发赐福核对梯子所在的地面和有向位移，位移以十分之一毫米计。
-const descents = new Map([
+const ladderDescents = new Map([
   ['grace_castle_ensis_checkpoint', ['m61', [9064, -108680, -4226], '面向东南']],
   ['grace_altus_plateau_main_shaded_castle_inner_gate', ['m60', [10508, -74743, 14], '朝东站好']],
   ['grace_liurnia_of_the_lakes_main_black_knife_catacombs', ['m30_05_00_00', [0, -51620, -11921], '朝南站好']],
@@ -88,7 +89,7 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
     }
     return [floor, anchors.length, guide.steps.filter(step => step[0] === i).length];
   });
-  let jumps = 0, seams = 0, ladders = 0;
+  let jumps = 0, seams = 0, ladders = 0, descents = 0;
   const transfers = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(transfers.length, proof.links.length, id);
   const gaps = receipt.gaps.map(({reason, detail}, i) => {
@@ -107,8 +108,8 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
       assert.equal(detail, source.receipt.gaps[i].detail, id);
       seams++;
     } else if (rebuiltLadder) {
-      assert(descents.has(origin) && parts.length === 2 && link.reverse === false, id);
-      const [floor, displacement, facing] = descents.get(origin);
+      assert(ladderDescents.has(origin) && parts.length === 2 && link.reverse === false, id);
+      const [floor, displacement, facing] = ladderDescents.get(origin);
       assert(proof.parts.every(p => p.floor === floor), id);
       assert.deepEqual(delta.map(n => Math.round(n * 10000)), displacement, id);
       assert.equal(link.rise, displacement[1] / 10000, id);
@@ -137,11 +138,23 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
     } else {
       assert(reason === 'native_transfer' && link.reverse === false && link.rise < 0, id);
       assert.match(detail, /跳/, id);
+      // All eleven forks begin below the same one-way ledge.
+      // 十一处岔口共用同一处单向下落，逐条核对起跳和落脚方向。
+      if (origin === castleFront) {
+        assert.equal(parts.length, 2, id);
+        assert(proof.parts.every(p => p.floor === 'm61'), id);
+        assert.deepEqual(delta.map(n => Math.round(n * 10000)), [21565, -109966, -893], id);
+        assert.equal(link.rise, -10.9966, id);
+        assert.match(detail, /面向东.*下方约 11 米.*助跑.*朝东跳/, id);
+        assert.match(transfers[i][6], /无法原路跳回/, id);
+        descents++;
+      }
       jumps++;
     }
     return {reason, detail};
   });
   const rebuilt = parts.some(({points}, i) => !isDeepStrictEqual(points, source.parts[i].points));
   const approved = {from: origin, meters, relief: guide.relief, parts: spans, crossMap: false};
-  return {approved, gaps, counts: {rebuilt: Number(rebuilt), jumps, seams, ...(ladders && {ladders})}};
+  return {approved, gaps, counts: {rebuilt: Number(rebuilt), jumps, seams,
+    ...(ladders && {ladders}), ...(descents && {descents})}};
 }

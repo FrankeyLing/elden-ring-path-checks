@@ -138,6 +138,10 @@ function overviewTrips(version) {
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
+    // The keep's outbound lift replaces direction 8. Later legs keep their route indices.
+    // 幽影城出城升降机取代下标 8 的文字路标，后续路段下标不变。
+    if (hasMixedRoutes(version, 55) && trip.to === dense[1].to)
+      return {...trip, outward: [18, 5], drawing: {spans: 85, points: 2444, rows: [0, 3, 11, 13, 17]}};
     const extra = surveyed.get(journey(trip));
     return extra ? {...trip, drawing: {...trip.drawing, ...extra}} : trip;
   });
@@ -468,7 +472,18 @@ export async function checkOverviews(open, url, version, webDigest) {
         }
         if (hasMixedRoutes(version, 53) && trip.to === dense[1].to) {
           await checkEnds(page, block, 0, '波尼监牢洞口内侧', '波尼监牢出口东侧的山路');
-          await checkEnds(page, block, 8, '幽影城正门升降机上层的门廊', '幽影城正门南侧的上坡尽头');
+          if (hasMixedRoutes(version, 55)) {
+            const lift = block.locator('li[data-leg="8"] [data-action="travel-walk"]');
+            assert.equal(await lift.getAttribute('data-from'), 'grace_shadow_keep_main_gate');
+            assert.equal(await lift.getAttribute('data-to'), 'grace_scadu_altus_highroad_cross');
+            assert.equal(await block.locator('.passage-condition').filter({hasText: /正门已打开.*升降机已启用/}).count(), 1);
+            await checkEnds(page, block, 3, '隧道东南侧的土坡', '教区入口东侧的石阶上端');
+            await checkEnds(page, block, 11, '城主房间东侧的过道口', '恩希斯城门外的岔路');
+            await checkEnds(page, block, 13, '大螃蟹出没的水潭西岸', '水潭西南侧通往洞窟的岩坡');
+            await checkEnds(page, block, 17, '大洞北侧登上半岛的陡坡下方', '大洞底部最后一跳的落脚处');
+          } else {
+            await checkEnds(page, block, 8, '幽影城正门升降机上层的门廊', '幽影城正门南侧的上坡尽头');
+          }
         }
       } else if (trip.outward === null) {
         await panel.locator('.callout.warn').filter({hasText: /尚未收录通往|暂未收录从/}).first().waitFor();

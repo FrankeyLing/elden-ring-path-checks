@@ -19,6 +19,7 @@ const locatedOnly = [
 ];
 
 export const bridgeGates = ['flag:11008550', 'flag:34140550', 'leyndell:pre-ash'];
+export const shadowKeepGate = 'shadow-keep:main-gate-open';
 
 export function checkTravel(graph, policy, mapped, budget, programVersion) {
   const {graces, noDeparture, noArrival, rule, rulesVersion} = policy;
@@ -92,6 +93,47 @@ function checkCastle(graph, budget, world, from, to, gates) {
   }
 }
 
+// Entering the keep enables the lift. Leaving through the gate requires separate confirmation.
+// 从城外进入时可启用升降机。出城前须单独确认正门已开且升降机已启用。
+function checkShadowKeep(graph, book, world, budget, all, labels) {
+  const gate = 'grace_shadow_keep_main_gate', plaza = gate + '_plaza';
+  const cross = 'grace_scadu_altus_highroad_cross', west = 'grace_scadu_altus_main_scadu_altus_west';
+  const main = shadowKeepGate, hippo = 'flag:21000850';
+  const up = book.pairs[cross][gate], down = book.pairs[gate][cross];
+  assert.match(labels.get(main), /幽影城正门.*正门已打开.*升降机已启用/);
+  assert.deepEqual([up, down], ['grace-b36198d0513e4b', 'grace-c446e7e681dd93']);
+  assert.deepEqual(Object.entries(book.restrictions.gates).filter(([, gates]) => gates.includes(main)), [[down, [main]]]);
+  assert.equal(book.restrictions.gates[up], undefined);
+  for (const id of [up, down]) assert.equal(graph.returning(id), undefined, id);
+  const road = book.pairs[west][cross];
+  const trips = [
+    [cross, gate, [up], 642, []],
+    [gate, cross, [down], 642, [main]],
+    [plaza, cross, [book.pairs[plaza][gate], down], 671, [hippo, main]],
+    [cross, plaza, [up, book.pairs[gate][plaza]], 671, [hippo]],
+    [west, gate, [road, up], 995, []],
+    [gate, west, [down, 'return:' + road], 995, [main]],
+  ];
+  const previous = new Set(all);
+  assert(previous.delete(main));
+  for (const opened of [new Set(), new Set([main]), new Set([hippo]), new Set([main, hippo]), previous, all]) {
+    for (const [from, to, ids, meters, required] of trips) {
+      const name = from + ' → ' + to;
+      const result = graph.inspect(from, to, budget, world, opened);
+      const missing = required.filter(key => !opened.has(key));
+      assert.equal(result.waypoints, undefined, name);
+      if (missing.length) {
+        assert.deepEqual(result, {state: 'locked', gates: missing}, name);
+        continue;
+      }
+      assert.equal(result.state, 'available', name);
+      assert.deepEqual(result.gates, required, name);
+      assert.equal(result.meters, meters, name);
+      assert.deepEqual(result.legs.map(leg => leg.id), ids, name);
+    }
+  }
+}
+
 // Test each passage with its own flag and with every flag except its own.
 // 分别只开本段的门和只关本段的门，检验其他门的状态会不会误放行。
 function checkSeals(graph, book, world, budget, version) {
@@ -158,7 +200,9 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, hasMixedRoutes(version, 50) ? 48 : hasMixedRoutes(version, 49) ? 46 : hasMixedRoutes(version, 48) ? 44 : hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
+    assert.equal(all.size, hasMixedRoutes(version, 55) ? 49 : hasMixedRoutes(version, 50) ? 48 :
+      hasMixedRoutes(version, 49) ? 46 : hasMixedRoutes(version, 48) ? 44 :
+      hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
     const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
     assert.match(labels.get(bridgeGates[0]), /王城大道东端.*双扇门/);
@@ -192,6 +236,22 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (hasMixedRoutes(version, 55)) {
+    checkShadowKeep(graph, book, world, budget, all, labels);
+    // The gravestones descend to the riverbank. No verified route climbs them in reverse.
+    // 玩家可沿墓碑逐层落到河岸。反向攀登没有经过核实的路线。
+    const river = 'grace_scadu_altus_main_recluses_river_downstream';
+    const tomb = 'grace_scadu_altus_main_darklight_catacombs';
+    assert.deepEqual(graph.inspect(tomb, river, budget, world, all), {state: 'blocked'});
+    const descent = graph.inspect(river, tomb, budget, world, all);
+    assert.equal(descent.state, 'blocked');
+    assert.deepEqual(descent.waypoints.map(p => p.id), [river, tomb]);
+    const [hint] = descent.waypoints;
+    assert.match(hint.directions, /逐层.*墓碑.*升降机/);
+    assert.deepEqual(hint.requires, []);
+    assert.equal(hint.trails.before.routeId, 'walk-b9d2b04523193a');
+    assert.equal(hint.trails.after.routeId, 'walk-5e08b96cfe19fe');
+  }
   if (hasMixedRoutes(version, 50)) {
     const first = 'grace_enir_ilim_first_rise', spiral = 'grace_enir_ilim_spiral_rise';
     const tomb = 'grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave';
