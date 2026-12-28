@@ -159,27 +159,77 @@ function fixture(hash, changes = {}) {
   };
 }
 
-test('Check both map origins and the lower recall control independently', () => {
+test('the tower recall lever follows the departure floor and preserves earlier upward trips', () => {
+  const lower = [450.3851, -81.5, -198.4473], upper = [435.8819, 30.5, -198.0409];
   const original = structuredClone(source);
   original.receipt.crossMap = true;
-  original.receipt.partMaps = ['m60_51_37_00', 'tower'];
+  original.receipt.partMaps = ['m60_47_51_00', 'm34_14_00_00'];
   original.receipt.gaps[0].mechanism = {kind: 'towerLift',
-    levers: [{entity: 34141511, point: [9, 88, 2]}, {entity: 34141512, point: [9, 1, 3]}]};
+    levers: [{entity: 34141511, point: upper}, {entity: 34141512, point: lower}]};
   const current = structuredClone(walk);
   current.receipt.crossMap = true;
-  current.receipt.gaps[0].mechanism = {kind: 'towerLift', recall: [9, 1, 3]};
+  current.receipt.gaps[0].mechanism = {kind: 'towerLift', recall: lower};
   current.parts[0].frame = {layer: 'M00', point: [-7168, 16640]};
   current.parts[1].frame = {layer: 'M00', point: [60, 30]};
-  const evidence = new Map([['tower', [{panel: 'M00', pixel: [67, 24], position: [7, 3, 6]}]]]);
-  checkTrace(current, original, {frames: evidence});
+  const evidence = new Map([['m34_14_00_00', [{panel: 'M00', pixel: [67, 24], position: [7, 3, 6]}]]]);
+  const verify = (value, toolVersion = '1.0.0-alpha.42') => checkTrace(value, original, {frames: evidence, toolVersion});
+  verify(current, '1.0.0-alpha.41');
+  assert.throws(() => verify(current), /walk-ruins/);
+  const lift = original.receipt.gaps[0].mechanism;
+  lift.ascend = true;
+  verify(current);
   for (const change of [
     row => row.parts[1].frame.point[0]++,
     row => row.parts[0].frame.layer = 'M01',
-    row => row.receipt.gaps[0].mechanism.recall = [9, 88, 2],
+    row => row.receipt.gaps[0].mechanism.recall = upper,
+    row => row.receipt.gaps[0].mechanism.ascend = true,
   ]) {
     const altered = structuredClone(current);
     change(altered);
-    assert.throws(() => checkTrace(altered, original, {frames: evidence}), /walk-ruins/);
+    assert.throws(() => verify(altered), /walk-ruins/);
+  }
+  lift.ascend = false;
+  lift.levers.reverse();
+  const down = structuredClone(current);
+  const control = down.receipt.gaps[0].mechanism;
+  control.recall = upper;
+  control.ascend = false;
+  assert.throws(() => verify(down), /walk-ruins/);
+  original.receipt.partMaps.reverse();
+  [down.parts[0].frame, down.parts[1].frame] = [down.parts[1].frame, down.parts[0].frame];
+  delete control.ascend;
+  assert.throws(() => verify(down), /walk-ruins/);
+  control.ascend = false;
+  verify(down);
+  assert.throws(() => verify(down, '1.0.0-alpha.41'), /walk-ruins/);
+  for (const bad of [0, 1, null, 'false']) {
+    lift.ascend = bad;
+    assert.throws(() => verify(down), /walk-ruins/);
+  }
+  lift.ascend = false;
+  control.recall = lower;
+  assert.throws(() => verify(down), /walk-ruins/);
+  control.recall = upper;
+  lift.levers[0].entity = 34141511;
+  assert.throws(() => verify(down), /walk-ruins/);
+});
+
+test('the east bridge uses the tower transform in both directions and the correct call side', () => {
+  const foot = [12108.3531, 1004.3801, 13113.7337], hall = [438.2816, 30.86, -196.7999];
+  const east = [133.4408, 17.9013, -200.048], west = [111.4408, -21.9106, -200.048];
+  const inbound = 'grace-1a0ed1abcaaef2', outbound = 'grace-e2c4e7dd1cc733';
+  for (const [key, i, start, end, rise, offsetY, cue] of [
+    [inbound, 0, foot, hall, 111.9799, -1085.5, '下层东侧拉杆召回。停稳后踩踏板。'],
+    [inbound, 1, east, west, -39.8119, 0, '上层井口北侧拉杆召回。向西短跳，再拉动拉杆。'],
+    [outbound, 0, west, east, 39.8119, 0, '下层井口南侧拉杆召回。出现操作提示后拉动拉杆。'],
+    [outbound, 1, hall, foot, -111.9799, 1085.5, '上层西侧拉杆召回。停稳后踩踏板。'],
+  ]) {
+    const link = {kind: 'event_lift', forward: true, reverse: false, meters: 0, rise, offsetY};
+    const check = (value, detail = cue) => checkPassageStep(key, i, value, detail, start, end);
+    check(link);
+    assert.throws(() => check({...link, offsetY: offsetY + 1}));
+    assert.throws(() => check({...link, rise: -rise}));
+    assert.throws(() => check(link, cue.replace(/东侧|西侧|北侧|南侧/, '旁边')));
   }
 });
 
@@ -274,6 +324,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.40', '1.0.0-alpha.39', '1.0.0-alpha.38'],
     ['1.0.0-alpha.41', '1.0.0-alpha.40', '1.0.0-alpha.39'],
     ['1.0.0-alpha.42', '1.0.0-alpha.41', '1.0.0-alpha.40'],
+    ['1.0.0-alpha.43', '1.0.0-alpha.42', '1.0.0-alpha.41'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

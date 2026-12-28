@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cave, longTrips, missing} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, longTrips, missing, tripsFor} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 
 // A web-only update shares its data pin with the previous player. Only the signed-off
 // earlier web files may omit the overview.
@@ -9,8 +9,7 @@ const original = (version, webDigest) => version === '1.0.0-alpha.32' && webDige
 const tower = longTrips[2];
 
 const from = longTrips[1].from;
-const trips = [
-  ...longTrips,
+const others = [
   {from, to: 'grace_church_of_plague', names: ['安歇教堂', '腐败病教堂'], outward: [18, 4]},
   {from, to: 'grace_freezing_lake', names: ['安歇教堂', '结冰湖']},
   {from, to: 'grace_castle_sol_rooftop', names: ['安歇教堂', '索尔城（屋顶）'], gate: 'flag:1051570800'},
@@ -47,6 +46,26 @@ function additional(version) {
   return ['1.0.0-alpha.34', '1.0.0-alpha.35'].includes(version) ? dense : [...dense, tunnel];
 }
 
+// Both new walks contribute five polylines. Keep the original expectations for earlier bundles.
+// 经过大道旁露台的两段步行共增加五条折线。旧发行包仍按原来的轨迹检查。
+const bridge = new Map([
+  [longTrips[1].to, {spans: 16, points: 856, rows: [4, 6]}],
+  [tower.to, {spans: 32, points: 1811, rows: [4, 6, 14, 16, 17]}],
+  [others[0].to, {spans: 39, points: 2525, rows: [4, 6, 14]}],
+  [cave.to, {spans: 42, points: 2552, rows: [4, 6, 14, 23]}],
+  [tunnel.to, {spans: 43, points: 2409, rows: [4, 6, 14]}],
+]);
+
+function overviewTrips(version) {
+  const cases = [...tripsFor(version), ...others, ...additional(version)];
+  return cases.map((trip, index) => {
+    const fresh = version === '1.0.0-alpha.43' && trip.from === from && bridge.get(trip.to);
+    const drawing = fresh || trip.drawing || expected[index];
+    const outward = fresh && index >= longTrips.length ? [trip.outward[0] + 2, drawing.rows.length] : trip.outward;
+    return {...trip, outward, drawing, visit: Boolean(trip.drawing), tower: trip.to === tower.to};
+  });
+}
+
 // The lift has two instructions on the departure layer and no traced or dotted span.
 // 出口井升降机的两条文字指引都在出发层，换层处没有实线或虚线。
 const upper = 'grace_deep_siofra_well', lower = 'grace_siofra_river_below_the_well';
@@ -71,7 +90,7 @@ const referenceTrips = version => ['1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-al
   .includes(version) ? [] : references;
 
 export function verifyOverviews(records, version, webDigest) {
-  const drawings = [...expected, ...[...additional(version), ...referenceTrips(version)].map(trip => trip.drawing)];
+  const drawings = [...overviewTrips(version), ...referenceTrips(version)].map(trip => trip.drawing);
   assert.deepEqual(records, original(version, webDigest) ? undefined : drawings);
 }
 
@@ -284,8 +303,8 @@ async function checkUnlockedView(page) {
 export async function checkOverviews(open, url, version, webDigest) {
   const legacy = original(version, webDigest);
   const results = [];
-  for (const [index, trip] of [...trips, ...additional(version)].entries()) {
-    if (legacy && trip !== tower) continue;
+  for (const trip of overviewTrips(version)) {
+    if (legacy && !trip.tower) continue;
     const page = await open(trip.layer ? {width: 320, height: 640} : {width: 390, height: 844});
     try {
       if (!legacy) await page.addInitScript(observeLines);
@@ -299,7 +318,7 @@ export async function checkOverviews(open, url, version, webDigest) {
       await panel.locator('.grace-travel').waitFor();
       assert.deepEqual(await panel.locator('.itinerary strong,.itinerary h1').allInnerTexts(), trip.names);
       const block = panel.locator('.waypoints');
-      const ref = trip.drawing ?? expected[index];
+      const ref = trip.drawing;
       if (trip.outward) {
         await block.and(page.locator('[data-overview="ready"]')).waitFor();
         const walks = await block.locator('[data-action="travel-walk"]').count();
@@ -307,7 +326,7 @@ export async function checkOverviews(open, url, version, webDigest) {
         assert.deepEqual([walks, texts.length], trip.outward);
         assert(texts.every(text => text.trim().length > 0));
         assert.match(await block.locator('.passage-text').innerText(), /虚线.*方向/);
-        if (trip === tower) assert.match(texts.at(-1), /卡利亚颠倒像/);
+        if (trip.tower) assert.match(texts.at(-1), /卡利亚颠倒像/);
       } else if (trip.outward === null) {
         await panel.locator('.callout.warn').filter({hasText: /尚未收录通往|暂未收录从/}).first().waitFor();
         assert.equal(await panel.locator('.waypoints,[data-action="travel-walk"]').count(), 0);
@@ -317,7 +336,7 @@ export async function checkOverviews(open, url, version, webDigest) {
       assert.equal(await panel.locator('[data-action="destination"]').count(), Number(!trip.gate && trip.outward === undefined));
       assert.equal(await panel.locator('[data-action="step"]').count(), 0);
       results.push(await drawing(page, ref, trip.layer));
-      if (trip.drawing) {
+      if (trip.visit) {
         await visitDirections(page, block, ref.rows);
         await drawing(page, ref, trip.layer);
       }
@@ -326,7 +345,7 @@ export async function checkOverviews(open, url, version, webDigest) {
         await panel.locator('[data-action="destination"]').waitFor();
         await drawing(page, ref);
       }
-      if (trip === tower) {
+      if (trip.tower) {
         await visitDirections(page, block, ref.rows);
         await drawing(page, ref);
         await checkUnlockedView(page);

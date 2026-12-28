@@ -6,7 +6,7 @@ import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/prog
 import {checkpoint, checkpointRoutes} from '../取物地点步行/检查站铁门.mjs';
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
-import {checkTravel, checkWaypoints} from './途经地点.mjs';
+import {bridgeGates, checkTravel, checkWaypoints} from './途经地点.mjs';
 import {cave, caveReference, tripsFor} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
@@ -345,10 +345,13 @@ report.unlocated = catalog.graces.filter(g => !g.position).map(g => g.id);
 report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget, programVersion);
 report.neighbours = neighbours();
 const scenarios = new Map([['', new Set()]]);
-if (programVersion === '1.0.0-alpha.42') {
+if (['1.0.0-alpha.42', '1.0.0-alpha.43'].includes(programVersion)) {
   await checkpointRoutes(book, sites);
   const former = new Set(seals);
-  assert(former.delete(checkpoint) && former.size === 35);
+  if (programVersion === '1.0.0-alpha.43') {
+    for (const key of bridgeGates) assert(former.delete(key), key);
+    assert.equal(former.size, 36);
+  } else assert(former.delete(checkpoint) && former.size === 35);
   scenarios.set('-previous', former);
 }
 if (seals.size) scenarios.set('-open', seals);

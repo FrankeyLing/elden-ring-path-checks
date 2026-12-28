@@ -189,6 +189,15 @@ const verifiedLadders = {
   evidence: '0bcdabda20083caf585971fd3f1492f55aed0a15c6601bc0422987e7f0f06581',
 };
 const surveys = {
+  '1.0.0-alpha.43': {
+    tool: '1.0.0-alpha.42', routes: [makar, ...crossings, ...roads], edges: 136, directions: 194, landmarks: 11,
+    complete: 'ed65df0359134b5c9317e42b372af9f5aed540bc03528d286abcefd893cdaf26',
+    references: '5d58ecf327a742ea5b7079fe752769b7a3423ac727345e2f034877ab87f04a71',
+    restrictions: '6071dfaf3e9b69c738d3acda53008787177f9bf037819cbd94a811e6ae80a9d6',
+    notices: [50, 'abcadb9558522e9417f38015c994667f5f696f0299e0cfabd74197e1c29f4bd8'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.42': {
     tool: '1.0.0-alpha.41', routes: [makar, ...crossings, ...roads], edges: 136, directions: 196, landmarks: 11,
     complete: '8519ebdf8bec6a61a02bc370ca975c5c12547c479c0ccd3d501748c985bae1b4',
@@ -439,9 +448,60 @@ const surveyedSeams = new Map([
   ['grace-3a6742738fa4ab', [-998, -178, -65]],
 ]);
 
+// Both controls use the tower frame, even when the approach starts on the outdoor map.
+// 即使玩家从室外进入圆厅，两根召梯拉杆也都使用塔内坐标。
+const towerLevers = new Map([
+  [34141512, [450.3851, -81.5, -198.4473]],
+  [34141511, [435.8819, 30.5, -198.0409]],
+]);
+
+function towerControl(ascend) {
+  const recall = towerLevers.get(ascend ? 34141512 : 34141511);
+  return ascend ? {kind: 'towerLift', recall} : {kind: 'towerLift', recall, ascend: false};
+}
+
+function checkTowerProjection(current, original, tiles, toolVersion, label) {
+  // Earlier editions only served the ascent. A new recording must state the direction explicitly.
+  // 早期版本仅收录上行。新版原件必须写明方向。
+  const legacy = /^1\.0\.0-alpha\.(?:2[2-9]|3\d|4[01])$/.test(toolVersion);
+  const ascend = legacy && !Object.hasOwn(original, 'ascend') ? true : original.ascend;
+  assert.equal(typeof ascend, 'boolean', label);
+  if (legacy) assert(ascend, label);
+  const approach = ['m60_47_51_00', 'm34_14_00_00'];
+  assert.deepEqual(tiles, ascend ? approach : approach.reverse(), label);
+  checkUniqueKeys(original.levers.map(row => row.entity), towerLevers.keys(), label);
+  for (const {entity, point} of original.levers) assert.deepEqual(point, towerLevers.get(entity), label);
+  assert.deepEqual(current, towerControl(ascend), label);
+}
+
+// The east bridge joins two lifts. Directions refer to the departure side of each ride.
+// 王城东桥的两端各有一部升降机。每次召梯都要核对玩家所在的楼层。
+function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
+  assert.equal(cue, gap.detail, label);
+  if (tower) {
+    assert.deepEqual(gap.mechanism, towerControl(up), label);
+    assert.equal(action, up ? '乘升降机上行约 112 米' : '乘升降机下行约 112 米', label);
+    assert.match(exit, up ? /上层.*西北.*王城/ : /下层.*台阶.*禁域/, label);
+  } else {
+    assert.deepEqual(gap.mechanism, {kind: 'royalLift'}, label);
+    assert.equal(action, up ? '乘升降机上行约 39 米' : '乘升降机下行约 39 米', label);
+    assert.match(exit, up ? /到顶.*向东短跳.*长桥/ : /到底.*向西.*双扇门.*露台/, label);
+  }
+}
+
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-1a0ed1abcaaef2', {floors: ['m60', 'm34_14_00_00', 'm11_00_00_00'], tower: 0,
+    shift: [-11664.679, -1085.5, -13319.436], steps: [
+      ['event_lift', [-53925, 1119799, 89024], /下层东侧.*拉杆.*停稳.*踏板/],
+      ['event_lift', [-220000, -398119, 0], /上层.*井口北侧.*拉杆.*向西短跳.*拉动/],
+    ]}],
+  ['grace-e2c4e7dd1cc733', {floors: ['m11_00_00_00', 'm34_14_00_00', 'm60'], tower: 1,
+    shift: [11664.679, 1085.5, 13319.436], steps: [
+      ['event_lift', [220000, 398119, 0], /下层.*井口南侧.*拉杆.*操作提示.*拉动/],
+      ['event_lift', [53925, -1119799, -89024], /上层西侧.*拉杆.*停稳.*踏板/],
+    ]}],
   ['grace-3fcfa9d8593b75', {floors: ['m12_07_00_00', 'm12_07_00_00', 'm12_07_00_00', 'm12_02_00_00', 'm12_02_00_00'], steps: [
     ['native_transfer', [14871, -17908, -2293], /两块地面.*检查脚下/, /东略偏南.*一米半.*一米八.*落下/],
     ['native_transfer', [7631, -31831, -4930], /向下.*单向.*落点/, /东南.*三米.*一米.*落下/],
@@ -554,12 +614,15 @@ export function checkCoastalStops({parts, guide}) {
 }
 
 export function checkPassageStep(id, index, link, detail, end, start) {
-  const steps = id === coastId ? coast : movements.get(id).steps;
+  const movement = movements.get(id);
+  const steps = id === coastId ? coast : movement.steps;
   const [kind, delta, cue] = steps[index];
+  const shift = movement?.tower === index ? movement.shift : [0, 0, 0];
   assert.equal(link.kind, kind, id);
   assert(link.forward && !link.reverse && link.meters === 0, id);
   assert.equal(link.rise, delta[1] / 10000, id);
-  assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis]) * 10000)), delta, id);
+  assert.equal(link.offsetY ?? 0, shift[1], id);
+  assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis] - shift[axis]) * 10000)), delta, id);
   assert.match(detail, cue, id);
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/, id);
 }
@@ -635,13 +698,17 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
       if (link.kind === 'event_lift') {
         // The survey describes the call lever. The player step specifies which landing to leave.
         // 接缝记录给出召梯位置，行程步骤写明上下行方向和离开平台的方向。
-        assert.equal(gap.mechanism?.kind, 'lift', label);
         const transfer = walk.guide.steps.filter(step => step[0] === i && step.at(-1) === '衔接');
         assert.equal(transfer.length, 1, label);
         const [, , , action, cue, exit] = transfer[0];
-        assert.equal(action, link.rise > 0 ? '乘升降机上行约 20 米' : '乘升降机下行约 20 米', label);
-        assert.match(cue, /西北侧.*拉杆.*停稳.*踏板/, label);
-        assert.match(exit, link.rise > 0 ? /上层.*西南/ : /下层.*东北/, label);
+        if (movement.tower !== undefined) {
+          checkBridgeLift(gap, movement.tower === i, link.rise > 0, action, cue, exit, label);
+        } else {
+          assert.equal(gap.mechanism?.kind, 'lift', label);
+          assert.equal(action, link.rise > 0 ? '乘升降机上行约 20 米' : '乘升降机下行约 20 米', label);
+          assert.match(cue, /西北侧.*拉杆.*停稳.*踏板/, label);
+          assert.match(exit, link.rise > 0 ? /上层.*西南/ : /下层.*东北/, label);
+        }
       }
       return checkPassageStep(id, i, link, gap.detail, end, start);
     }
@@ -814,15 +881,13 @@ export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
   if (stop) fields(value.receipt.bridgeStop, stop, ['grace'], key + '.bridgeStop');
   const gaps = landing?.gaps ?? (hasWyndhamSeal(toolVersion) && key === 'walk-60c5cd005a7a20' ?
     catacombGaps(receipt.gaps) : receipt.gaps ?? []);
-  parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label) => {
+  parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label, i) => {
     fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
     if (!b.mechanism) return;
-    const lift = frames && b.mechanism.kind === 'towerLift';
-    fields(a.mechanism, b.mechanism, ['kind', 'flag', 'stoneswordKeys'], label + '.mechanism', lift ? ['recall'] : []);
-    if (lift) {
-      const lever = b.mechanism.levers.find(row => row.entity === 34141512);
-      assert.deepEqual(a.mechanism.recall, lever.point, label + '.lowerLever');
+    if (frames && b.mechanism.kind === 'towerLift') {
+      return checkTowerProjection(a.mechanism, b.mechanism, receipt.partMaps.slice(i, i + 2), toolVersion, label);
     }
+    fields(a.mechanism, b.mechanism, ['kind', 'flag', 'stoneswordKeys'], label + '.mechanism');
   });
   return landing?.counts;
 }
