@@ -96,6 +96,13 @@ const surveyed = new Map([
   [journey(tunnel), {spans: 49, points: 2670}],
 ]);
 
+// Verified vertices added at the arch, study, chasm and tunnel approaches.
+// 按大拱门、书斋、裂谷与坑道两端复核过的步点数检查实线。
+const extended = new Map([
+  [journey(longTrips[0]), 1057], [journey(longTrips[1]), 1119], [journey(tower), 2158],
+  [journey(others[0]), 2802], [journey(dense[0]), 2880], [journey(tunnel), 2686],
+]);
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
   // Surveyed ends contribute 31 + 35 vertices to the rampart and 25 + 5 + 68 to the garden.
@@ -140,10 +147,14 @@ function overviewTrips(version) {
   return trips.map(trip => {
     // The keep's outbound lift replaces direction 8. Later legs keep their route indices.
     // 幽影城出城升降机取代下标 8 的文字路标，后续路段下标不变。
+    if (hasMixedRoutes(version, 56) && trip.to === dense[1].to)
+      return {...trip, outward: [19, 4], drawing: {spans: 85, points: 2682, rows: [0, 3, 13, 17]}};
     if (hasMixedRoutes(version, 55) && trip.to === dense[1].to)
       return {...trip, outward: [18, 5], drawing: {spans: 85, points: 2444, rows: [0, 3, 11, 13, 17]}};
     const extra = surveyed.get(journey(trip));
-    return extra ? {...trip, drawing: {...trip.drawing, ...extra}} : trip;
+    if (!extra) return trip;
+    const points = hasMixedRoutes(version, 56) ? extended.get(journey(trip)) : undefined;
+    return {...trip, drawing: {...trip.drawing, ...extra, points: points ?? extra.points}};
   });
 }
 
@@ -186,7 +197,7 @@ export function verifyOverviews(records, version, webDigest) {
 
 // Observe completed canvas strokes without replacing the player's projection or drawing.
 // 只记录画布实际描出的路径，投影与绘图仍由玩家页面完成。
-function observeLines() {
+export function observeLines() {
   const counts = new WeakMap();
   const line = Path2D.prototype.lineTo;
   Path2D.prototype.lineTo = function(...args) {
@@ -195,11 +206,12 @@ function observeLines() {
   };
   const context = CanvasRenderingContext2D.prototype;
   const {clearRect, stroke} = context;
-  let gold = [], dotted = [];
+  let gold = [], dotted = [], active = [];
   context.clearRect = function(...args) {
     if (this.canvas.matches('.erm-map canvas')) {
       gold = [];
       dotted = [];
+      active = [];
     }
     return clearRect.apply(this, args);
   };
@@ -209,10 +221,11 @@ function observeLines() {
     if (size && this.canvas.matches('.erm-map canvas')) {
       if (this.strokeStyle === '#ffe498' && !this.getLineDash().length) gold.push(size);
       if (this.strokeStyle === '#91e4dc' && this.getLineDash().length) dotted.push(size);
+      if (this.strokeStyle === '#89f4da' && !this.getLineDash().length) active.push(size);
     }
     return result;
   };
-  globalThis.observedPaths = () => ({gold, dotted});
+  globalThis.observedPaths = (includeActive = false) => includeActive ? {gold, dotted, active} : {gold, dotted};
 }
 
 async function drawing(page, reference, layer = 'M00', dashed = reference.rows.length) {
@@ -456,13 +469,14 @@ export async function checkOverviews(open, url, version, webDigest) {
         assert.deepEqual([walks, texts.length], trip.outward);
         assert(texts.every(text => text.trim().length > 0));
         assert.match(await block.locator('.passage-text').innerText(), /虚线.*方向/);
+        const measured = hasMixedRoutes(version, 56);
         if (trip.tower) {
           assert.match(texts.at(-1), /卡利亚颠倒像/);
           if (hasMixedRoutes(version, 53)) {
-            await checkEnds(page, block, 4, '大拱门南侧的碎石坡', '火焰主教驻守的山口');
+            await checkEnds(page, block, 4, measured ? '大拱门南侧的碎石坡下方' : '大拱门南侧的碎石坡', '火焰主教驻守的山口');
             await checkEnds(page, block, 14, '升降机上层东北侧的坡脚', null);
             await checkEnds(page, block, 16, '书斋北侧的岔路', '书斋北门内侧');
-            await checkEnds(page, block, 17, '倒置书斋的空井口', '书斋东门外的石阶');
+            await checkEnds(page, block, 17, '倒置书斋的空井口', measured ? '书斋东门外的落脚处' : '书斋东门外的石阶');
           } else if (ref.spans === 37) {
             const notes = await block.locator('.trail-note').allInnerTexts();
             assert.equal(notes.length, 2);
@@ -471,16 +485,20 @@ export async function checkOverviews(open, url, version, webDigest) {
           }
         }
         if (hasMixedRoutes(version, 53) && trip.to === dense[1].to) {
-          await checkEnds(page, block, 0, '波尼监牢洞口内侧', '波尼监牢出口东侧的山路');
+          await checkEnds(page, block, 0, '波尼监牢洞口内侧', measured ? '波尼监牢洞口外的山路' : '波尼监牢出口东侧的山路');
           if (hasMixedRoutes(version, 55)) {
             const lift = block.locator('li[data-leg="8"] [data-action="travel-walk"]');
             assert.equal(await lift.getAttribute('data-from'), 'grace_shadow_keep_main_gate');
             assert.equal(await lift.getAttribute('data-to'), 'grace_scadu_altus_highroad_cross');
             assert.equal(await block.locator('.passage-condition').filter({hasText: /正门已打开.*升降机已启用/}).count(), 1);
-            await checkEnds(page, block, 3, '隧道东南侧的土坡', '教区入口东侧的石阶上端');
-            await checkEnds(page, block, 11, '城主房间东侧的过道口', '恩希斯城门外的岔路');
-            await checkEnds(page, block, 13, '大螃蟹出没的水潭西岸', '水潭西南侧通往洞窟的岩坡');
-            await checkEnds(page, block, 17, '大洞北侧登上半岛的陡坡下方', '大洞底部最后一跳的落脚处');
+            if (measured) {
+              const door = block.locator('li[data-leg="11"] [data-action="travel-walk"]');
+              assert.equal(await door.getAttribute('data-from'), 'grace_castle_lord_chamber');
+              assert.equal(await door.getAttribute('data-to'), 'grace_castle_ensis_checkpoint');
+            } else await checkEnds(page, block, 11, '城主房间东侧的过道口', '恩希斯城门外的岔路');
+            await checkEnds(page, block, 3, measured ? '教区大道隧道口外的土坡' : '隧道东南侧的土坡', '教区入口东侧的石阶上端');
+            await checkEnds(page, block, 13, measured ? '水潭西侧的岩坡' : '大螃蟹出没的水潭西岸', '水潭西南侧通往洞窟的岩坡');
+            await checkEnds(page, block, 17, measured ? '大洞北侧半岛的陡坡上方' : '大洞北侧登上半岛的陡坡下方', '大洞底部最后一跳的落脚处');
           } else {
             await checkEnds(page, block, 8, '幽影城正门升降机上层的门廊', '幽影城正门南侧的上坡尽头');
           }

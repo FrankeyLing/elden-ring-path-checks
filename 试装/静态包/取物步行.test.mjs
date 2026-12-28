@@ -45,6 +45,87 @@ test('two pickup sites can share a route only under the reviewed source and orig
   }
 });
 
+test('火山官邸的十二条改道须各自核对取物点和新里程，即使多条路线等长', async () => {
+  const manor = 'grace_volcano_manor_entrance';
+  // Five routes end at 125 metres. Match each pickup by identity before comparing distances.
+  // 五条路线都是 125 米，须先按编号区分取物点，再逐项核对里程。
+  const distances = [[66, 82], [56, 125], [56, 125], [55, 56], [62, 77], [26, 163],
+    [42, 147], [62, 76], [56, 125], [57, 125], [65, 81], [56, 125]];
+  const catalog = column => ({sources: [{sourceId: 'manor', sites: distances.map((row, i) => ({
+    siteId: 'site-' + i, position: {layer: 'M00'},
+    access: {level: 'walk', origin: manor, routeId: 'walk-' + i, meters: row[column]},
+  }))}]});
+  const before = catalog(0), current = catalog(1);
+  const bindings = Object.fromEntries(distances.map(([, meters], i) =>
+    ['site-' + i, ['manor', 'walk-' + i, manor, meters]]).sort(([a], [b]) => a.localeCompare(b)));
+  const review = {sites: 12, routes: 12, rerouted: 12, bindings: await hash(bindings)};
+  const pickups = new Map();
+  assert.deepEqual(await reviewPickupSites(current, before, review, pickups), before);
+  assert.deepEqual(current, catalog(1));
+  for (const [i, [, meters]] of distances.entries()) {
+    assert.deepEqual(pickups.get('walk-' + i), {origin: manor, meters, rerouted: true});
+  }
+  for (const mutate of [
+    sites => sites[1].access.routeId = sites[2].access.routeId,
+    sites => sites[2].access.origin = 'another-grace',
+    sites => sites[3].access.meters = distances[3][0],
+    sites => sites[5].access.meters++,
+  ]) {
+    const changed = structuredClone(current);
+    mutate(changed.sources[0].sites);
+    await assert.rejects(reviewPickupSites(changed, before, review, new Map()));
+  }
+  await assert.rejects(reviewPickupSites(current, before, {...review, rerouted: 11}, new Map()), /rerouted pickups/);
+});
+
+test('绕过封墙后，去程与返程都须覆盖新路线，保留两端站位及双向许可', () => {
+  const manor = 'grace_volcano_manor_entrance';
+  const path = (length, labels) => ({length, labels, steps: labels.map((name, i) => [0, i, 0, name])});
+  const walk = {
+    id: key, origin: manor, receipt: {gaps: []},
+    parts: [{points: [[0, 0, 0], [0, 0, 2], [3, 0, 2], [3, 0, 0]]}],
+    guide: {...path(7, ['赐福', '向东', '向南', '取物点']), levels: [0], relief: 0},
+    retrace: path(7, ['起点', '向西', '向南', '赐福']),
+  };
+  const source = {
+    id: key, origin: manor, receipt: {gaps: []},
+    parts: [{points: [[0, 0, 0], [3, 0, 0]], faces: [['n16_00_00_00.hkx', 1]]}],
+    guide: path(3, ['赐福', '取物点']), retrace: path(3, ['起点', '赐福']),
+  };
+  const proof = {routeId: key, canDepart: true, links: [],
+    parts: [{floor: 'm16_00_00_00', reverse: true, anchors: ['start', 'west', 'east', 'end']}]};
+  const approval = {origin: manor, meters: 7, rerouted: true, proof};
+  const check = row => checkTrace(row.walk, row.source, {}, row.approval);
+  const row = {walk, source, approval};
+  assert.deepEqual(check(row), {rebuilt: 1, jumps: 0, seams: 0});
+  for (const mutate of [
+    r => delete r.approval.rerouted,
+    r => delete r.source.retrace,
+    r => r.source.receipt.gaps.push({reason: 'map_edge'}),
+    r => r.walk.retrace = r.source.retrace,
+    r => r.walk.retrace.length = 3,
+    r => r.walk.retrace.labels.pop(),
+    r => r.walk.retrace.labels = '甲乙丙丁',
+    r => r.walk.retrace.steps[0][1] = 1,
+    r => r.walk.retrace.steps[1][0] = 1,
+    r => r.walk.retrace.steps[1][1] = 1.5,
+    r => r.walk.retrace.steps[2][1] = 1,
+    r => r.walk.retrace.steps[2][1] = 0,
+    r => r.walk.retrace.steps.at(-1)[1] = 2,
+    r => r.walk.retrace.extra = true,
+    r => r.walk.parts[0].points[0][0] += .01,
+    r => r.walk.parts[0].points.at(-1)[2] += .01,
+    r => r.approval.proof.canDepart = false,
+    r => r.approval.proof.parts[0].reverse = false,
+    r => r.approval.proof.parts[0].anchors.pop(),
+    r => r.approval.proof.parts[0].floor = 'm60',
+  ]) {
+    const changed = structuredClone(row);
+    mutate(changed);
+    assert.throws(() => check(changed), String(mutate));
+  }
+});
+
 function fixture(kind) {
   const jump = kind === 'native_transfer';
   const detail = jump ? '向下跳到岩台。' : '沿石路走。';
@@ -62,6 +143,33 @@ function fixture(kind) {
     links: [{kind, rise: y, reverse: !jump, forward: true, meters: 0}]};
   return {walk, source, approval: {origin, meters: 6, proof}};
 }
+
+test('移送罪人之路的指引须从新站位量到向西转弯处', () => {
+  const row = fixture('map_edge');
+  const {walk, source, approval} = row;
+  walk.origin = source.origin = approval.origin = 'grace_altus_plateau_mt_gelmir_road_of_iniquity';
+  source.receipt.gaps[0].detail = '转向北沿坡走约 9 米。';
+  const detail = '往西走到平缓的岩面，转向北沿坡走约 10 米。接近前方的岩壁时向西拐。';
+  walk.receipt.gaps[0].detail = walk.guide.steps[1][4] = detail;
+  walk.parts[1].points = [[2.9793, .0286, .0483], [3, 0, 10], [1, 0, 10]];
+  source.parts[1].points[1] = [1, 0, 10];
+  walk.guide.steps[3][1] = 2;
+  approval.proof.parts[1].anchors.push('c');
+  approval.proof.links[0].rise = .0286;
+  walk.guide.length = approval.meters = 15;
+  const check = r => checkTrace(r.walk, r.source, {}, r.approval);
+  assert.deepEqual(check(row), {rebuilt: 1, jumps: 0, seams: 1});
+  for (const mutate of [
+    r => r.walk.parts[1].points[0][0] += .001,
+    r => r.walk.parts[1].points[1][2] *= -1,
+    r => r.walk.parts[1].points[2][0] = r.source.parts[1].points[1][0] = 5,
+    r => r.walk.guide.steps[1][4] = r.walk.receipt.gaps[0].detail = r.source.receipt.gaps[0].detail,
+  ]) {
+    const changed = structuredClone(row);
+    mutate(changed);
+    assert.throws(() => check(changed));
+  }
+});
 
 test('城前镇的取物路线须保留向东下跳的落脚点和单向提示', () => {
   const row = fixture('native_transfer');

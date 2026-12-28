@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
+  checkCastlePassages,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
@@ -23,6 +24,67 @@ test('幽影城入城过门再乘梯，出城时动作顺序和位移方向都�
       assert.throws(() => checkPassageStep(id, i, link, detail, from, [to[0] + .0001, ...to.slice(1)]));
       assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, from, to));
     }
+  }
+});
+
+test('塔之镇往返各有三次跳阶，正门两侧等高，跨图时不能沿原动作返回', () => {
+  const steps = [
+    ['map_edge', [11500.6197, 432.72, 11044.8603]],
+    ['native_transfer', [-1.3818, .912, -1.5022]],
+    ['native_transfer', [1.5244, -1.029, 1.4169]],
+    ['native_transfer', [1.5188, .9314, 1.3934]],
+  ];
+  for (const sign of [1, -1]) {
+    const id = sign > 0 ? 'grace-2ce404efa5602e' : 'grace-74dd7321e06b30';
+    for (const [i, [kind, delta]] of steps.entries()) {
+      const index = sign > 0 ? i : 3 - i;
+      const end = delta.map(n => n * sign);
+      const link = {kind, rise: i ? end[1] : -0, reverse: i !== 0, forward: true, meters: 0};
+      if (!i) link.offsetY = end[1];
+      const door = sign > 0 ? '确认大门已经打开，走出门到长阶上方' : '面朝西北，在大门正中推开双扇门后走进通道';
+      const cue = i ? (link.rise > 0 ? '站稳后跳上约 1 米高的台阶' : '下方约 1 米处有平台，跳下') : door;
+      const check = (edge, text, target) => checkPassageStep(id, index, edge, text, [0, 0, 0], target);
+      check(link, cue, end);
+      assert.throws(() => check({...link, reverse: !link.reverse}, cue, end));
+      assert.throws(() => check(link, cue, [end[0], end[1], end[2] + .0001]));
+      assert.throws(() => check(link, '朝前走', end));
+      if (!i) assert.throws(() => check({...link, offsetY: 0}, cue, end));
+    }
+  }
+});
+
+test('恩希斯城两层候梯点相距约八米，升降机行程三十三米', () => {
+  for (const [id, sign] of [['grace-3ca49406d9db1a', 1], ['grace-3862f1d7e83d6e', -1]]) {
+    const link = {kind: 'event_lift', rise: 33 * sign, forward: true, reverse: false, meters: 0};
+    const cue = '升降机离这里约 4 米。平台不在本层时，请先拉动旁边的拉杆。';
+    const check = (edge, z) => checkPassageStep(id, 0, edge, cue, [0, 0, 0], [.7007 * sign, 33 * sign, z]);
+    check(link, 8.0094 * sign);
+    assert.throws(() => check({...link, reverse: true}, 8.0094 * sign));
+    assert.throws(() => check(link, -8.0094 * sign));
+    assert.throws(() => check({...link, rise: -33 * sign}, 8.0094 * sign));
+  }
+});
+
+test('恩希斯城往返都经过两道门，塔之镇从长阶一侧能直接推门进镇', () => {
+  const cross = 'grace_shadow_realm_main_gate_cross', town = 'grace_belurat_tower_settlement';
+  const post = 'grace_castle_ensis_checkpoint', chamber = 'grace_castle_lord_chamber';
+  const up = 'grace-3ca49406d9db1a', down = 'grace-3862f1d7e83d6e';
+  const inside = 'grace-74dd7321e06b30', outside = 'grace-2ce404efa5602e';
+  const book = {pairs: {[cross]: {[town]: inside}, [town]: {[cross]: outside}, [post]: {[chamber]: up}, [chamber]: {[post]: down}},
+    restrictions: {gates: {[up]: ['flag:2047448500', 'flag:2047448540'], [down]: ['flag:2047448500', 'flag:2047448540'],
+      [outside]: ['flag:20000542']}}, waypoints: {directions: []}};
+  checkCastlePassages(book);
+  for (const change of [
+    b => b.restrictions.gates[up].shift(),
+    b => b.restrictions.gates[down].pop(),
+    b => delete b.restrictions.gates[outside],
+    b => b.restrictions.gates[inside] = ['flag:20000542'],
+    b => b.waypoints.directions.push([town, cross]),
+    b => b.pairs[post][chamber] = down,
+  ]) {
+    const changed = structuredClone(book);
+    change(changed);
+    assert.throws(() => checkCastlePassages(changed));
   }
 });
 

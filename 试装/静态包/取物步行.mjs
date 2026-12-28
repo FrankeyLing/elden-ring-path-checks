@@ -4,6 +4,7 @@ import {digest} from '@elden-ring-path/program/release';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const castleFront = 'grace_castle_front';
+const roadOfIniquity = 'grace_altus_plateau_mt_gelmir_road_of_iniquity';
 
 async function reconcile(rows, count, expected, label) {
   assert.equal(rows.size, count, label);
@@ -14,14 +15,16 @@ async function reconcile(rows, count, expected, label) {
 // Keep the original catalog intact. A single walk may serve multiple rewards at one stance.
 // 保留完整目录。同一取物站位上的多件奖励可能共用一条路线。
 export async function reviewPickupSites(current, original, review, pickups) {
-  let shadow = 0;
+  let shadow = 0, rerouted = 0;
   const previous = new Map(original.sources.map(source => [source.sourceId, source]));
   const bindings = new Map();
   const sources = current.sources.map(source => {
     const sites = new Map(previous.get(source.sourceId).sites.map(site => [site.siteId, site.access]));
     return {...source, sites: source.sites.map(site => {
       const before = sites.get(site.siteId);
-      if (before?.level !== 'recorded' || site.access.level !== 'walk') return site;
+      const replacement = before?.level === 'walk' && before.meters !== site.access.meters;
+      if (site.access.level !== 'walk' || (!replacement && before?.level !== 'recorded')) return site;
+      if (replacement) rerouted++;
       const {routeId, origin} = before;
       const {meters} = site.access;
       assert.match(routeId, /^walk-/);
@@ -31,13 +34,15 @@ export async function reviewPickupSites(current, original, review, pickups) {
       assert.deepEqual(site.access, {...before, level: 'walk', meters}, routeId);
       assert(!bindings.has(site.siteId), site.siteId);
       bindings.set(site.siteId, [source.sourceId, routeId, origin, meters]);
-      if (pickups.has(routeId)) assert.deepEqual(pickups.get(routeId), {origin, meters}, routeId);
-      else pickups.set(routeId, {origin, meters});
+      const record = replacement ? {origin, meters, rerouted: true} : {origin, meters};
+      if (pickups.has(routeId)) assert.deepEqual(pickups.get(routeId), record, routeId);
+      else pickups.set(routeId, record);
       return {...site, access: before};
     })};
   });
   await reconcile(bindings, review.sites, review.bindings, 'pickup sites');
   assert.equal(shadow, review.shadow ?? 0, 'shadow pickups');
+  assert.equal(rerouted, review.rerouted ?? 0, 'rerouted pickups');
   assert.equal(pickups.size, review.routes, 'pickup routes');
   return {...current, sources};
 }
@@ -66,16 +71,36 @@ const ladderDescents = new Map([
     ['m35_00_00_00', [7071, -99997, -7071], '朝东南站好']],
 ]);
 
-export function checkPickupLanding(walk, source, {origin, meters, proof}) {
+// A replacement may move the corridor, but must still serve the same two endpoints both ways.
+// 改道可以绕过封墙，起终点和双向通行许可必须保留。
+function checkReturn(walk, source, meters) {
+  const {id, parts, retrace} = walk;
+  assert(source.retrace && parts.length === 1 && !source.receipt.gaps?.length, id);
+  assert.deepEqual(Object.keys(retrace).sort(), ['labels', 'length', 'steps'], id);
+  assert(Array.isArray(retrace.steps) && Array.isArray(retrace.labels), id);
+  assert.equal(retrace.length, meters, id);
+  assert.equal(retrace.labels.length, retrace.steps.length, id);
+  assert.equal(retrace.steps[0][1], 0, id);
+  assert.equal(retrace.steps.at(-1)[1], parts[0].points.length - 1, id);
+  let last = -1;
+  for (const [part, index] of retrace.steps) {
+    assert(part === 0 && Number.isSafeInteger(index) && index > last, id);
+    last = index;
+  }
+}
+
+export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted}) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(source.origin, origin, id);
-  assert(!receipt.crossMap && !source.retrace && !source.returnParts?.length, id);
+  assert(!receipt.crossMap && !source.returnParts?.length, id);
+  if (rerouted) checkReturn(walk, source, meters);
+  else assert(!source.retrace, id);
   assert.equal(parts.length, source.parts.length, id);
   assert.equal(proof.canDepart, true, id);
   assert.equal(parts.length, proof.parts.length, id);
   assert.equal(proof.links.length, parts.length - 1, id);
   assert.equal(receipt.gaps.length, proof.links.length, id);
-  assert.equal(source.receipt.gaps.length, proof.links.length, id);
+  assert.equal(source.receipt.gaps?.length ?? 0, proof.links.length, id);
   assert.deepEqual(parts[0].points[0], source.parts[0].points[0], id);
   assert.deepEqual(parts.at(-1).points.at(-1), source.parts.at(-1).points.at(-1), id);
   const spans = proof.parts.map(({floor, anchors, reverse}, i) => {
@@ -105,7 +130,21 @@ export function checkPickupLanding(walk, source, {origin, meters, proof}) {
     assert(Math.abs(delta[1] - link.rise) < .0001, id);
     if (reason === 'map_edge') {
       assert(link.reverse === true && Math.hypot(...delta) < .1, id);
-      assert.equal(detail, source.receipt.gaps[i].detail, id);
+      if (origin === roadOfIniquity) {
+        // The revised crossing moves the approach south along the same edge. Derive the cue from the first turn.
+        // 新站位沿原共边南移。按接缝后第一个转弯的位置复核指引。
+        assert.equal(parts.length, 2, id);
+        assert(proof.parts.every(p => p.floor === 'm60'), id);
+        assert.deepEqual(delta.map(n => Math.round(n * 10000)), [-207, 286, 483], id);
+        const [, turn, west] = parts[1].points;
+        assert(turn[2] > end[2] && west[0] < turn[0], id);
+        const meters = Math.round(Math.hypot(...turn.map((n, j) => n - end[j])));
+        assert.equal(meters, 10, id);
+        assert.match(prior.detail, /向北沿坡走约 9 米/, id);
+        assert.equal(detail, `往西走到平缓的岩面，转向北沿坡走约 ${meters} 米。接近前方的岩壁时向西拐。`, id);
+      } else {
+        assert.equal(detail, prior.detail, id);
+      }
       seams++;
     } else if (rebuiltLadder) {
       assert(ladderDescents.has(origin) && parts.length === 2 && link.reverse === false, id);

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {readTrack, trailStop} from '@elden-ring-path/program/journey';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
-import {keepSill, originalPositions} from './地图校准.mjs';
+import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding} from './取物步行.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
@@ -323,35 +324,52 @@ const slopeSurvey = {
   complete: '16492c1ef5a0d399c2eb1c16019a990caf7ae2cd72b6c3aaa97b84551f54d56d',
 };
 
+const keepSurvey = {
+  ...slopeSurvey,
+  tool: '1.0.0-alpha.54',
+  terrain: '2ceabe418f7d4649f047e9d5e426fc5db5cdd619661381de88126b6af44b3b1f',
+  edges: 129, directions: 149, approaches: 133,
+  verify: checkShadowPassages,
+  fragments: [
+    ...slopeSurvey.fragments.filter(([id]) => id !== 'walk-ade83b54fd8980'),
+    ['walk-bcac39c2d5ad4a', {
+      from: 'grace_gravesite_plain_cerulean_coast_the_fissure',
+      sha256: '994873aeed84916f45d5f7f97ec058a4664ecb90b1d07d3d3bdece57adbf9b17',
+      proof: 'ef923e57c2fa4e32942c58108645916d89ffe6ab9a5e60aed90a36a27fc0c144',
+    }],
+    ['walk-106fd14292b1a9', {
+      from: 'grace_gravesite_plain_main_ellac_river_cave',
+      sha256: 'b9e03960a1c57383bc28ddef99a6d88c99d92cabe6f1b94c3fbaffb61df5a79c',
+      proof: '5c61fd3bfcd8afc260064c510539b24e63ce6eb3f2353d40028481b8679f2430',
+    }],
+  ],
+  complete: '6f4b2f4ded9b8a656dfd192f7ee8f9479f5c647970b63a67b8dbe4b6d7c432bb',
+  references: '11f65ef8a8f0bc9876b2574e267d25ed775b477b7fb19ef3f275ffc955d87729',
+  restrictions: '141107c4e29666bc3bb61a7702594ea9e220772018d38589f18082cdc51b43d4',
+  pickups: {
+    sites: 381, routes: 380, rebuilt: 244, jumps: 91, seams: 148, ladders: 148, shadow: 114, descents: 82,
+    bindings: '3952a6c227e2edf88449a2d0a938348f7fbb17957e67473c416ccfb61d37451c',
+    evidence: '68929a126f2c58be0abc4b7b8cb20ea1999ef9e4fa2393686dc393645d403319',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.55': {
-    ...slopeSurvey,
-    tool: '1.0.0-alpha.54',
-    terrain: '2ceabe418f7d4649f047e9d5e426fc5db5cdd619661381de88126b6af44b3b1f',
-    edges: 129, directions: 149, approaches: 133,
-    verify: checkShadowPassages,
-    fragments: [
-      ...slopeSurvey.fragments.filter(([id]) => id !== 'walk-ade83b54fd8980'),
-      ['walk-bcac39c2d5ad4a', {
-        from: 'grace_gravesite_plain_cerulean_coast_the_fissure',
-        sha256: '994873aeed84916f45d5f7f97ec058a4664ecb90b1d07d3d3bdece57adbf9b17',
-        proof: 'ef923e57c2fa4e32942c58108645916d89ffe6ab9a5e60aed90a36a27fc0c144',
-      }],
-      ['walk-106fd14292b1a9', {
-        from: 'grace_gravesite_plain_main_ellac_river_cave',
-        sha256: 'b9e03960a1c57383bc28ddef99a6d88c99d92cabe6f1b94c3fbaffb61df5a79c',
-        proof: '5c61fd3bfcd8afc260064c510539b24e63ce6eb3f2353d40028481b8679f2430',
-      }],
-    ],
-    complete: '6f4b2f4ded9b8a656dfd192f7ee8f9479f5c647970b63a67b8dbe4b6d7c432bb',
-    references: '11f65ef8a8f0bc9876b2574e267d25ed775b477b7fb19ef3f275ffc955d87729',
-    restrictions: '141107c4e29666bc3bb61a7702594ea9e220772018d38589f18082cdc51b43d4',
+  '1.0.0-alpha.56': {
+    ...keepSurvey,
+    tool: '1.0.0-alpha.55',
+    directions: 144, approaches: 127, turns: 20,
+    notices: [80, '10e2aeccd6795088a086d2f064b54c7ffa7dbf8b5b806ec05dc361acaaa8ba21'],
+    fragments: extendApproaches(keepSurvey.fragments),
+    complete: 'f61ab7c436e42cef05e11dc88f27ca421b1a680aed54999b35ac607ca7a945b6',
+    restrictions: '32e619d1f87496b082c504df785a95631400948fd0c6d04eab4352742e80f063',
     pickups: {
-      sites: 381, routes: 380, rebuilt: 244, jumps: 91, seams: 148, ladders: 148, shadow: 114, descents: 82,
-      bindings: '3952a6c227e2edf88449a2d0a938348f7fbb17957e67473c416ccfb61d37451c',
-      evidence: '68929a126f2c58be0abc4b7b8cb20ea1999ef9e4fa2393686dc393645d403319',
+      sites: 454, routes: 453, rebuilt: 317, rerouted: 12,
+      jumps: 91, seams: 209, ladders: 148, shadow: 114, descents: 82,
+      bindings: '5cb6c7aa42802b91c9bcccafd29f44e16ca48e757dbed61a2c2e508512ded39c',
+      evidence: '2e90fef5bd7060c5d70e179d4b389fd90eca9a2badc8fb8dddac8bd7697c497b',
     },
   },
+  '1.0.0-alpha.55': keepSurvey,
   '1.0.0-alpha.54': slopeSurvey,
   '1.0.0-alpha.53': towerSurvey,
   '1.0.0-alpha.52': {
@@ -761,11 +779,44 @@ function keepCrossing(entering) {
     : {floors: [room, room, field], steps: [lift, gate], lifts: {0: ['乘升降机下行约 150 米', /下层.*东南短跳约 1\.3 米.*井沿/]}};
 }
 
+// Only the three steps outside Belurat allow reversal. The gate has a separate action in each direction.
+// 塔之镇只有门外的三处台阶允许折返，进出正门时要分别核对开门动作。
+function beluratCrossing(entering) {
+  const {field, room, span, shift} = beluratSill;
+  const signed = values => values.map(n => entering && n !== 0 ? -n : n);
+  const door = entering ? /西北.*大门正中.*推开双扇门.*走进/ : /确认大门已经打开.*走出门.*长阶上方/;
+  const gate = ['map_edge', signed(span), door, door, signed(shift)];
+  const stairs = [[-13818, 9120, -15022], [15244, -10290, 14169], [15188, 9314, 13934]].map(signed).map(delta => {
+    const cue = delta[1] > 0 ? /站稳.*跳上约 1 米高的台阶/ : /下方约 1 米.*平台.*跳下/;
+    return ['native_transfer', delta, cue, cue];
+  });
+  return entering
+    ? {floors: [field, field, field, field, room], belurat: true, steps: [...stairs.reverse(), gate]}
+    : {floors: [room, field, field, field, field], belurat: true, steps: [gate, ...stairs]};
+}
+
+function ensisLift(up) {
+  const call = up ? /下层.*井口西侧.*拉杆/ : /上层.*井口西侧.*拉杆/;
+  const exit = up ? /上层.*停稳.*北侧出口短跳/ : /下层.*停稳.*南侧出口短跳/;
+  return {floor: 'm61', ensis: true,
+    steps: [['event_lift', up ? [7007, 330000, 80094] : [-7007, -330000, -80094], /升降机.*4 米.*平台.*拉杆/, call]],
+    lifts: {0: [up ? '乘升降机上行约 33 米' : '乘升降机下行约 33 米', exit]}};
+}
+
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  // Subtract the chapel origin before measuring the threshold in the basin frame.
+  // 先扣除教堂场景的原点偏移，再按浅水区坐标核对门槛两端。
+  ['grace-25f5074b715623', {floors: ['m21_00_00_00', 'm61'], steps: [
+    ['encounter_gate', [11853, -2345, 30262], /台阶下方.*走出教堂/, /三次幽影树的化身.*雾墙消失/, [12466.25, 431, 12007]],
+  ]}],
   ['grace-b36198d0513e4b', keepCrossing(true)],
   ['grace-c446e7e681dd93', keepCrossing(false)],
+  ['grace-74dd7321e06b30', beluratCrossing(true)],
+  ['grace-2ce404efa5602e', beluratCrossing(false)],
+  ['grace-3ca49406d9db1a', ensisLift(true)],
+  ['grace-3862f1d7e83d6e', ensisLift(false)],
   // The first jump descends to the ridge. The second clears a higher roof from that ridge.
   // 第一次跳向低处的屋脊，第二次从屋脊助跑跳上较高的屋顶。
   ['grace-22ec85ca95a142', {floor: 'm20_00_00_00', steps: [
@@ -1110,10 +1161,13 @@ export function checkPassageStep(id, index, link, detail, end, start) {
   const [kind, delta, cue] = steps[index];
   const shift = movement?.tower === index ? movement.shift : steps[index][4] ?? [0, 0, 0];
   assert.equal(link.kind, kind, id);
-  assert(link.forward && link.reverse === (movement?.ledge === index && kind === 'native_transfer') && link.meters === 0, id);
-  assert.equal(link.rise, delta[1] / 10000, id);
+  const reversible = kind === 'native_transfer' && (movement?.belurat === true || movement?.ledge === index);
+  assert(link.forward && link.reverse === reversible && link.meters === 0, id);
+  assert(link.rise === delta[1] / 10000, id);
   assert.equal(link.offsetY ?? 0, shift[1], id);
-  assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis] - shift[axis]) * 10000)), delta, id);
+  // A level sill can round to negative zero after subtracting the scene origin.
+  // 等高门槛扣除场景原点后可能舍入为负零，两侧都按零高差核对。
+  assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis] - shift[axis]) * 10000) + 0), delta, id);
   assert.match(detail, cue, id);
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/, id);
 }
@@ -1174,12 +1228,21 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
       if (hint) {
         const transfer = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
         assert.match(transfer[4], hint, label);
+        if (movement.belurat) {
+          assert.equal(transfer[4], gap.detail, label);
+          if (link.kind === 'map_edge') {
+            const entering = link.offsetY < 0;
+            assert.equal(transfer[3], entering ? '推开塔之镇正门' : '走出塔之镇', label);
+            assert.match(transfer[5], entering ? /穿过门洞.*上楼/ : /出门.*长阶下行/, label);
+          } else assert.equal(transfer[3], link.rise > 0 ? '跳上台阶' : '跳下台阶', label);
+        }
       }
       if (link.kind === 'encounter_gate') {
         // Nokron records the gate event separately from the victory flag used by the planner.
         // 诺克隆的雾门事件编号与规划器核验的胜利旗标不同。
         if (id === 'grace-3fcfa9d8593b75') assert.deepEqual(gap.mechanism, {kind: 'nokronFog', flag: 12022855}, label);
         else if (id === 'grace-42bd89eb900728') assert.deepEqual(gap.mechanism, {kind: 'dragonPitFog'}, label);
+        else if (id === 'grace-25f5074b715623') assert.deepEqual(gap.mechanism, {kind: 'sanctumGate'}, label);
         else assert.equal(gap.mechanism?.kind, 'gate', label);
       }
       if (id === 'grace-88fc42c297429f' || id === 'grace-1b2f29d7b9c660') {
@@ -1204,6 +1267,15 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
           assert.equal(gap.mechanism?.kind, 'lift', label);
           assert.equal(action, title, label);
           assert.match(exit, landing, label);
+          if (movement.ensis) {
+            assert.match(cue, /平台停稳.*向前短跳.*中央踏板/, label);
+            const {steps, labels} = walk.guide;
+            assert.match(steps[0][4], /确认.*检查站.*铁闸.*教堂.*门已经打开/, label);
+            const expected = ['检查站铁闸', '教堂侧门', '升降机下层', '升降机上层'];
+            assert.deepEqual(labels.filter(name => expected.includes(name)), link.rise > 0 ? expected : expected.reverse(), label);
+            const iron = steps[labels.indexOf('检查站铁闸')];
+            assert.match(iron[6], link.rise > 0 ? /窄巷.*地洞.*护城河.*梯子.*机关/ : /门旁房间.*机关/, label);
+          }
         } else if (movement.rampart) {
           assert.equal(gap.mechanism?.kind, 'lift', label);
           const up = link.rise > 0;
@@ -1410,7 +1482,7 @@ export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
     const expected = pickup?.stops ? recordedGuide(value, source, pickup, frames) : source.guide;
     fields(value.guide, expected, guideKeys, key + '.guide');
   }
-  if (source.retrace) fields(value.retrace, source.retrace, ['steps', 'labels', 'length'], key + '.retrace');
+  if (source.retrace && !pickup?.rerouted) fields(value.retrace, source.retrace, ['steps', 'labels', 'length'], key + '.retrace');
 
   const receipt = source.receipt;
   const stop = receipt.bridgeStop;
@@ -1706,11 +1778,28 @@ export function checkShadowPassages({pairs, restrictions, waypoints}) {
   }
 }
 
+export function checkCastlePassages({pairs, restrictions, waypoints}) {
+  const cross = 'grace_shadow_realm_main_gate_cross', town = 'grace_belurat_tower_settlement';
+  const post = 'grace_castle_ensis_checkpoint', chamber = 'grace_castle_lord_chamber';
+  const doors = ['flag:2047448500', 'flag:2047448540'];
+  for (const [from, to, id, required] of [
+    [cross, town, 'grace-74dd7321e06b30', undefined],
+    [town, cross, 'grace-2ce404efa5602e', ['flag:20000542']],
+    [post, chamber, 'grace-3ca49406d9db1a', doors],
+    [chamber, post, 'grace-3862f1d7e83d6e', doors],
+  ]) {
+    assert.equal(pairs[from]?.[to], id, id);
+    assert.deepEqual(restrictions.gates[id], required, id);
+    assert(!waypoints.directions.some(([a, b]) => a === from && b === to), id);
+  }
+}
+
 async function checkWalkBook({edition, passages, fragments}, baseline) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
   survey?.verify?.({pairs: walks.pairs, restrictions, waypoints});
+  if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
   assert(isDeepStrictEqual(walks, expected), 'grace-walks');
   const required = hasWaypoints(edition.version.programVersion);

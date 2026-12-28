@@ -1,4 +1,4 @@
-import {hasRestoredGraces} from '../版本.mjs';
+import {hasMixedRoutes, hasRestoredGraces} from '../版本.mjs';
 import assert from 'node:assert/strict';
 
 const cave = 'grace_shadow_realm_rivermouth_cave';
@@ -56,18 +56,36 @@ export async function verifyItinerary(open, url, report, capture) {
   await count(610);
   await served.click();
   const version = await page.locator('html').getAttribute('data-program');
-  const origins = hasRestoredGraces(version) || version === '1.0.0-alpha.28' ? 10 : 8;
-  await count(origins);
-  const choices = await action('origin').allInnerTexts();
-  assert.equal(choices.length, origins);
-  assert(choices.every(text => /幽影之地/.test(text) && /步行 \d+ 米/.test(text)));
-  assert.match(choices[0], /大桥北方[\s\S]*步行 38 米/);
+  const ready = hasRestoredGraces(version) || version === '1.0.0-alpha.28' ? 10 : 8;
+  // The gates in Belurat and Castle Ensis add possible starts. They must not
+  // supply a walking distance until the player confirms the way is open.
+  // 塔之镇和恩希斯城的门后新增了候选起点。玩家确认通行前，列表不得给出步行里程。
+  const pending = hasMixedRoutes(version, 56) ? 18 : 0;
+  async function origins() {
+    await count(ready + pending);
+    const rows = await action('origin').evaluateAll(nodes => nodes.map(el => [el.dataset.id, el.innerText]));
+    assert.equal(rows.length, ready + pending);
+    assert.equal(new Set(rows.map(([id]) => id)).size, rows.length);
+    assert(rows.every(([, text]) => text.includes('幽影之地')));
+    assert(rows.slice(0, ready).every(([, text]) => /步行 \d+ 米/.test(text)));
+    assert.match(rows[0][1], /大桥北方[\s\S]*步行 38 米/);
+    if (pending) {
+      assert.match(await panel.getByRole('status').innerText(), /可步行 10 处 · 需确认条件 18 处/);
+      const locked = new Map(rows.slice(ready));
+      assert(locked.has('grace_belurat_tower_settlement') && locked.has('grace_castle_lord_chamber'));
+      for (const text of locked.values()) {
+        assert.match(text, /步行需确认地形或封印/);
+        assert.doesNotMatch(text, /步行 \d+ 米/);
+      }
+    }
+    return rows;
+  }
+  const choices = await origins();
   await action('locate', bridge).click();
   await pin.waitFor();
   await checkTarget(cave);
   await page.reload();
-  await count(origins);
-  assert.deepEqual(await action('origin').allInnerTexts(), choices);
+  assert.deepEqual(await origins(), choices);
   await checkTarget(cave);
   await capture(page, 'itinerary');
 

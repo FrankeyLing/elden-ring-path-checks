@@ -28,7 +28,7 @@ export async function checkpointRoutes(book, sites) {
 // Compare every old pair twice. Either control catches a lost route unrelated to the door.
 // 对所有旧点对分别做两次对照，任意一轮发现额外断路都会让验收失败。
 export function compareDoor(previous, corrected, current, graph, fulfilled, flag = checkpoint) {
-  const opened = new Set([...fulfilled, flag]);
+  const opened = new Set([...fulfilled, ...[flag].flat()]);
   const reopened = closure(current.endpoints(), current.roads(), opened);
   return {
     flag,

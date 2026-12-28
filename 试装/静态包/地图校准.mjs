@@ -31,17 +31,30 @@ const towerMeasurements = {
 // The signed offset points out of the keep. The entrance uses its exact inverse.
 // 有向位移从城内指向城外，入城时三轴全部取反。
 export const keepSill = {room: 'm21_00_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-150, 206, -260]};
+export const beluratSill = {room: 'm20_00_00_00', field: 'm61', shift: [11500.45, 432.72, 11045.03], span: [1697, 0, -1697]};
+
+const keepMeasurements = {
+  ...towerMeasurements,
+  catalog: 'ed373b57ed62cf5737b48b67cb65b42c1a73caf1e1d5ef3131923414d7c8d4f2',
+  registry: 'b7b944bfb6e244eb58c996ac56b78b8c24331abdd5fbc608ff6f0e756054a4b1',
+  sills: [...towerMeasurements.sills, keepSill],
+  shifts: [83, '31525b21bd2fa1b6f03ec4d4d2c7f6eb4bf45b4aaebdadb4ece265920725ee25'],
+  traces: [247, '87abc68043223b54196f2a60c42db64566a71029bd99f88748f5f917482157c9'],
+  passages: [247, '78040dcc6243abfb8ba8013240e434c31823181a7443b77c7ff75e07544306ae'],
+};
 
 const measurements = {
-  '1.0.0-alpha.55': {
-    ...towerMeasurements,
-    catalog: 'ed373b57ed62cf5737b48b67cb65b42c1a73caf1e1d5ef3131923414d7c8d4f2',
-    registry: 'b7b944bfb6e244eb58c996ac56b78b8c24331abdd5fbc608ff6f0e756054a4b1',
-    sills: [...towerMeasurements.sills, keepSill],
-    shifts: [83, '31525b21bd2fa1b6f03ec4d4d2c7f6eb4bf45b4aaebdadb4ece265920725ee25'],
-    traces: [247, '87abc68043223b54196f2a60c42db64566a71029bd99f88748f5f917482157c9'],
-    passages: [247, '78040dcc6243abfb8ba8013240e434c31823181a7443b77c7ff75e07544306ae'],
+  '1.0.0-alpha.56': {
+    ...keepMeasurements,
+    catalog: '3baeade2ee9889f4218629485a556309cb16bffd7f9957316c4fdfe4e4107ce5',
+    registry: '04bd632a8d1a8cad46c1e3cd6e24f422c81a355de7f13de4cebd5a24c91d42b6',
+    sills: [...keepMeasurements.sills, beluratSill],
+    crags: [...keepMeasurements.crags, ['grace-2ce404efa5602e', 1, 2, 3], ['grace-74dd7321e06b30', 0, 1, 2]],
+    shifts: [85, '6ac02c0e14ced0eb4b0bec5064db9c7d8b813c2f3eb14c28d88eda0324592a94'],
+    traces: [258, '1b9eefdbd56dba655106674c82e478c6da8c1ce8486b15fd41a60ae695f8b713'],
+    passages: [258, 'e23200bb06263a6fa6cacae1f27717bec6700c2196ec7258359998e538ea084f'],
   },
+  '1.0.0-alpha.55': keepMeasurements,
   '1.0.0-alpha.54': {
     ...towerMeasurements,
     registry: 'cf5155a8215cca976c9c530b9fd90c8998bc747865b5d670081a0422e01c8b49',
@@ -352,9 +365,9 @@ export async function measuredPassages(edition, originals, previous) {
     }
     // A reversible ledge only permits a return across that link, even on a one-way descent.
     // 单向下行路线中，石沿的折返许可只适用于这一步。
-    const ledge = [review.roof, review.pit, ...(review.crags ?? [])].find(link => link?.[0] === id)?.[1];
+    const ledges = [review.roof, review.pit, ...(review.crags ?? [])].find(link => link?.[0] === id)?.slice(1) ?? [];
     const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}, i) => {
-      const both = Boolean(bank) || i === ledge;
+      const both = Boolean(bank) || ledges.includes(i);
       assert(forward === true && reverse === both && meters === 0, id);
       if (both) assert.equal(kind, 'native_transfer', id);
       assert(Math.abs(Math.round(rise * 10000) / 10000 - rise) < 1e-9, id);
@@ -376,7 +389,7 @@ export async function measuredPassages(edition, originals, previous) {
       if (sill) {
         const sign = sill.room === a ? 1 : -1;
         const shift = sill.shift.map(value => value === 0 ? 0 : sign * value);
-        spans[index] = sill.span.map(value => sign * value);
+        spans[index] = sill.span.map(value => value === 0 ? 0 : sign * value);
         changes.push([id, index, ...shift]);
         return shift;
       }
@@ -397,7 +410,7 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = walk.receipt.crossMap === true;
     const moves = [];
     for (const [i, {kind}] of proof.links.entries()) {
-      if (!bank && i !== ledge && !review.jumps?.has(id) && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
+      if (!bank && !ledges.includes(i) && !review.jumps?.has(id) && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
       const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }
