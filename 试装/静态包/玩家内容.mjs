@@ -189,6 +189,15 @@ const verifiedLadders = {
   evidence: '0bcdabda20083caf585971fd3f1492f55aed0a15c6601bc0422987e7f0f06581',
 };
 const surveys = {
+  '1.0.0-alpha.46': {
+    tool: '1.0.0-alpha.45', routes: [makar, ...crossings, ...roads], edges: 133, directions: 176, landmarks: 11,
+    complete: '8b0fb17d06999c6178abd08218fb30fec07974bfaa01d32e040ba07f57d732b9',
+    references: '386e29b01bde6ad767046d5f424170b460929f307e43cb409078e29211ef1285',
+    restrictions: '98b03248b5c80b0d938266b65abbe191ab83f44ae38a05c0be405a124cbba00a',
+    notices: [64, 'a03baa1906c76ed9ea7f8c24893a7972bb88d206343c4d805c8804ae11230b51'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.45': {
     tool: '1.0.0-alpha.44', routes: [makar, ...crossings, ...roads], edges: 135, directions: 182, landmarks: 11,
     complete: 'ed4ace93757a9a27d8c58b03eb10655a52f4c758e77441237eeeb27a3155fe78',
@@ -510,6 +519,43 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-deaee356cc493c', {floors: [...Array(9).fill('m61'), 'm61_48_39_00', 'm61'], steps: [
+    ['stone_steps', [-756, -33459, -20010], /南.*2 米.*3\.3 米.*原地起跳/],
+    ['stone_steps', [22732, -121684, -26946], /补满生命.*东南.*3\.5 米.*12\.2 米.*助跑/],
+    ['stone_steps', [18290, -40709, -28156], /东南偏南.*3\.4 米.*4\.1 米.*助跑/],
+    ['stone_steps', [-2817, -70055, -33888], /向南.*3\.4 米.*7\.0 米.*助跑/],
+    ['stone_steps', [33154, -87017, -11184], /东偏南.*3\.5 米.*8\.7 米.*助跑/],
+    ['stone_steps', [-3976, -27045, -33821], /向南.*3\.4 米.*2\.7 米.*助跑/],
+    ['stone_steps', [20351, -56360, 14832], /东北.*2\.5 米.*5\.6 米.*助跑/],
+    ['stone_steps', [-18009, -129014, -57611], /补满生命.*南偏西.*6\.0 米.*12\.9 米.*助跑/],
+    ['stone_steps', [0, 9, 0], /西南.*草坡.*石块/],
+    ['stone_steps', [0, 197, 0], /草坡.*向南.*赐福/],
+  ]}],
+  ['grace-6890eb60b06b29', {floors: ['m21_02_00_00', 'm21_01_00_00', 'm21_01_00_00'], rampart: 120, steps: [
+    ['map_edge', [9848, -59, 1737], /通道直走约 1 米/],
+    ['event_lift', [98481, 1200116, 17365], /平台.*拉杆/, /下层.*北侧.*拉杆.*停稳.*朝东.*短跳.*踏板/],
+  ]}],
+  ['grace-dce23bfc9d9269', {floors: ['m21_01_00_00', 'm21_01_00_00', 'm21_02_00_00'], rampart: 120, steps: [
+    ['event_lift', [-98481, -1200116, -17365], /平台.*拉杆/, /上层.*西北侧.*拉杆.*停稳.*踏板/],
+    ['map_edge', [-9848, 59, -1737], /通道直走约 1 米/],
+  ]}],
+  ['grace-d05328e614c2fe', {floors: ['m21_02_00_00', 'm21_02_00_00', 'm21_02_00_00', 'm61'], rampart: 60, steps: [
+    ['stone_steps', [-50121, 1400, -9447], /右侧的小门.*打开小门.*门洞中央/],
+    ['event_lift', [-80944, 600546, -83091], /平台.*拉杆/, /下层.*西北侧.*拉杆.*停稳.*西南.*短跳.*踏板/],
+    ['map_edge', [-4186, -151, -4298], /西南.*小塔/, /西南.*小塔/, [12466.25, 431, 12007]],
+  ]}],
+  ['grace-06631c533e5fc7', {floors: ['m61', 'm21_02_00_00', 'm21_02_00_00', 'm21_02_00_00'], rampart: 60, steps: [
+    ['map_edge', [4186, 151, 4298], /东北.*门洞/, /东北.*门洞/, [-12466.25, -431, -12007]],
+    ['event_lift', [80944, -600546, 83091], /平台.*拉杆/, /上层.*东南侧.*拉杆.*停稳.*东北.*短跳.*踏板/],
+    ['stone_steps', [50121, -1400, 9447], /左侧已打开的小门.*门洞中央/],
+  ]}],
+  ['grace-68fe3e44c9ad4f', {floor: 'm61', steps: [
+    ['stone_steps', [15529, -29839, -19434], /瀑布.*东南.*2\.5 米.*低约 3 米.*凸岩/],
+    ['stone_steps', [24691, -158787, -34207], /补满生命.*石柱.*4\.2 米.*低约 16 米.*受伤.*尚未实测/],
+    ['stone_steps', [-24076, -94960, -3020], /柱顶.*向西.*2\.4 米.*9\.6 米.*浅滩/],
+    ['stone_steps', [29088, -133198, -15287], /东偏南.*3\.3 米.*13\.3 米.*补满生命/],
+    ['stone_steps', [24125, -118898, -20343], /补满生命.*东南.*12 米.*助跑.*3\.2 米/],
+  ]}],
   ['grace-17e0010eb23ec1', {floors: ['m21_00_00_00', 'm21_01_00_00'], plaza: true, steps: [
     ['event_lift', [76000, 799886, 131636], /升降机.*平台.*拉杆/, /下层.*东南侧.*拉杆.*停稳.*踏板/],
   ]}],
@@ -685,7 +731,7 @@ export function checkPassageStep(id, index, link, detail, end, start) {
   const movement = movements.get(id);
   const steps = id === coastId ? coast : movement.steps;
   const [kind, delta, cue] = steps[index];
-  const shift = movement?.tower === index ? movement.shift : [0, 0, 0];
+  const shift = movement?.tower === index ? movement.shift : steps[index][4] ?? [0, 0, 0];
   assert.equal(link.kind, kind, id);
   assert(link.forward && link.reverse === (movement?.church === true && kind === 'native_transfer') && link.meters === 0, id);
   assert.equal(link.rise, delta[1] / 10000, id);
@@ -707,7 +753,7 @@ export function checkBank(sign, link, detail, end, start) {
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/);
 }
 
-export function checkPassageTrace(walk, approval, {frames, graces}) {
+export function checkPassageTrace(walk, approval, {frames, graces, toolVersion}) {
   checkSpans(walk, approval, frames);
   const {id, parts, receipt} = walk;
   const crossing = approval.crossMap ?? (approval.parts.length > 1);
@@ -739,6 +785,12 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
     assert.equal(gap.reason, link.kind, label);
     const end = parts[i].points.at(-1), start = parts[i + 1].points[0];
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
+    // The survey pins every coordinate through the route digest. Also check where the overlay rejoins the ground.
+    // 复核表用整条路线的摘要锁定每个坐标。这里再核对落脚点与下一段地面的衔接。
+    if (toolVersion === '1.0.0-alpha.45' && gap.reason === 'stone_steps') {
+      assert.deepEqual(parts[i].frame, parts[i + 1].frame, label);
+      assert.deepEqual(gap.footholds.at(-1), start, label);
+    } else assert(!Object.hasOwn(gap, 'footholds'), label);
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (movement) {
       const hint = movement.steps[i][3];
@@ -769,7 +821,13 @@ export function checkPassageTrace(walk, approval, {frames, graces}) {
         const transfer = walk.guide.steps.filter(step => step[0] === i && step.at(-1) === '衔接');
         assert.equal(transfer.length, 1, label);
         const [, , , action, cue, exit] = transfer[0];
-        if (movement.plaza) {
+        if (movement.rampart) {
+          assert.equal(gap.mechanism?.kind, 'lift', label);
+          const up = link.rise > 0;
+          assert.equal(action, `乘升降机${up ? '上' : '下'}行约 ${movement.rampart} 米`, label);
+          if (movement.rampart === 60) assert.match(exit, up ? /上层.*西南.*短跳/ : /下层.*东北.*短跳/, label);
+          else assert.match(exit, up ? /上层.*东侧.*大厅/ : /下层.*面向西.*短跳/, label);
+        } else if (movement.plaza) {
           assert.equal(gap.mechanism?.kind, 'lift', label);
           assert.equal(action, link.rise > 0 ? '乘升降机上行约 80 米' : '乘升降机下行约 80 米', label);
           assert.match(exit, link.rise > 0 ? /上层.*东北/ : /下层.*西南/, label);
@@ -925,6 +983,25 @@ function recordedGuide(value, source, review, frames) {
   return {...guide, length: review.meters, steps};
 }
 
+// The last measured step can already be on the next ground segment. Match the whole overlap.
+// 测量记录有时会包含下一段地面的起步。重合部分必须与地面轨迹逐点一致。
+function checkFootholds(gap, original, before, after, label) {
+  assert.equal(gap.reason, 'stone_steps', label);
+  assert.deepEqual(before.frame, after.frame, label);
+  const {departure, legs} = original.stones;
+  assert.deepEqual(departure, before.points.at(-1), label);
+  assert(Array.isArray(legs) && legs.length, label);
+  const points = legs.map(({point}) => point);
+  const landing = points.findIndex(point => isDeepStrictEqual(point, after.points[0]));
+  assert(landing >= 0, label);
+  assert.deepEqual(points.slice(landing), after.points.slice(0, points.length - landing), label);
+  assert.deepEqual(gap.footholds, points.slice(0, landing + 1), label);
+  for (const [i, point] of points.entries()) {
+    assert(Array.isArray(point) && point.length === 3 && point.every(Number.isFinite), label);
+    assert.notDeepEqual(point, i ? points[i - 1] : departure, label);
+  }
+}
+
 export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
@@ -959,7 +1036,13 @@ export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
   const gaps = landing?.gaps ?? (hasWyndhamSeal(toolVersion) && key === 'walk-60c5cd005a7a20' ?
     catacombGaps(receipt.gaps) : receipt.gaps ?? []);
   parallel(value.receipt.gaps, gaps, key + '.gaps', (a, b, label, i) => {
-    fields(a, b, ['reason', 'detail'], label, b.mechanism ? ['mechanism'] : []);
+    const expected = b.mechanism ? ['mechanism'] : [];
+    if (toolVersion === '1.0.0-alpha.45' && b.stones && !b.frameOffset?.some(Boolean) &&
+        isDeepStrictEqual(value.parts[i].frame, value.parts[i + 1].frame)) {
+      expected.push('footholds');
+      checkFootholds(a, b, value.parts[i], value.parts[i + 1], label);
+    }
+    fields(a, b, ['reason', 'detail'], label, expected);
     if (!b.mechanism) return;
     if (frames && b.mechanism.kind === 'towerLift') {
       return checkTowerProjection(a.mechanism, b.mechanism, receipt.partMaps.slice(i, i + 2), toolVersion, label);

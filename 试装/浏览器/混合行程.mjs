@@ -76,16 +76,24 @@ const passes = new Map([
 // 去深紫花园时，玩家会沿着幽影城的三段新轨迹走过原来编号 4 到 6 的路段。
 const keep = {spans: 23, points: 453, rows: [0, 3, 8, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]};
 
+// The river descent replaces two directions. Other long trips keep their spans and add two landings.
+// 河谷下行新增两段实测路程。经过山口的旧行程只在原折线上补两个落脚点。
+const river = {spans: 40, points: 1047, rows: [0, 3, 8, 11, 13, 16, 17, 18, 19, 20, 21, 22]};
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
   const latest = hasMixedRoutes(version, 44);
   return cases.map((trip, index) => {
+    const landings = hasMixedRoutes(version, 46);
+    if (trip === dense[1] && landings) {
+      return {...trip, outward: [11, 12], drawing: river, visit: true, tower: false};
+    }
     if (trip === dense[1] && hasMixedRoutes(version, 45)) {
       return {...trip, outward: [9, 14], drawing: keep, visit: true, tower: false};
     }
     const fresh = latest ? passes.get(journey(trip))
       : version === '1.0.0-alpha.43' && bridge.get(journey(trip));
-    const drawing = fresh || trip.drawing || expected[index];
+    const drawing = landings && fresh ? {...fresh, points: fresh.points + 2} : fresh || trip.drawing || expected[index];
     const gain = latest && trip.from === from ? 3 : 2;
     const outward = fresh && index >= longTrips.length ? [trip.outward[0] + gain, drawing.rows.length] : trip.outward;
     return {...trip, outward, drawing, visit: Boolean(trip.drawing), tower: trip.to === tower.to};

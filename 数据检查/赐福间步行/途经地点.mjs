@@ -158,7 +158,7 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, ensis ? 40 : 39);
+    assert.equal(all.size, hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
     const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
     assert.match(labels.get(bridgeGates[0]), /王城大道东端.*双扇门/);
@@ -192,6 +192,39 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (hasMixedRoutes(version, 46)) {
+    const hall = 'grace_shadow_keep_storehouse_first_floor';
+    const west = 'grace_shadow_keep_specimen_storehouse_west_rampart';
+    const tower = 'grace_rauh_viaduct_minor_tower';
+    const cave = 'grace_gravesite_plain_main_ellac_river_cave';
+    const stream = 'grace_gravesite_plain_main_ellac_river_downstream';
+    const shore = 'grace_gravesite_plain_cerulean_coast_cerulean_coast';
+    const door = 'flag:21020560';
+    assert.match(labels.get(door), /西边城墙.*长桥.*小门/);
+    // The door is operated from the rampart. Only the return trip needs a prior opening.
+    // 玩家能从城墙一侧开门，只有从小塔返回时才须确认门已打开。
+    const key = book.pairs[tower][west];
+    assert.deepEqual(book.restrictions.gates[key], [door]);
+    const missing = new Set(all);
+    missing.delete(door);
+    const locked = graph.inspect(tower, west, budget, world, missing);
+    assert.equal(locked.state, 'locked', key);
+    assert.deepEqual(locked.gates, [door], key);
+    for (const [from, to, meters] of [[hall, west, 271], [west, hall, 271], [west, tower, 478],
+      [tower, west, 478], [cave, stream, 526], [stream, shore, 726]]) {
+      const id = book.pairs[from][to];
+      const trip = graph.inspect(from, to, budget, world, new Set(id === key ? [door] : []));
+      assert.equal(trip.state, 'available', id);
+      assert.equal(trip.meters, meters, id);
+      assert.deepEqual(trip.legs.map(leg => leg.id), [id], id);
+    }
+    assert.match(book.notices[book.pairs[cave][stream]], /16 米.*致命.*补满生命.*伤害尚未实测/);
+    assert.match(book.notices[book.pairs[stream][shore]], /八处跳落.*13 米.*补满生命.*致命/);
+    for (const [from, to] of [[stream, cave], [shore, stream]]) {
+      assert.equal(book.pairs[from]?.[to], undefined);
+      assert(!directed.has(from + '>' + to));
+    }
+  }
   if (hasMixedRoutes(version, 45)) {
     const plaza = 'grace_shadow_keep_main_gate_plaza', hall = 'grace_shadow_keep_storehouse_first_floor';
     const back = 'grace_shadow_keep_storehouse_back_section', loft = 'grace_shadow_keep_storehouse_loft';

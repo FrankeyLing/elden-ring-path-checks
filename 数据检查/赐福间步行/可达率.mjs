@@ -348,7 +348,9 @@ const scenarios = new Map([['', new Set()]]);
 if (hasMixedRoutes(programVersion, 42)) {
   await checkpointRoutes(book, sites);
   const former = new Set(seals);
-  if (hasMixedRoutes(programVersion, 44)) {
+  if (hasMixedRoutes(programVersion, 46)) {
+    assert(former.delete('flag:21020560') && former.size === 40);
+  } else if (hasMixedRoutes(programVersion, 44)) {
     assert(former.delete('flag:2048440800') && former.size === 39);
   } else if (programVersion === '1.0.0-alpha.43') {
     for (const key of bridgeGates) assert(former.delete(key), key);

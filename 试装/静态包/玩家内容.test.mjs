@@ -39,6 +39,40 @@ test('Keep both directions, the fog seal and its exact cost', () => {
   }
 });
 
+test('Keep measured landings in order and stop on the first point of the next ground segment', () => {
+  const prior = {toolVersion: '1.0.0-alpha.44'}, current = {toolVersion: '1.0.0-alpha.45'};
+  const raw = structuredClone(source), projected = structuredClone(walk);
+  const points = [[2, 3, 3], [3, 4, 1], [4, 3, 2]];
+  const gap = {reason: 'stone_steps', detail: '沿断梁向东跳到下层平台。'};
+  for (const row of [raw, projected]) row.parts[1].points = structuredClone(points.slice(1));
+  raw.receipt.gaps = [{...gap, stones: {departure: [2, 2, 4], legs: points.map(point => ({point}))}}];
+  projected.receipt.gaps = [{...gap, footholds: structuredClone(points.slice(0, 2))}];
+  const old = structuredClone(projected);
+  delete old.receipt.gaps[0].footholds;
+  checkTrace(old, raw, prior);
+  checkTrace(projected, raw, current);
+  assert.throws(() => checkTrace(projected, raw, prior), /walk-ruins/);
+  assert.throws(() => checkTrace(old, raw, current), /walk-ruins/);
+  for (const change of [
+    a => a.reverse(),
+    a => a[0][1] += .01,
+    a => a[0].push(0),
+    a => a.unshift([2, 2, 4]),
+    a => a.push(points.at(-1)),
+    a => a.pop(),
+  ]) {
+    const bad = structuredClone(projected);
+    change(bad.receipt.gaps[0].footholds);
+    assert.throws(() => checkTrace(bad, raw, current), /walk-ruins/);
+  }
+  const diverging = structuredClone(raw);
+  diverging.receipt.gaps[0].stones.legs[2].point[1]++;
+  assert.throws(() => checkTrace(projected, diverging, current), /walk-ruins/);
+  raw.receipt.gaps[0].frameOffset = [20, 212, 525];
+  checkTrace(old, raw, current);
+  assert.throws(() => checkTrace(projected, raw, current), /walk-ruins/);
+});
+
 test('Opposite lifts and gate crossings keep their own signed movement and instruction', () => {
   for (const [id, kind, step, cue] of [
     ['grace-27a10f60c08d94', 'encounter_gate', [-.2208, 0, -2.0538], '蕾菈娜的战场边界。'],
@@ -347,6 +381,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.43', '1.0.0-alpha.42', '1.0.0-alpha.41'],
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
+    ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));
@@ -721,4 +756,21 @@ test('The church roof jump is reversible and the loft ladder prompts depend on d
   descend(false, '从梯顶向下约 39.03 米');
   assert.throws(() => descend(true, '从梯顶向下约 39.03 米'));
   assert.throws(() => descend(false, '从梯底向上约 39.03 米'));
+});
+
+
+test('A return through the rampart door cannot reuse the outward lift, sill or opening cue', () => {
+  const outward = 'grace-d05328e614c2fe', returning = 'grace-06631c533e5fc7';
+  const go = (route, i, kind, rise, detail, end, offsetY = 0) =>
+    checkPassageStep(route, i, {kind, rise, offsetY, forward: true, reverse: false, meters: 0}, detail, [0, 0, 0], end);
+  const opened = '从左侧已打开的小门穿过，沿门洞中央前进。';
+  const open = '面向右侧的小门，按提示打开小门，沿门洞中央前进。';
+  go(outward, 0, 'stone_steps', .14, open, [-5.0121, .14, -.9447]);
+  go(returning, 2, 'stone_steps', -.14, opened, [5.0121, -.14, .9447]);
+  assert.throws(() => go(returning, 2, 'stone_steps', -.14, open, [5.0121, -.14, .9447]));
+  const lift = '如果平台不在本层，请先拉动拉杆。';
+  go(outward, 1, 'event_lift', 60.0546, lift, [-8.0944, 60.0546, -8.3091]);
+  assert.throws(() => go(returning, 1, 'event_lift', 60.0546, lift, [-8.0944, 60.0546, -8.3091]));
+  go(returning, 0, 'map_edge', .0151, '东北侧门洞', [-12465.8314, -430.9849, -12006.5702], -431);
+  assert.throws(() => go(returning, 0, 'map_edge', .0151, '东北侧门洞', [.4186, .0151, .4298]));
 });
