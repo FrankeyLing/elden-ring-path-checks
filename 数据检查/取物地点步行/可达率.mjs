@@ -130,8 +130,11 @@ async function inspect(layer) {
       ['1.0.0-alpha.41', '1.0.0-alpha.42', checkpoint],
       ['1.0.0-alpha.49', '1.0.0-alpha.50', garden],
     ].find(([a, b]) => previous.version.programVersion === a && edition.version.programVersion === b)?.[2];
-    if (layer === 'M00' && previous.version.programVersion === '1.0.0-alpha.55' &&
-        edition.version.programVersion === '1.0.0-alpha.56') {
+    const passages = [
+      ['1.0.0-alpha.55', '1.0.0-alpha.56'],
+      ['1.0.0-alpha.56', '1.0.0-alpha.57'],
+    ].some(([a, b]) => previous.version.programVersion === a && edition.version.programVersion === b);
+    if (layer === 'M00' && passages) {
       const {sameRule, ...controls} = await inspectPassages(previous, edition, net, graph, fulfilled, book, places, world);
       comparison = sameRule;
       correction = controls;

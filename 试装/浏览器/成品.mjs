@@ -904,7 +904,7 @@ try {
   const {url, configuration} = site;
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture);
-  if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture);
+  if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
   await verifyItinerary(open, url, report, capture);
   await verifyLayout(open, url, report, capture);
   report.parity = await recordParity({url, open, pin: configuration.pin, snapshotId: manifest.snapshotId, webDigest: report.webDigest});

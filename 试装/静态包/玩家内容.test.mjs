@@ -2,9 +2,95 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkCastlePassages,
+  checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkTunnelStops,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
+
+test('红狮子城广场南门双向分别核对落脚位置、战场和祭典雾墙', () => {
+  const room = 'grace_chamber_outside_plaza', plaza = 'grace_redmane_castle_plaza';
+  const north = 'grace-0ad26dac9f9b27', south = 'grace-a9b96315f9efb1';
+  const gates = ['flag:1051360800', 'redmane:plaza-entry-clear'];
+  const notice = '击败混种战士与熔炉骑士，留意祭典期间广场南门的雾墙。';
+  const book = {pairs: {[room]: {[plaza]: north}, [plaza]: {[room]: south}},
+    restrictions: {returns: {}, gates: {[north]: gates, [south]: gates}},
+    notices: {[north]: notice, [south]: notice}, waypoints: {directions: [], edges: []}};
+  checkRedmanePassages(book);
+  const step = [0.6245, 0.0533, 1.4415], base = [0, 0, 0];
+  const enter = '确认没有雾墙后，往北穿过广场南门。', leave = enter.replace('北', '南');
+  for (const [id, from, to, detail, wrong] of [[north, base, step, enter, leave], [south, step, base, leave, enter]]) {
+    const link = {kind: 'encounter_gate', forward: true, reverse: false, rise: to[1] - from[1], meters: 0};
+    checkPassageStep(id, 0, link, detail, from, to);
+    assert.throws(() => checkPassageStep(id, 0, link, wrong, from, to));
+    assert.throws(() => checkPassageStep(id, 0, link, detail, from, [to[0], to[1], to[2] + .0001]));
+    assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, detail, from, to));
+    for (const gate of gates) {
+      const changed = structuredClone(book);
+      changed.restrictions.gates[id] = [gate];
+      assert.throws(() => checkRedmanePassages(changed));
+    }
+    const shortcut = structuredClone(book);
+    shortcut.waypoints.edges.push(id === north ? [room, plaza] : [plaza, room]);
+    assert.throws(() => checkRedmanePassages(shortcut));
+  }
+});
+
+test('封印坑道与圣树镇都要击败首领，不能从终点倒走下落段', () => {
+  const pit = 'grace_capital_outskirts_sealed_tunnel', tower = 'grace_divine_tower_west_altus_gate';
+  const town = 'grace_haligtree_town_plaza', stage = 'grace_haligtree_promenade';
+  const mine = 'grace-727db5c6726f79', roof = 'grace-8d486782b5cedb';
+  const book = {pairs: {[pit]: {[tower]: mine}, [town]: {[stage]: roof}},
+    restrictions: {gates: {[mine]: ['flag:34120800'], [roof]: ['flag:15000850']}, returns: {}},
+    notices: {[mine]: '先击败石肤黑王。穿过五道幻影墙，落差约 10.2 米。请等雾墙消失。',
+      [roof]: '先击败罗蕾塔。落差约 12.9 米，助跑向东南跳约 4.85 米。跳落时机未经实机验证。'},
+    waypoints: {directions: [], edges: []}};
+  checkArenaDescents(book);
+  for (const change of [
+    b => delete b.restrictions.gates[mine],
+    b => b.restrictions.gates[roof] = b.restrictions.gates[mine],
+    b => b.notices[roof] = b.notices[roof].split('。').slice(0, 2).join('。'),
+    b => b.waypoints.edges.push([tower, pit]),
+    b => b.waypoints.directions.push([stage, town]),
+    b => b.pairs[stage] = {[town]: roof},
+  ]) {
+    const changed = structuredClone(book);
+    change(changed);
+    assert.throws(() => checkArenaDescents(changed));
+  }
+});
+
+test('封印坑道只有三处短落差能退回，圣树镇先跳落再上梯、下梯', () => {
+  const mine = 'grace-727db5c6726f79', roof = 'grace-8d486782b5cedb';
+  for (const [id, i, kind, reverse, end, detail] of [
+    [mine, 0, 'paired_lift', false, [-.7721, -36.1598, .1561], '确认平台已到，再乘到下层'],
+    [mine, 1, 'native_transfer', true, [-.4854, -.4893, -1.6268], '检查两块地面能否通行'],
+    [mine, 3, 'native_transfer', true, [-.4402, -1.9907, -3.6606], '检查两块地面能否通行'],
+    [mine, 6, 'native_transfer', true, [-.1757, -.6715, -1.2717], '穿过第五道幻影墙，在北沿找粗树根，朝南短跳'],
+    [mine, 8, 'native_transfer', false, [-.869, -10.2272, -.1642], '向西找树根，落差约 10.2 米'],
+    [roof, 1, 'stone_steps', false, [2.814, -12.9207, -3.9469], '东南短梯下方的平台距此约 4.85 米，低约 12.9 米。时机未经实机验证。助跑向东南跳'],
+    [roof, 2, 'ladder', false, [.6262, 5.983, -.7797], '梯底出现攀爬提示后向上约 5.98 米'],
+    [roof, 3, 'ladder', false, [.9963, -8.2776, -.1617], '梯顶出现攀爬提示后向下约 8.28 米'],
+  ]) {
+    const link = {kind, forward: true, reverse, meters: 0, rise: end[1]};
+    const check = (step, cue, point) => checkPassageStep(id, i, step, cue, [0, 0, 0], point);
+    check(link, detail, end);
+    assert.throws(() => check({...link, reverse: !reverse}, detail, end));
+    assert.throws(() => check(link, detail, [...end.slice(0, 2), -end[2]]));
+    assert.throws(() => check(link, '继续直走', end));
+  }
+});
+
+test('封印坑道五道隐藏墙顺序固定，两处取整不足一米的挪步不能合并', () => {
+  const steps = [[0, 6, '西'], [0, 37, '西南'], [2, 1, '南'], [4, 0, '南'], [6, 21, '东南']]
+    .map(([i, p, dir]) => [i, p, 0, '检查岩壁', '面朝' + dir + '。敲一下墙面。', '隐藏墙']);
+  steps.push([7, 0, 0, '树根', '稍向北挪动'], [8, 0, 0, '石台', '向西北挪动约半米']);
+  const parts = {7: {points: [[0, 0, 0], [-.0193, .0536, .1624]]}, 8: {points: [[0, 0, 0], [-.2293, .0729, .4347]]}};
+  const check = rows => checkTunnelStops({guide: {steps: rows}, parts});
+  check(steps);
+  assert.throws(() => check(steps.slice(1)));
+  assert.throws(() => check([steps[1], steps[0], ...steps.slice(2)]));
+  parts[7].points[1] = [0, 0, 0];
+  assert.throws(() => check(steps));
+});
 
 test('幽影城入城过门再乘梯，出城时动作顺序和位移方向都要反转', () => {
   const outside = [12466.235, 431.0206, 12006.974], inside = [0, 0, 0];
@@ -523,6 +609,8 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.57', '1.0.0-alpha.56', '1.0.0-alpha.55'],
+    ['1.0.0-alpha.56', '1.0.0-alpha.55', '1.0.0-alpha.54'],
     ['1.0.0-alpha.55', '1.0.0-alpha.54', '1.0.0-alpha.53'],
     ['1.0.0-alpha.54', '1.0.0-alpha.53', '1.0.0-alpha.52'],
     ['1.0.0-alpha.53', '1.0.0-alpha.52', '1.0.0-alpha.51'],
@@ -932,6 +1020,10 @@ test('a visible turn needs a measured arrival or departure, even with different 
   assert.throws(() => checkTurns([first, last], graces), /Adjacent bearings/);
   assert.equal(checkTurns([[...first, {after: {}}], last], graces), 1);
   assert.equal(checkTurns([first, [...last, {before: {}}]], graces), 1);
+  const terminal = {throughText: '途经时直接乘升降机'};
+  assert.throws(() => checkTurns([[...first, {after: terminal}], last], graces), /Adjacent bearings/);
+  assert.throws(() => checkTurns([first, [...last, {before: terminal}]], graces), /Adjacent bearings/);
+  assert.equal(checkTurns([[...first, {after: terminal}], [...last, {before: {}}]], graces), 1);
   assert.equal(checkTurns([first, ['b', 'a'], ['b', 'unknown']], graces), 0);
   graces.c[3][0] = 'M01';
   assert.equal(checkTurns([first, last], graces), 0);

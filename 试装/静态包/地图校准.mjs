@@ -43,17 +43,27 @@ const keepMeasurements = {
   passages: [247, '78040dcc6243abfb8ba8013240e434c31823181a7443b77c7ff75e07544306ae'],
 };
 
+const castleMeasurements = {
+  ...keepMeasurements,
+  catalog: '3baeade2ee9889f4218629485a556309cb16bffd7f9957316c4fdfe4e4107ce5',
+  registry: '04bd632a8d1a8cad46c1e3cd6e24f422c81a355de7f13de4cebd5a24c91d42b6',
+  sills: [...keepMeasurements.sills, beluratSill],
+  crags: [...keepMeasurements.crags, ['grace-2ce404efa5602e', 1, 2, 3], ['grace-74dd7321e06b30', 0, 1, 2]],
+  shifts: [85, '6ac02c0e14ced0eb4b0bec5064db9c7d8b813c2f3eb14c28d88eda0324592a94'],
+  traces: [258, '1b9eefdbd56dba655106674c82e478c6da8c1ce8486b15fd41a60ae695f8b713'],
+  passages: [258, 'e23200bb06263a6fa6cacae1f27717bec6700c2196ec7258359998e538ea084f'],
+};
+
 const measurements = {
-  '1.0.0-alpha.56': {
-    ...keepMeasurements,
-    catalog: '3baeade2ee9889f4218629485a556309cb16bffd7f9957316c4fdfe4e4107ce5',
-    registry: '04bd632a8d1a8cad46c1e3cd6e24f422c81a355de7f13de4cebd5a24c91d42b6',
-    sills: [...keepMeasurements.sills, beluratSill],
-    crags: [...keepMeasurements.crags, ['grace-2ce404efa5602e', 1, 2, 3], ['grace-74dd7321e06b30', 0, 1, 2]],
-    shifts: [85, '6ac02c0e14ced0eb4b0bec5064db9c7d8b813c2f3eb14c28d88eda0324592a94'],
-    traces: [258, '1b9eefdbd56dba655106674c82e478c6da8c1ce8486b15fd41a60ae695f8b713'],
-    passages: [258, 'e23200bb06263a6fa6cacae1f27717bec6700c2196ec7258359998e538ea084f'],
+  '1.0.0-alpha.57': {
+    ...castleMeasurements,
+    registry: '65efc702b89014d0aab32e3f345d51b50333276848883aa84c3ca4d2924d6bf3',
+    jumps: new Set([...castleMeasurements.jumps, 'grace-727db5c6726f79']),
+    crags: [...castleMeasurements.crags, ['grace-727db5c6726f79', 1, 3, 6]],
+    traces: [262, '290e20eab9a4c560dfe54d517bac45a504fd6e1a22fd388b5c0503929efb6da5'],
+    passages: [262, 'c56eefdbe0346d143e116a9033119ae144bb50030c6d8f2aa69389ea105eb967'],
   },
+  '1.0.0-alpha.56': castleMeasurements,
   '1.0.0-alpha.55': keepMeasurements,
   '1.0.0-alpha.54': {
     ...towerMeasurements,

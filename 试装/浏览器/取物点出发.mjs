@@ -14,7 +14,7 @@ const gate = 'grace_gatefront';
 const lake = 'grace_limgrave_main_agheel_lake_north';
 const castle = 'grace_castle_front';
 
-async function checkTrip(open, url, width, height, capture) {
+async function checkTrip(open, url, width, height, capture, swap) {
   const page = await open({width, height});
   await page.addInitScript(observeLines);
   const panel = page.locator('#page');
@@ -259,6 +259,33 @@ async function checkTrip(open, url, width, height, capture) {
   await pin('start', pinion).waitFor();
   assert.equal(await action('item', castle).count(), 0);
   await capture(page, 'pickup-drop-' + width);
+  if (swap) {
+    const reverse = page.getByRole('button', {name: '交换起点和终点', exact: true});
+    await reverse.click();
+    await overview(castle, 1046, 32, [80, 56]);
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('from'), castle);
+    assert.equal(params.get('item'), 'item_flight_pinion');
+    assert.equal(params.get('site'), pinion);
+    await page.reload();
+    await reverse.click();
+    await interrupted(pinion, 'M10');
+    await capture(page, 'swap-endpoints-' + width);
+
+    await page.goto(url + '?page=explore&item=' + lake);
+    await action('set-end', lake).click();
+    await page.waitForURL(current => current.searchParams.get('destination') === lake);
+    await page.reload();
+    await page.locator('#search[placeholder="按名称查找赐福"]').fill('关卡前方');
+    await action('origin', gate).click();
+    await action('destination', lake).waitFor();
+    await lines([23]);
+    await reverse.click();
+    await action('destination', gate).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('from'), lake);
+    await lines([23]);
+    await capture(page, 'destination-first-' + width);
+  }
 
   // This climb reuses the same trail across several forks. Advancing one step
   // should move one highlight and the elevation cursor to the next span.
@@ -319,8 +346,9 @@ async function checkTrip(open, url, width, height, capture) {
   await page.close();
 }
 
-export async function verifyPickupDeparture(open, url, report, capture) {
-  for (const [width, height] of [[390, 844], [1366, 900]]) await checkTrip(open, url, width, height, capture);
+export async function verifyPickupDeparture(open, url, report, capture, swap) {
+  for (const [width, height] of [[390, 844], [1366, 900]]) await checkTrip(open, url, width, height, capture, swap);
+  if (swap) report.cases.push('swap-endpoints', 'destination-first');
   report.cases.push('pickup-choices', 'pickup-to-grace', 'pickup-to-pickup', 'pickup-resume',
     'pickup-return', 'pickup-plane', 'pickup-drop', 'pickup-spiral', 'pickup-mixed-grace',
     'pickup-mixed-item', 'pickup-mixed-reverse');

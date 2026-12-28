@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {digest} from '@elden-ring-path/program/release';
 import {compareDoor} from './检查站铁门.mjs';
+import {reviewExits} from './战场出口.mjs';
 
 const bridge = 'grace_beside_great_bridge', church = 'grace_farum_dragon_temple_transept';
 const blade = 'grace_maliketh_black_blade', manor = 'grace_volcano_manor_entrance';
@@ -58,13 +59,8 @@ export function checkSides(groups, graph, fulfilled, original) {
   return counts;
 }
 
-export async function inspectPassages(previous, edition, net, graph, fulfilled, book, places, world) {
+async function reviewRooms({previous, edition, catalog, places, ids, thresholds, revision}) {
   assert.equal(previous.version.manifest, '59e2f3d8069b7c64ebea4462ea59bf5adfd4aa3b9ac0e5dad5e4e9e8b5cf4d2b');
-  const original = await previous.registry('grace-walks');
-  const catalog = await previous.registry('catalog');
-  const old = original.restrictions;
-  const {thresholds, gates} = book.restrictions;
-  const ids = Object.keys(thresholds).filter(id => !Object.hasOwn(old.thresholds, id)).sort();
   const groups = new Map([
     [bridge, {exit: maliketh}], [church, {exit: godskin}], [blade, {enter: maliketh}],
     [manor, {enter: key, exit: opened}],
@@ -85,7 +81,6 @@ export async function inspectPassages(previous, edition, net, graph, fulfilled, 
   // Use the previous catalog and all its passages. Replace only the twelve paths through sealed walls.
   // 沿用旧目录和赐福通道。只有穿过封死墙壁或上锁房门的十二条取物路线改走正门。
   const replacements = new Set(), proofs = [];
-  const revision = {...old, thresholds: {...old.thresholds}, gates: {...old.gates}};
   for (const id of ids) {
     const origin = owners.get(id);
     const room = origin === manor;
@@ -93,7 +88,6 @@ export async function inspectPassages(previous, edition, net, graph, fulfilled, 
     assert(start && origin === start, id);
     const marks = room ? [[opened, to, from], [flag, from, to]] : [[flag, from, to]];
     assert.deepEqual(thresholds[id], marks, id);
-    assert(!Object.hasOwn(old.gates, id), id);
     revision.thresholds[id] = marks;
     if (from < to) revision.gates[id] = [flag];
     const before = await previous.connection(id, origin), after = await edition.connection(id, origin);
@@ -108,6 +102,21 @@ export async function inspectPassages(previous, edition, net, graph, fulfilled, 
   }
   assert.equal(replacements.size, 12);
   assert.equal(await digest(Buffer.from(JSON.stringify(proofs))), '25aeb902ed2143659bbb5a4083a29b98752e68f1e5c2424e98eda6800849429d');
+  return {groups, replacements, controls: [maliketh, godskin, key, opened]};
+}
+
+export async function inspectPassages(previous, edition, net, graph, fulfilled, book, places, world) {
+  const original = await previous.registry('grace-walks');
+  const catalog = await previous.registry('catalog');
+  const old = original.restrictions;
+  const {thresholds, gates} = book.restrictions;
+  const ids = Object.keys(thresholds).filter(id => !Object.hasOwn(old.thresholds, id)).sort();
+  for (const id of ids) assert(!Object.hasOwn(old.gates, id), id);
+  const revision = {...old, thresholds: {...old.thresholds}, gates: {...old.gates}};
+  const review = previous.version.programVersion === '1.0.0-alpha.56' ? reviewExits : reviewRooms;
+  const {groups, replacements = new Set(), controls} = await review({
+    previous, edition, catalog, places, ids, thresholds, revision,
+  });
   assert.deepEqual(thresholds, revision.thresholds);
   const pickups = table => Object.entries(table).filter(([id]) => id.startsWith('walk-')).sort();
   assert.deepEqual(pickups(gates), pickups(revision.gates));
@@ -119,7 +128,7 @@ export async function inspectPassages(previous, edition, net, graph, fulfilled, 
   };
   const before = await openFootpaths(previous, 'M00', world);
   const corrected = await openFootpaths(reference, 'M00', world);
-  const result = compareDoor(before, corrected, net, graph, fulfilled, [maliketh, godskin, key, opened]);
+  const result = compareDoor(before, corrected, net, graph, fulfilled, controls);
   const sides = checkSides(groups.values(), graph, fulfilled, result.original);
   return {...result, sides, thresholds: ids.length, rerouted: replacements.size};
 }

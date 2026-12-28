@@ -353,22 +353,33 @@ const keepSurvey = {
   },
 };
 
-const surveys = {
-  '1.0.0-alpha.56': {
-    ...keepSurvey,
-    tool: '1.0.0-alpha.55',
-    directions: 144, approaches: 127, turns: 20,
-    notices: [80, '10e2aeccd6795088a086d2f064b54c7ffa7dbf8b5b806ec05dc361acaaa8ba21'],
-    fragments: extendApproaches(keepSurvey.fragments),
-    complete: 'f61ab7c436e42cef05e11dc88f27ca421b1a680aed54999b35ac607ca7a945b6',
-    restrictions: '32e619d1f87496b082c504df785a95631400948fd0c6d04eab4352742e80f063',
-    pickups: {
-      sites: 454, routes: 453, rebuilt: 317, rerouted: 12,
-      jumps: 91, seams: 209, ladders: 148, shadow: 114, descents: 82,
-      bindings: '5cb6c7aa42802b91c9bcccafd29f44e16ca48e757dbed61a2c2e508512ded39c',
-      evidence: '2e90fef5bd7060c5d70e179d4b389fd90eca9a2badc8fb8dddac8bd7697c497b',
-    },
+const castleSurvey = {
+  ...keepSurvey,
+  tool: '1.0.0-alpha.55',
+  directions: 144, approaches: 127, turns: 20,
+  notices: [80, '10e2aeccd6795088a086d2f064b54c7ffa7dbf8b5b806ec05dc361acaaa8ba21'],
+  fragments: extendApproaches(keepSurvey.fragments),
+  complete: 'f61ab7c436e42cef05e11dc88f27ca421b1a680aed54999b35ac607ca7a945b6',
+  restrictions: '32e619d1f87496b082c504df785a95631400948fd0c6d04eab4352742e80f063',
+  pickups: {
+    sites: 454, routes: 453, rebuilt: 317, rerouted: 12,
+    jumps: 91, seams: 209, ladders: 148, shadow: 114, descents: 82,
+    bindings: '5cb6c7aa42802b91c9bcccafd29f44e16ca48e757dbed61a2c2e508512ded39c',
+    evidence: '2e90fef5bd7060c5d70e179d4b389fd90eca9a2badc8fb8dddac8bd7697c497b',
   },
+};
+
+const surveys = {
+  '1.0.0-alpha.57': {
+    ...castleSurvey,
+    tool: '1.0.0-alpha.56',
+    edges: 128, directions: 145, approaches: 131, turns: 21,
+    notices: [84, '3903c294338dafd12dc1b9ee89d78b50cb69f9a6b21ff0843f8155b461c9836a'],
+    complete: '2b5f4de5982c226c450e696a63782526aed1b44c9b86db67526f3f5309846ecd',
+    references: '5159eadaa4ef2829a44a88370be71fcacc4e0f3e3300afe2e33104f1b351c53a',
+    restrictions: '88599a022834f9c1c9a9ce55bc2b026ce671dbdd978ba2ffc3028df900119bc7',
+  },
+  '1.0.0-alpha.56': castleSurvey,
   '1.0.0-alpha.55': keepSurvey,
   '1.0.0-alpha.54': slopeSurvey,
   '1.0.0-alpha.53': towerSurvey,
@@ -791,8 +802,8 @@ function beluratCrossing(entering) {
     return ['native_transfer', delta, cue, cue];
   });
   return entering
-    ? {floors: [field, field, field, field, room], belurat: true, steps: [...stairs.reverse(), gate]}
-    : {floors: [room, field, field, field, field], belurat: true, steps: [gate, ...stairs]};
+    ? {floors: [field, field, field, field, room], belurat: true, reversible: [0, 1, 2], steps: [...stairs.reverse(), gate]}
+    : {floors: [room, field, field, field, field], belurat: true, reversible: [1, 2, 3], steps: [gate, ...stairs]};
 }
 
 function ensisLift(up) {
@@ -802,6 +813,16 @@ function ensisLift(up) {
     steps: [['event_lift', up ? [7007, 330000, 80094] : [-7007, -330000, -80094], /升降机.*4 米.*平台.*拉杆/, call]],
     lifts: {0: [up ? '乘升降机上行约 33 米' : '乘升降机下行约 33 米', exit]}};
 }
+
+// Map and guide both point through the same threshold, in the current direction.
+// 地图和步骤提示都要按本次行进方向穿过同一道门槛。
+function plazaThreshold(sign, cue) {
+  const span = [6245, 533, 14415].map(n => n * sign);
+  return {floor: 'm60', steps: [['encounter_gate', span, cue, cue]]};
+}
+
+const tunnel = 'grace-727db5c6726f79', promenade = 'grace-8d486782b5cedb';
+const groundJoin = /两块地面.*通行/;
 
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
@@ -838,7 +859,7 @@ const movements = new Map([
     ['stone_steps', [-33582, -34748, 109549], /往北.*左转/, /沿缓坡.*出口/],
     ['map_edge', [227, -106, -371], /沿洞道/, /地面.*沿洞道/, [-11904, 0, -10368]],
   ]}],
-  ['grace-ebad5421952932', {floor: 'm60', ledge: 2, steps: [
+  ['grace-ebad5421952932', {floor: 'm60', reversible: [2], steps: [
     ['native_transfer', [33722, -30554, -10311], /东偏南.*岩台/, /退后.*起跳/],
     ['native_transfer', [40435, -8701, -20787], /东南偏东.*宽岩台/, /退后.*起跳/],
     ['native_transfer', [-19086, 9244, -20596], /西南.*岩沿/, /退后.*起跳/],
@@ -865,7 +886,7 @@ const movements = new Map([
     ['乘升降机上行约 12 米', /上层.*西北.*环廊.*跳/],
     ['乘升降机前往保藏库', /上行约 236 米.*西北出梯.*保藏库/],
   ]}],
-  ['grace-7d51fac2b4a702', {floor: 'm39_20_00_00', ledge: 1, steps: [
+  ['grace-7d51fac2b4a702', {floor: 'm39_20_00_00', reversible: [1], steps: [
     ['event_lift', [92125, -349166, 51875], platform, /向东看.*拉杆/],
     ['native_transfer', [14200, -3051, -950], /岩台.*朝东.*木板.*跳回梯顶/],
     ['ladder', [1592, -95051, 10562], /梯顶.*向下约 9\.51 米/],
@@ -873,7 +894,7 @@ const movements = new Map([
     ['ladder', [9768, -93443, -2145], /梯顶.*向下约 9\.34 米/],
     ['event_lift', [7866, -221264, -103000], platform, /向南看.*拉杆/],
   ], lifts: {0: ['乘对岸升降机下行', /下层.*东北/], 5: ['乘断崖升降机下行', /下层.*东南/]} }],
-  ['grace-98caf4f0554478', {floor: 'm39_20_00_00', ledge: 4, steps: [
+  ['grace-98caf4f0554478', {floor: 'm39_20_00_00', reversible: [4], steps: [
     ['event_lift', [-7866, 221264, 103000], platform, /向西北看.*拉杆/],
     ['ladder', [-9768, 93443, 2145], /梯底.*向上约 9\.34 米/],
     ['ladder', [5942, 138892, -10440], /梯底.*向上约 13\.89 米/],
@@ -939,7 +960,7 @@ const movements = new Map([
     ['map_edge', [21711, -5173, 9176], /东偏北.*助跑.*越过洞口/, null, [-12672, 435, -9200]],
     ['stone_steps', [46440, -57602, -10981], /东偏南.*石台.*退后/],
   ]}],
-  ['grace-42bd89eb900728', {floor: 'm43_01_00_00', ledge: 1, steps: [
+  ['grace-42bd89eb900728', {floor: 'm43_01_00_00', reversible: [1], steps: [
     ['stone_steps', [3343, -5709, 5923], /东北.*石沿.*半米/],
     ['native_transfer', [20990, -14007, -8308], /两块地面/, /东略偏南.*跃到.*斜坡/],
     ['stone_steps', [464, 409, -3298], /南方.*石阶/],
@@ -1001,7 +1022,7 @@ const movements = new Map([
   ['grace-62c03bf7013f3c', {floor: 'm21_01_00_00', steps: [
     ['stone_steps', [8628, -111326, 51046], /北偏东.*助跑.*5\.2 米.*低约 11 米/],
   ]}],
-  ['grace-31c2820694c092', {floors: [...Array(9).fill('m21_00_00_00'), 'm21_01_00_00'], church: true, ledge: 2, steps: [
+  ['grace-31c2820694c092', {floors: [...Array(9).fill('m21_00_00_00'), 'm21_01_00_00'], church: true, reversible: [2], steps: [
     ['stone_steps', [-36590, -71067, 21320], /断桥.*西北.*斜屋顶.*7\.1 米.*4\.2 米.*助跑/],
     ['stone_steps', [-47300, 13300, 15200], /西偏北.*残垣.*5 米.*1\.3 米.*助跑/],
     ['native_transfer', [17484, -2882, 31687], /衔接处/, /残垣.*东北.*平台.*3\.6 米.*助跑起跳/],
@@ -1089,6 +1110,27 @@ const movements = new Map([
   ['grace-b2be8083b8c871', {floor: 'm11_00_00_00', steps: [
     ['paired_lift', [-66077, -181169, 491], /兵舍升降机下行.*18 米.*停稳/],
   ]}],
+  ['grace-0ad26dac9f9b27', plazaThreshold(1, /没有雾墙.*往北穿过广场南门/)],
+  ['grace-a9b96315f9efb1', plazaThreshold(-1, /没有雾墙.*往南穿过广场南门/)],
+  [promenade, {floor: 'm15_00_00_00', singleLanding: true, steps: [
+    ['stone_steps', [-6749, -4098, -5338], /西南.*轻跳.*四十厘米/],
+    ['stone_steps', [28140, -129207, -39469], /东南.*短梯.*4\.85 米.*12\.9 米.*未经实机验证.*助跑.*向东南跳/],
+    ['ladder', [6262, 59830, -7797], /梯底.*攀爬提示.*向上约 5\.98 米/],
+    ['ladder', [9963, -82776, -1617], /梯顶.*攀爬提示.*向下约 8\.28 米/],
+  ]}],
+  [tunnel, {floor: 'm34_12_00_00', singleLanding: true, reversible: [1, 3, 6], steps: [
+    ['paired_lift', [-7721, -361598, 1561], /确认平台已到.*乘到下层/, /宝箱.*平台停稳.*踏板.*下层/],
+    ['native_transfer', [-4854, -4893, -16268], groundJoin, /向南.*树根.*石沿/],
+    ['stone_steps', [0, -12399, -8400], /向南.*树根.*下方约 1\.2 米.*岩面/],
+    ['native_transfer', [-4402, -19907, -36606], groundJoin, /向南.*遗体.*黄金卢恩/],
+    ['native_transfer', [-9768, -55063, 19648], /西北.*2\.2 米.*低约 5\.5 米.*跳/],
+    ['stone_steps', [27219, -82523, -22302], /木板南沿.*东南.*3\.5 米.*落差约 8\.3 米/],
+    ['native_transfer', [-1757, -6715, -12717], /第五道幻影墙.*北沿.*粗树根.*朝南短跳/],
+    ['stone_steps', [33523, -70965, -8401], /东略偏南.*石台.*3\.5 米.*落差约 7\.1 米/],
+    ['native_transfer', [-8690, -102272, -1642], /向西.*树根.*落差约 10\.2 米/],
+    ['native_transfer', [-17811, -72076, 12681], /西北.*西壁岩台.*短跳.*落差约 7\.2 米/],
+    ['native_transfer', [11272, -78197, -12063], /井底.*东南短跳.*低约 7\.8 米.*监视石/],
+  ]}],
   ['grace-c007c06c10f185', {floor: 'm60', steps: [
     ['encounter_gate', [18598, -455, -15402], /诺克斯剑士与诺克斯修士.*战场.*雾门/],
   ]}],
@@ -1155,19 +1197,41 @@ export function checkCoastalStops({parts, guide}) {
   }
 }
 
+// A level sill can round to negative zero after subtracting the scene origin.
+// 等高门槛扣除场景原点后可能舍入为负零，两侧都按零高差核对。
+function displacement(from, to, shift = [0, 0, 0]) {
+  return to.map((n, axis) => Math.round((n - from[axis] - shift[axis]) * 10000) + 0);
+}
+
+// Two short shuffles round to zero metres. They still move the player to the next takeoff.
+// 竖井内有两处挪步取整后为零米，玩家仍要移动到下一处起跳点。
+export function checkTunnelStops({guide, parts}) {
+  const walls = guide.steps.filter(step => step.at(-1) === '隐藏墙');
+  const expected = [[0, 6, '西'], [0, 37, '西南'], [2, 1, '南'], [4, 0, '南'], [6, 21, '东南']];
+  parallel(walls, expected, tunnel, (step, [part, point, bearing], label) => {
+    assert.deepEqual(step.slice(0, 2), [part, point], label);
+    assert(step[4].startsWith('面朝' + bearing + '。') && step[4].includes('敲一下墙面'), label);
+  });
+  for (const [i, delta, cue] of [[7, [-193, 536, 1624], /稍向北挪动/], [8, [-2293, 729, 4347], /向西北挪动约半米/]]) {
+    const {points} = parts[i];
+    assert.equal(points.length, 2, tunnel);
+    assert.deepEqual(displacement(points[0], points[1]), delta, tunnel);
+    assert.match(guide.steps.find(step => step[0] === i && step[1] === 0)[4], cue, tunnel);
+  }
+}
+
 export function checkPassageStep(id, index, link, detail, end, start) {
   const movement = movements.get(id);
   const steps = id === coastId ? coast : movement.steps;
   const [kind, delta, cue] = steps[index];
   const shift = movement?.tower === index ? movement.shift : steps[index][4] ?? [0, 0, 0];
   assert.equal(link.kind, kind, id);
-  const reversible = kind === 'native_transfer' && (movement?.belurat === true || movement?.ledge === index);
-  assert(link.forward && link.reverse === reversible && link.meters === 0, id);
+  const reversible = movement?.reversible?.includes(index) ?? false;
+  if (reversible) assert.equal(kind, 'native_transfer', id);
+  assert(link.forward === true && link.reverse === reversible && link.meters === 0, id);
   assert(link.rise === delta[1] / 10000, id);
   assert.equal(link.offsetY ?? 0, shift[1], id);
-  // A level sill can round to negative zero after subtracting the scene origin.
-  // 等高门槛扣除场景原点后可能舍入为负零，两侧都按零高差核对。
-  assert.deepEqual(start.map((n, axis) => Math.round((n - end[axis] - shift[axis]) * 10000) + 0), delta, id);
+  assert.deepEqual(displacement(end, start, shift), delta, id);
   assert.match(detail, cue, id);
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/, id);
 }
@@ -1206,6 +1270,7 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
   checkLanding(single ?? parts[0], parts[0].points[0], graces[approval.from], id);
   checkLanding(single ?? parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
   if (id === coastId) checkCoastalStops(walk);
+  if (id === tunnel) checkTunnelStops(walk);
   const movement = movements.get(id);
   if (movement) {
     assert.equal(receipt.gaps.length, movement.steps.length, id);
@@ -1221,13 +1286,19 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     if (hasFootholds(toolVersion) && gap.reason === 'stone_steps') {
       assert.deepEqual(parts[i].frame, parts[i + 1].frame, label);
       assert.deepEqual(gap.footholds.at(-1), start, label);
+      if (movement?.singleLanding) assert.equal(gap.footholds.length, 1, label);
     } else assert(!Object.hasOwn(gap, 'footholds'), label);
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (movement) {
       const hint = movement.steps[i][3];
-      if (hint) {
+      if (hint || movement.singleLanding) {
         const transfer = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
-        assert.match(transfer[4], hint, label);
+        if (hint) assert.match(transfer[4], hint, label);
+        else assert.equal(transfer[4], gap.detail, label);
+        if (id === tunnel && i === 0) {
+          assert.match(transfer[5], /下层出口朝南.*树根/, label);
+          assert.match(transfer[6], /没有平台.*拉动拉杆/, label);
+        }
         if (movement.belurat) {
           assert.equal(transfer[4], gap.detail, label);
           if (link.kind === 'map_edge') {
@@ -1743,7 +1814,10 @@ export function checkTurns(directions, graces) {
   for (const [a, b, , , entry] of visible) {
     for (const [from, c, , , exit] of visible) {
       if (from !== b || c === a) continue;
-      assert(entry?.after || exit?.before, 'Adjacent bearings: ' + [a, b, c].join(' → '));
+      // A terminal-only trail is omitted when the grace is an intermediate stop.
+      // 途中经过赐福时，起终点专用的实线会被省去。
+      assert([entry?.after, exit?.before].some(trail => trail && !trail.throughText),
+        'Adjacent bearings: ' + [a, b, c].join(' → '));
       turns++;
     }
   }
@@ -1794,12 +1868,56 @@ export function checkCastlePassages({pairs, restrictions, waypoints}) {
   }
 }
 
+function checkGuardedPassage({pairs, restrictions, notices, waypoints}, from, to, id, gates, warning) {
+  assert.equal(pairs[from]?.[to], id, id);
+  assert.deepEqual(restrictions.gates[id], gates, id);
+  assert.equal(restrictions.returns[id], undefined, id);
+  for (const list of [waypoints.directions, waypoints.edges]) {
+    assert(!list.some(([a, b]) => a === from && b === to), id);
+  }
+  assert.match(notices[id], warning, id);
+}
+
+// The festival blocks the same doorway independently of the two bosses.
+// 即使已经击败两位首领，祭典开场也会单独封住这道门。
+export function checkRedmanePassages(book) {
+  const room = 'grace_chamber_outside_plaza', plaza = 'grace_redmane_castle_plaza';
+  for (const [from, to, id] of [
+    [room, plaza, 'grace-0ad26dac9f9b27'],
+    [plaza, room, 'grace-a9b96315f9efb1'],
+  ]) {
+    checkGuardedPassage(book, from, to, id, ['flag:1051360800', 'redmane:plaza-entry-clear'],
+      /混种战士.*熔炉骑士.*祭典.*广场南门.*雾墙/);
+  }
+}
+
+export function checkArenaDescents(book) {
+  const {pairs, waypoints} = book;
+  for (const [from, to, id, flag, warning] of [
+    ['grace_capital_outskirts_sealed_tunnel', 'grace_divine_tower_west_altus_gate', tunnel,
+      'flag:34120800', /石肤黑王.*五道幻影墙.*10\.2 米.*雾墙/],
+    ['grace_haligtree_town_plaza', 'grace_haligtree_promenade', promenade,
+      'flag:15000850', /罗蕾塔.*12\.9 米.*助跑.*东南.*4\.85 米.*未经实机验证/],
+  ]) {
+    checkGuardedPassage(book, from, to, id, [flag], warning);
+    assert(!pairs[to]?.[from], id);
+    for (const list of [waypoints.directions, waypoints.edges]) {
+      assert(!list.some(([a, b]) => a === to && b === from), id);
+    }
+  }
+}
+
 async function checkWalkBook({edition, passages, fragments}, baseline) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
   survey?.verify?.({pairs: walks.pairs, restrictions, waypoints});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
+  if (hasMixedRoutes(edition.version.programVersion, 57)) {
+    const book = {...walks, restrictions, waypoints};
+    checkRedmanePassages(book);
+    checkArenaDescents(book);
+  }
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
   assert(isDeepStrictEqual(walks, expected), 'grace-walks');
   const required = hasWaypoints(edition.version.programVersion);
