@@ -175,6 +175,10 @@ async function interruption(url) {
   // 路线恢复后地图会对准当前步骤，此时可能同时开始加载周围地形。
   const terrain = new Map(Object.entries(manifest.resources).filter(([key]) => key.startsWith('terrain/'))
     .map(([, file]) => ['objects/' + file.sha256 + '.bin', file.size]));
+  if (manifest.resources['terrain/index']) {
+    const worker = 'player/map/etching.js';
+    terrain.set(worker, readFileSync(join(web, worker)).length);
+  }
   const recovered = calls.slice(count);
   assert.equal(new Set(recovered.map(o => o.key)).size, recovered.length);
   const retries = recovered.filter(({key, bytes}) => !terrain.has(key) || bytes !== terrain.get(key));
