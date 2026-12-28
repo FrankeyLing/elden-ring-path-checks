@@ -2,8 +2,17 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
+
+test('龙洞与隐匿之地共用往返轨迹，摩恩城沿用原有取物路线', () => {
+  const prior = approvedApproaches({programVersion: '1.0.0-alpha.53'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.54'});
+  for (const [key, record] of prior) assert.deepEqual(current.get(key), record);
+  const additions = [...current].filter(([key]) => !prior.has(key)).map(([, step]) => step.from);
+  assert.deepEqual(additions.sort(), ['grace_gravesite_plain_main_dragon_s_pit', 'grace_shadow_keep_scaduview_hinterland']);
+  assert(!current.has('walk-86df2253acc689'));
+});
 
 test('民宅小祭坛前往舞台时两次跳跃的高度方向不能颠倒', () => {
   const route = 'grace-22ec85ca95a142';
@@ -394,6 +403,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.54', '1.0.0-alpha.53', '1.0.0-alpha.52'],
     ['1.0.0-alpha.53', '1.0.0-alpha.52', '1.0.0-alpha.51'],
     ['1.0.0-alpha.52', '1.0.0-alpha.51', '1.0.0-alpha.50'],
     ['1.0.0-alpha.51', '1.0.0-alpha.50', '1.0.0-alpha.49'],

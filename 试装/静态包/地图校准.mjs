@@ -9,25 +9,31 @@ const approved = {
 };
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
+const towerMeasurements = {
+  catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
+  registry: '3626588be50314c2a792b798e61bacb78b9f38e7778d83a51b02c6dd009901a7',
+  sills: [...sills,
+    {room: 'm41_02_00_00', field: 'm61', shift: [11904, 0, 10368], span: [-227, 106, 371]},
+    {room: 'm22_00_00_00', field: 'm61', shift: [12672, -435, 9200], span: [-21711, 5173, -9176]},
+    {room: 'm21_02_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-4186, -151, -4298]},
+    {room: 'm21_02_00_00', field: 'm21_01_00_00', shift: [0, 0, 0], span: [9848, -59, 1737]},
+  ],
+  jumps: new Set(['grace-ebad5421952932', 'grace-22ec85ca95a142']),
+  crags: [['grace-ebad5421952932', 2], ['grace-7d51fac2b4a702', 1], ['grace-98caf4f0554478', 4]],
+  pit: ['grace-42bd89eb900728', 1],
+  roof: ['grace-31c2820694c092', 2],
+  banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+  shifts: [81, 'b438f6fbdd8dfb8eadda22f0ba4eaea431c6f7bc393a7f159eeb6344ed44ab0c'],
+  traces: [245, 'e60b010e02e2eeae27a6c39105c2431aebe75fccc3a2b89ef993af0a4e43c22d'],
+  passages: [245, '5fd484019939875f18e11ba4fb538e0af0eefa6b33dee246a1820c465af2cfb5'],
+};
+
 const measurements = {
-  '1.0.0-alpha.53': {
-    catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
-    registry: '3626588be50314c2a792b798e61bacb78b9f38e7778d83a51b02c6dd009901a7',
-    sills: [...sills,
-      {room: 'm41_02_00_00', field: 'm61', shift: [11904, 0, 10368], span: [-227, 106, 371]},
-      {room: 'm22_00_00_00', field: 'm61', shift: [12672, -435, 9200], span: [-21711, 5173, -9176]},
-      {room: 'm21_02_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-4186, -151, -4298]},
-      {room: 'm21_02_00_00', field: 'm21_01_00_00', shift: [0, 0, 0], span: [9848, -59, 1737]},
-    ],
-    jumps: new Set(['grace-ebad5421952932', 'grace-22ec85ca95a142']),
-    crags: [['grace-ebad5421952932', 2], ['grace-7d51fac2b4a702', 1], ['grace-98caf4f0554478', 4]],
-    pit: ['grace-42bd89eb900728', 1],
-    roof: ['grace-31c2820694c092', 2],
-    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
-    shifts: [81, 'b438f6fbdd8dfb8eadda22f0ba4eaea431c6f7bc393a7f159eeb6344ed44ab0c'],
-    traces: [245, 'e60b010e02e2eeae27a6c39105c2431aebe75fccc3a2b89ef993af0a4e43c22d'],
-    passages: [245, '5fd484019939875f18e11ba4fb538e0af0eefa6b33dee246a1820c465af2cfb5'],
+  '1.0.0-alpha.54': {
+    ...towerMeasurements,
+    registry: 'cf5155a8215cca976c9c530b9fd90c8998bc747865b5d670081a0422e01c8b49',
   },
+  '1.0.0-alpha.53': towerMeasurements,
   '1.0.0-alpha.52': {
     catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
     registry: 'c4da616632c208e9c03b5bdb61944b6d3b3df9c7f8a23c45c82a2231bf26859e',

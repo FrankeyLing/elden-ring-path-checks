@@ -130,6 +130,12 @@ function overviewTrips(version) {
     const outward = fresh && index >= longTrips.length ? [trip.outward[0] + gain, drawing.rows.length] : trip.outward;
     return {...trip, outward, drawing, visit: Boolean(trip.drawing), tower: trip.to === tower.to};
   });
+  if (hasMixedRoutes(version, 54)) {
+    trips.push({from: 'grace_limgrave_weeping_peninsula_castle_morne_lift',
+      to: 'grace_limgrave_weeping_peninsula_behind_the_castle',
+      names: ['摩恩城（升降机前方）', '城堡后方'], outward: [0, 1], turn: true,
+      drawing: {spans: 3, points: 42, rows: [0]}});
+  }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
     const extra = surveyed.get(journey(trip));
@@ -348,6 +354,32 @@ async function checkCastle(page, url, {route, drawing: ref, bridgeEnds}) {
   return result;
 }
 
+// Anchor the camera to the surveyed turn, not to the displaced number badge.
+// 文字编号会避让相邻地点，所以用实测转角核对放大后的视野。
+async function checkTurnZoom(page, block) {
+  const badge = page.locator('.erm-pin[data-id="directions:0"]');
+  const image = page.locator('.erm-map img');
+  const read = () => image.evaluate(async node => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const {a, e, f} = new DOMMatrix(node.style.transform);
+    return {a, e, f};
+  });
+  const initial = await read();
+  await badge.click();
+  await block.locator('li[aria-current="step"] .directions').waitFor();
+  assert.equal((await read()).a, initial.a, 'reading keeps the overview scale');
+  const plus = page.locator('.erm-map button[data-tool="plus"]');
+  for (let i = 1; i <= 3; i++) {
+    await plus.click();
+    const {a} = await read();
+    assert(Math.abs(a / initial.a - 1.5 ** i) < 0.001);
+    assert(await badge.evaluate(node => {
+      const r = node.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === node;
+    }), 'the reading panel must leave the turn selectable');
+  }
+}
+
 async function visitDirections(page, block, rows) {
   const url = page.url();
   for (const [position, index] of rows.entries()) {
@@ -447,6 +479,7 @@ export async function checkOverviews(open, url, version, webDigest) {
       assert.equal(await panel.locator('[data-action="destination"]').count(), Number(!trip.gate && trip.outward === undefined));
       assert.equal(await panel.locator('[data-action="step"]').count(), 0);
       results.push(await drawing(page, ref, trip.layer));
+      if (trip.turn) await checkTurnZoom(page, block);
       if (trip.visit) {
         await visitDirections(page, block, ref.rows);
         await drawing(page, ref, trip.layer);
