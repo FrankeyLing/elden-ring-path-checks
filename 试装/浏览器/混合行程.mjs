@@ -84,13 +84,25 @@ const coast = {spans: 45, points: 1333, rows: [0, 3, 8, 11, 13, 17, 19, 20, 21, 
 
 const garden = {spans: 71, points: 1949, rows: [0, 3, 8, 11, 13, 17]};
 
+// Measured approaches shorten the dashed sections without renumbering them.
+// 两端的实线缩短了虚线，原来的行程编号应保持不变。
+const surveyed = new Map([
+  [journey(longTrips[0]), {spans: 18, points: 1056}],
+  [journey(longTrips[1]), {spans: 21, points: 1103}],
+  [journey(tower), {spans: 42, points: 2139}],
+  [journey(others[0]), {spans: 45, points: 2786}],
+  [journey(dense[0]), {spans: 50, points: 2858}],
+  [journey(dense[1]), {spans: 82, points: 2250}],
+  [journey(tunnel), {spans: 49, points: 2670}],
+]);
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
   // Surveyed ends contribute 31 + 35 vertices to the rampart and 25 + 5 + 68 to the garden.
   // 去城墙的两段实线增加 31 和 35 个点，去花园的三段增加 25、5 和 68 个点。
   const approaches = hasMixedRoutes(version, 52);
   const latest = hasMixedRoutes(version, 44);
-  return cases.map((trip, index) => {
+  const trips = cases.map((trip, index) => {
     const landings = hasMixedRoutes(version, 46);
     if (approaches && journey(trip) === journey(longTrips[0])) {
       return {...trip, drawing: {...expected[0], spans: 17, points: 1020}, visit: true, tower: false};
@@ -118,6 +130,11 @@ function overviewTrips(version) {
     const outward = fresh && index >= longTrips.length ? [trip.outward[0] + gain, drawing.rows.length] : trip.outward;
     return {...trip, outward, drawing, visit: Boolean(trip.drawing), tower: trip.to === tower.to};
   });
+  if (!hasMixedRoutes(version, 53)) return trips;
+  return trips.map(trip => {
+    const extra = surveyed.get(journey(trip));
+    return extra ? {...trip, drawing: {...trip.drawing, ...extra}} : trip;
+  });
 }
 
 // The lift has two instructions on the departure layer and no traced or dotted span.
@@ -140,8 +157,17 @@ const references = [
     drawing: {spans: 3, points: 94, rows: [1]}},
   {route: {page: 'explore', from: shore, destination: gate}, drawing: {spans: 15, points: 283, rows: []}},
 ];
-const referenceTrips = version => ['1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35']
-  .includes(version) ? [] : references;
+function referenceTrips(version) {
+  if (['1.0.0-alpha.32', '1.0.0-alpha.33', '1.0.0-alpha.34', '1.0.0-alpha.35'].includes(version)) return [];
+  if (!hasMixedRoutes(version, 53)) return references;
+  // Both the grace and the item share the same two approaches to the broken bridge.
+  // 去赐福和去取物时都要画出断桥两侧的实线。
+  return references.map(trip => {
+    if (trip.route?.from !== gate) return trip;
+    const {spans, points, rows} = trip.drawing;
+    return {...trip, bridgeEnds: true, drawing: {spans: spans + 2, points: points + 173, rows}};
+  });
+}
 
 export function verifyOverviews(records, version, webDigest) {
   const drawings = [...overviewTrips(version), ...referenceTrips(version)].map(trip => trip.drawing);
@@ -237,9 +263,22 @@ async function checkReference(page, url, trip) {
   return result;
 }
 
+// Compare each direction's two landmarks in the list and on the map, in walking order.
+// 按步行顺序核对列表和地图上每段虚线两端的地标。
+async function checkEnds(page, list, leg, before, after) {
+  const row = list.locator('li[data-leg="' + leg + '"]');
+  const notes = await row.locator('.trail-note').allInnerTexts();
+  assert.equal(notes.length, after ? 2 : 1);
+  assert.equal(notes[0], '实线到' + before + '。');
+  if (after) assert(notes[1].startsWith('从' + after + '沿实线走到'), notes[1]);
+  const pin = page.locator('.erm-pin[data-id="directions:' + leg + '"]');
+  const label = await pin.getAttribute('aria-label');
+  assert(label.includes(before + ' → ' + (after ?? '')), label);
+}
+
 // The broken bridge is a one-way descent. The measured castle route keeps its original seals.
 // 断桥只能向下通行。穿城的实测路线保留原有封印条件。
-async function checkCastle(page, url, {route, drawing: ref}) {
+async function checkCastle(page, url, {route, drawing: ref, bridgeEnds}) {
   await page.goto(url + '?' + new URLSearchParams(route));
   const panel = page.locator('#page');
   const seal = id => panel.locator('[data-action="seal"][data-id="' + id + '"]');
@@ -266,6 +305,7 @@ async function checkCastle(page, url, {route, drawing: ref}) {
     assert.match(await list.locator('.directions').innerText(), /断桥.*崖边小路/);
     assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
     await drawing(page, ref);
+    if (bridgeEnds) await checkEnds(page, list, 1, '解指老妪所在的断桥尽头', '断桥南侧的上坡转弯处');
   };
   await verify();
   if (route.item) assert.match(await panel.innerText(), /可先绕行.*利耶尼亚湖（湖边）/);
@@ -382,12 +422,21 @@ export async function checkOverviews(open, url, version, webDigest) {
         assert.match(await block.locator('.passage-text').innerText(), /虚线.*方向/);
         if (trip.tower) {
           assert.match(texts.at(-1), /卡利亚颠倒像/);
-          if (ref.spans === 37) {
+          if (hasMixedRoutes(version, 53)) {
+            await checkEnds(page, block, 4, '大拱门南侧的碎石坡', '火焰主教驻守的山口');
+            await checkEnds(page, block, 14, '升降机上层东北侧的坡脚', null);
+            await checkEnds(page, block, 16, '书斋北侧的岔路', '书斋北门内侧');
+            await checkEnds(page, block, 17, '倒置书斋的空井口', '书斋东门外的石阶');
+          } else if (ref.spans === 37) {
             const notes = await block.locator('.trail-note').allInnerTexts();
             assert.equal(notes.length, 2);
             assert.match(notes[0], /书斋北侧的岔路/);
             assert.match(notes[1], /倒置书斋的空井口/);
           }
+        }
+        if (hasMixedRoutes(version, 53) && trip.to === dense[1].to) {
+          await checkEnds(page, block, 0, '波尼监牢洞口内侧', '波尼监牢出口东侧的山路');
+          await checkEnds(page, block, 8, '幽影城正门升降机上层的门廊', '幽影城正门南侧的上坡尽头');
         }
       } else if (trip.outward === null) {
         await panel.locator('.callout.warn').filter({hasText: /尚未收录通往|暂未收录从/}).first().waitFor();

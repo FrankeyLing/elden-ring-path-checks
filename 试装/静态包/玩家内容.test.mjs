@@ -5,6 +5,18 @@ import {
   approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
+test('民宅小祭坛前往舞台时两次跳跃的高度方向不能颠倒', () => {
+  const route = 'grace-22ec85ca95a142';
+  const from = [-43.712, 78.0519, 198.3121];
+  const to = [-41.5438, 79.25, 197.2185];
+  const step = {kind: 'native_transfer', forward: true, reverse: false, rise: 1.1981, meters: 0};
+  const detail = '朝东南助跑后向前跳约 2.4 米，落到高约 1.2 米的屋顶上。';
+  checkPassageStep(route, 2, step, detail, from, to);
+  assert.throws(() => checkPassageStep(route, 2, {...step, reverse: true}, detail, from, to));
+  assert.throws(() => checkPassageStep(route, 2, step, detail.replace('高约', '低约'), from, to));
+  assert.throws(() => checkPassageStep(route, 2, step, detail, to, from));
+});
+
 const id = 'walk-ruins';
 const walk = {
   id, schema: 1, origin: 'gate', version: 'one',
@@ -382,6 +394,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.53', '1.0.0-alpha.52', '1.0.0-alpha.51'],
     ['1.0.0-alpha.52', '1.0.0-alpha.51', '1.0.0-alpha.50'],
     ['1.0.0-alpha.51', '1.0.0-alpha.50', '1.0.0-alpha.49'],
     ['1.0.0-alpha.50', '1.0.0-alpha.49', '1.0.0-alpha.48'],

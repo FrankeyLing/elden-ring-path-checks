@@ -122,9 +122,23 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
     await block.waitFor();
     const text = await block.innerText();
     assert.match(text, /沿途走法.*不用传送/);
-    assert.doesNotMatch(text, /\d+\s*米/);
     const conditions = (await block.locator('.passage-condition').allInnerTexts()).join(' ');
-    assert.match(conditions, trip.from === cave.from ? /灵马|骑马/ : /葛瑞克/);
+    // The cliff instruction estimates the distance to the spiritspring. No trip total is known.
+    // 崖顶指引只估算了到灵魂气流的距离，整趟行程没有已核实的总里程。
+    const cliff = hasMixedRoutes(programVersion, 53) && trip.to === 'grace_church_of_plague';
+    const landmark = '在西南方向约 40 米外的崖下找白色的灵魂气流。';
+    if (cliff) {
+      const fort = block.locator('li').filter({has: page.getByText('法洛斯要塞', {exact: true})});
+      const directions = await fort.locator('.directions').innerText();
+      assert(directions.includes(landmark));
+      assert.match(directions, /骑灵马对准中心落下/);
+      assert.equal(conditions, '能召唤灵马托雷特，并已在崖下找到可落地的灵魂气流。');
+    }
+    assert.doesNotMatch(cliff ? text.replace(landmark, '') : text, /\d+\s*米/);
+    // Read the prerequisite once. Both Dragonbarrow crossings use Torrent.
+    // 龙墓两处悬崖都要骑灵马，只从通行条件中读取这项要求。
+    const condition = conditions.match(/骑?灵马|骑马|葛瑞克/)?.[0].replace(/骑?灵马/, '骑马');
+    assert.equal(condition, trip.from === cave.from ? '骑马' : '葛瑞克');
     if (trip.from !== cave.from && trip.to === gate) assert.match(conditions, /铁闸.*玛尔基特/);
     assert(await block.locator('li .directions').count() > 0);
     const undocumented = block.locator('li:not(:last-child)').filter({
@@ -132,7 +146,7 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
     });
     assert.equal(await undocumented.count(), 0, trip.names.join(' → '));
     const names = await block.locator('li .waypoint-name').allInnerTexts();
-    return {names, condition: text.match(/骑马|葛瑞克/)?.[0]};
+    return {names, condition};
   }
   const evidence = await noWalk();
   if (passages && !gates.length) {

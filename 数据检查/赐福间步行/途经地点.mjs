@@ -512,6 +512,9 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   // The ledge north of Moorth Ruins permits a descent only. The return retains its place names.
   // 穆斯废墟北侧的岩台只能向下跳，返程保留地名参考。
   if (hasMixedRoutes(programVersion, 38)) oneWay.add('grace-7d267deee6ca91');
+  // The two rooftop jumps lead to the stage. Only a place reference exists in the opposite direction.
+  // 屋顶的两次跳跃只通往舞台，回程保留地名参考。
+  if (hasMixedRoutes(programVersion, 53)) oneWay.add('grace-22ec85ca95a142');
   const ids = mapped.map(g => g.id);
   const position = new Map(ids.map((id, i) => [id, i]));
   const links = new Map(ids.map((id, i) => [id, new Set([...direct[i].keys()].map(j => ids[j]))]));

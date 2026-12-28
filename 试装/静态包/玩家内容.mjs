@@ -191,9 +191,121 @@ const verifiedLadders = {
 };
 // Keep landing checks tied to the tool formats that emit them.
 // 对会写出落脚点的工具版本统一检查落脚点。
-const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49', '1.0.0-alpha.50', '1.0.0-alpha.51']);
+const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49', '1.0.0-alpha.50', '1.0.0-alpha.51', '1.0.0-alpha.52']);
 
 const surveys = {
+  '1.0.0-alpha.53': {
+    tool: '1.0.0-alpha.52', routes: [makar, ...crossings, ...roads], edges: 130, directions: 152, landmarks: 11,
+    approaches: 130, turns: 22,
+    fragments: [
+      ['walk-2342e0c28a3916', {
+        from: 'grace_shadow_realm_fog_rift_catacombs',
+        sha256: 'adc38f3a0954686c87d372fb0c14ab9d9cf4947c1dbe79dfa407f7cf9c967c70',
+        proof: '58f2f0655f0bdf60e0b48dcfb9c219191b272cd93061edf2343e3e220f5e7608',
+      }],
+      ['walk-2476c7635475ce', {
+        from: 'grace_shadow_keep_scadutree_base',
+        sha256: '30d7dfeecfd90f280dba03d18577c4b73f9426ede79688ce88729efffe46e9cb',
+        proof: '7afbe69d331539b05f3026270e9b1c570d99489ef01b6bdcf83968be9e5a8b73',
+      }],
+      ['walk-31472f11d9e067', {
+        from: 'grace_liurnia_of_the_lakes_main_study_hall_entrance',
+        sha256: '8edbc0f2dd0af527024a2d8485bf45248f3a23bda92db72d74376d8e6192b59b',
+        proof: 'f1f07f6426525c25d9bcf10c49eb15ff0883ed7902096163807807e750b1ee10',
+      }],
+      ['walk-3b046b3cec7305', {
+        from: 'grace_caelid_sellia_hideaway',
+        sha256: 'e79e87978359e83611443567f5eb0d671a05e706eca5b2b5b30de2205c7b69ad',
+        proof: 'da9cab3ac328054876c6d93776839e4ee6291e4f4d88a2cb6f6e66c3d367a55b',
+      }],
+      ['walk-43bd9bc9d351fa', {
+        from: 'grace_shadow_realm_rivermouth_cave',
+        sha256: 'baef416a46c8c7b85e3693c2d9bd56c104c4faf4bc2d275b1b79619d421235c5',
+        proof: '4e2932bbcbe87103f9512df81a9e718e889bd92d2a05ae142851dd0098628d2b',
+      }],
+      ['walk-482f5f259a674b', {
+        from: 'grace_liurnia_of_the_lakes_main_lakeside_crystal_cave',
+        sha256: '09705b5149b24960022210a5ce7559583938da5f3b7b9440527d92d1fa3402e7',
+        proof: '56efa1e3c63b1327877fdb7c6a86e8a021cbb0d4b4b867feecdf74c4aedd84b4',
+      }],
+      ['walk-4b07f31f7be04f', {
+        from: 'grace_gravesite_plain_main_dragon_s_pit_terminus',
+        sha256: '200faba3b8c24d3c06c2249a4f8565b4ee1c14bb62fb06d5a4df36477cdf7d89',
+        proof: '66ccbfa8826dba9a988142f3ae575215ec62445b42d48bb407dd875df0c45489',
+      }],
+      ['walk-4c2b94238e7bee', {
+        from: 'grace_liurnia_of_the_lakes_main_liurnia_tower_bridge',
+        sha256: '766416c0a4d6d12d9c46362f78232ba4a0e561c5fef4f0a65f5393fc54f9f11a',
+        proof: '246e8a1fc74b86320329866458bc7ae782712596c3e0e4c32c5b01d59ac342a7',
+      }],
+      ['walk-5e08b96cfe19fe', {
+        from: 'grace_scadu_altus_main_darklight_catacombs',
+        sha256: 'bce3497da0393ef8b0207c5143c876a6e1e52f6bf3d3296fa6412edfa7e410b4',
+        proof: '1b44cdc38adcf92b77a6e8e68841cc5b58bc530de67a804b728f0acb36016c06',
+      }],
+      ['walk-6b349dc6f76061', {
+        from: 'grace_altus_highway_junction',
+        sha256: '9721f99c95212ef002236a98c9a99001483c63b5204e5ba9d2f8451f4f354c91',
+        proof: '6e590daf266805f66d40b400ed2b068bb7d2eaa1ecd0c334989f0043c4f15406',
+      }],
+      ['walk-6b9da60c021a11', {
+        from: 'grace_scadu_altus_main_bonny_gaol',
+        sha256: '89f0b304f0d96b5e96219b434a798721010d100bf90f71fc1728e91a7b06ee98',
+        proof: '8752e857ff885b899c381eaf6d55b0aef180ee5ae797a5293dd5a5aaaaaedc33',
+      }],
+      ['walk-86432e313f2b5a', {
+        from: 'grace_shadow_keep_church_district_entrance',
+        sha256: '9193c41c087ec9a69dd064f8cf7246c3eac444d259456fc1c7728094b549ba70',
+        proof: 'eff7a93f1f9025abb0ddaf05a8a30400ad22d3f4fff72a9757db254987fce424',
+      }],
+      ['walk-9833811f268c0f', {
+        from: 'grace_limgrave_weeping_peninsula_tombsward_cave',
+        sha256: '97a4c7578a84da3183b56292a27ebed7a583c3026d86422aac031d72a134acb6',
+        proof: 'd1fe0f52c9c43780ae7810b2f779a4834043f51b7053112f01e0e675dfb8c377',
+      }],
+      ['walk-ade83b54fd8980', {
+        from: 'grace_shadow_keep_main_gate',
+        sha256: 'cf661660d3c069c7cde9f61e1634b2ebb074682f6a28a6999ff0dcb9e4059092',
+        proof: '5f84c1050db3b8a46dae1088b6a8afadb5bcd4ee528f7c9c8deb812962720a88',
+      }],
+      ['walk-b239c26b402835', {
+        from: 'grace_capital_outskirts_sealed_tunnel',
+        sha256: '788c80d8044eb514e2a6a85f3b4f75054469d89a9dbe8e193ea3ba26220968eb',
+        proof: 'd5523a17c3d387f943f2aa8ac4bb9afd693e3cf537efb48832a2f2a151cfa350',
+      }],
+      ['walk-b62f0e22aa1edf', {
+        from: 'grace_limgrave_weeping_peninsula_earthbore_cave',
+        sha256: '5e03f4f0519ebc29a20f3110a9f32523178306ba5287beb8f453faff6b807485',
+        proof: '67aed7454d09df76f9ec9e9a8c2f21a58df838162918d9ac2bfba8e3fbe7d57e',
+      }],
+      ['walk-cd9805216a0650', {
+        from: 'grace_shadow_realm_belurat_gaol',
+        sha256: 'db44e69d2146357da21ca41b56f6df61280372a89741550fdd0cc72bd73c69ba',
+        proof: 'ebdef64f2367856b328511032644c739d6aac29bdb409ff109118c29358ad501',
+      }],
+      ['walk-db7dc12640e223', {
+        from: 'grace_grand_lift_of_rold',
+        sha256: 'f41e2ccd870211ff70a1eccc4bbb7ce3d2bb3c7f5c13e6f2d529fd41858e966a',
+        proof: '974ba7202a0e87f6a86f3c23d3bcb63c0f87dbc34948676098f3a66d9c42c754',
+      }],
+      ['walk-de382ad0ee0018', {
+        from: 'grace_shadow_keep_church_district_entrance',
+        sha256: '10291c22b9891b37ba8861304d861c4b3ccc550db685d779689ede3cc67a206a',
+        proof: '932043828dd3d778549cd0d3c8853ffc72170e2317cb86baaee4305231dba8a2',
+      }],
+      ['walk-e5bfbfcb9b4c15', {
+        from: 'grace_caelid_gael_tunnel',
+        sha256: 'feae7857ce3488408c180dee7137dca503d28c4f8532e4998a9b40c0486760e2',
+        proof: 'c4901541dd97a3c80c300ebcc9ec2e577732d393f9db995fc41948dd3f262c83',
+      }],
+    ],
+    complete: '34c596b34d00ef80fc2b74f5370d5595f1e586d492bf5f02b9355a95f8de141b',
+    references: '8c740cd734e4dd89e915469d9aef8d230d18ff378bcba90edbe7440e51ea3b02',
+    restrictions: 'b0ed244fb4c80f96f2f8cf9b81d0098c76e85149d72ac8f23bb2720132b23610',
+    notices: [74, '333e411329cef8cf468cb9343e29cfe7a84f7846fa111e01601bbe6fb89e738f'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.52': {
     tool: '1.0.0-alpha.51', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
     approaches: 35, turns: 22,
@@ -592,6 +704,13 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 // 按行进方向分别核对候梯位置、登梯提示和出梯落点。
 const platform = /升降机.*平台.*拉杆/;
 const movements = new Map([
+  // The first jump descends to the ridge. The second clears a higher roof from that ridge.
+  // 第一次跳向低处的屋脊，第二次从屋脊助跑跳上较高的屋顶。
+  ['grace-22ec85ca95a142', {floor: 'm20_00_00_00', steps: [
+    ['ladder', [-9062, 59991, 4226], /梯底.*攀爬提示.*向上约 6 米/, /梯底.*攀爬提示.*向上约 6 米/],
+    ['native_transfer', [15594, -13471, -5360], /东略偏南.*跳约 1\.6 米.*低约 1\.4 米.*瓦顶/, /东略偏南.*低约 1\.4 米/],
+    ['native_transfer', [21682, 11981, -10936], /东南助跑.*跳约 2\.4 米.*高约 1\.2 米.*屋顶/, /东南助跑.*高约 1\.2 米/],
+  ]}],
   ['grace-a0e8fbf2d69a24', {floor: 'm20_01_00_00', steps: [
     ['stone_steps', [-9507, -181, -12703], /东偏南.*转身向西/, /4\.7 米.*5\.5 米/],
   ]}],
