@@ -10,6 +10,21 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.47': {
+    catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
+    registry: '0254fa58fd58272a82ea9a6b58366c0aea2cb83bc60c8641753daab53a91eb1c',
+    sills: [...sills,
+      {room: 'm22_00_00_00', field: 'm61', shift: [12672, -435, 9200], span: [-21711, 5173, -9176]},
+      {room: 'm21_02_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-4186, -151, -4298]},
+      {room: 'm21_02_00_00', field: 'm21_01_00_00', shift: [0, 0, 0], span: [9848, -59, 1737]},
+    ],
+    pit: ['grace-42bd89eb900728', 1],
+    roof: ['grace-31c2820694c092', 2],
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [79, '50ae18dc3b5d62b8a7092626748ee13020cfee38079cb2e2bf77871f26248052'],
+    traces: [223, '5c94c8e4468c1045ed645aae957617f2f638fdcc96707c2998dd60793f6dcbf2'],
+    passages: [223, 'cc14f615341ed288b56deaa14e4b5335400089377c807241d5141baf32b72c1b'],
+  },
   '1.0.0-alpha.46': {
     catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
     registry: 'c5f5551cfd1a6fe70b0fd713a1031b1304efeaec214b5392d16d1e5a9bc996ba',
@@ -213,11 +228,11 @@ export async function measuredPassages(edition, originals, previous) {
       assert.deepEqual(floors, ['m12_01_00_00', 'm12_01_00_00'], id);
       assert.equal(proof.links.length, 1, id);
     }
-    // The roof jump is reversible. The drops beyond it are not.
-    // 残垣到平台的一跳可以往返，后面的跳落限制了整条路线的方向。
-    const roof = review.roof?.[0] === id ? review.roof[1] : -1;
+    // A reversible ledge only permits a return across that link, even on a one-way descent.
+    // 单向下行路线中，石沿的折返许可只适用于这一步。
+    const ledge = [review.roof, review.pit].find(link => link?.[0] === id)?.[1];
     const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}, i) => {
-      const both = Boolean(bank) || i === roof;
+      const both = Boolean(bank) || i === ledge;
       assert(forward === true && reverse === both && meters === 0, id);
       if (both) assert.equal(kind, 'native_transfer', id);
       assert(Math.abs(Math.round(rise * 10000) / 10000 - rise) < 1e-9, id);
@@ -260,7 +275,7 @@ export async function measuredPassages(edition, originals, previous) {
     const crossMap = walk.receipt.crossMap === true;
     const moves = [];
     for (const [i, {kind}] of proof.links.entries()) {
-      if (!bank && i !== roof && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
+      if (!bank && i !== ledge && !['ladder', 'encounter_gate', 'switch_door', 'event_lift', 'stone_steps'].includes(kind)) continue;
       const end = walk.parts[i].points.at(-1), start = walk.parts[i + 1].points[0];
       moves.push([i, ...start.map((n, axis) => Math.round((n - end[axis]) * 10000))]);
     }

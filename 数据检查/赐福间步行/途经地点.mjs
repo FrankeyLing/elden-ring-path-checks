@@ -158,7 +158,7 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
+    assert.equal(all.size, hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
     const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
     assert.match(labels.get(bridgeGates[0]), /王城大道东端.*双扇门/);
@@ -192,6 +192,38 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (hasMixedRoutes(version, 47)) {
+    const shore = 'grace_gravesite_plain_cerulean_coast_cerulean_coast';
+    const cross = shore + '_cross', pit = 'grace_gravesite_plain_main_dragon_s_pit';
+    const cave = 'grace_gravesite_plain_cerulean_coast_the_fissure';
+    const seal = 'grace_gravesite_plain_stone_coffin_fissure_stone_coffin_fissure';
+    for (const [from, to] of [[shore, cross], [cross, shore]]) {
+      const trip = graph.inspect(from, to, budget, world, new Set());
+      assert.equal(trip.state, 'available');
+      assert.equal(trip.meters, 722);
+      assert.deepEqual(trip.legs.map(leg => leg.id), [book.pairs[from][to]]);
+    }
+    for (const [from, to, flag, label, meters, notice] of [
+      [pit, pit + '_terminus', 'flag:43010800', /古龙人/, 435, /坠落保护.*无法原路返回/],
+      [cave, seal, 'flag:2047350500', /大卢恩.*封印/, 113, /挡板消失.*无法沿原路跳回/],
+    ]) {
+      const id = book.pairs[from][to];
+      assert.match(labels.get(flag), label);
+      assert.match(book.notices[id], notice);
+      assert.deepEqual(book.restrictions.gates[id], [flag]);
+      const opened = new Set(all);
+      opened.delete(flag);
+      const locked = graph.inspect(from, to, budget, world, opened);
+      assert.equal(locked.state, 'locked', id);
+      assert.deepEqual(locked.gates, [flag]);
+      const trip = graph.inspect(from, to, budget, world, new Set([flag]));
+      assert.equal(trip.state, 'available', id);
+      assert.equal(trip.meters, meters, id);
+      assert.deepEqual(trip.legs.map(leg => leg.id), [id]);
+      assert(!directed.has(to + '>' + from));
+      assert.equal(book.pairs[to]?.[from], undefined);
+    }
+  }
   if (hasMixedRoutes(version, 46)) {
     const hall = 'grace_shadow_keep_storehouse_first_floor';
     const west = 'grace_shadow_keep_specimen_storehouse_west_rampart';

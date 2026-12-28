@@ -80,11 +80,16 @@ const keep = {spans: 23, points: 453, rows: [0, 3, 8, 11, 13, 14, 15, 16, 17, 18
 // 河谷下行新增两段实测路程。经过山口的旧行程只在原折线上补两个落脚点。
 const river = {spans: 40, points: 1047, rows: [0, 3, 8, 11, 13, 16, 17, 18, 19, 20, 21, 22]};
 
+const coast = {spans: 45, points: 1333, rows: [0, 3, 8, 11, 13, 17, 19, 20, 21, 22]};
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
   const latest = hasMixedRoutes(version, 44);
   return cases.map((trip, index) => {
     const landings = hasMixedRoutes(version, 46);
+    if (trip === dense[1] && hasMixedRoutes(version, 47)) {
+      return {...trip, outward: [13, 10], drawing: coast, visit: true, tower: false};
+    }
     if (trip === dense[1] && landings) {
       return {...trip, outward: [11, 12], drawing: river, visit: true, tower: false};
     }
