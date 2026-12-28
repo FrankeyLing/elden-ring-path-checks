@@ -67,10 +67,16 @@ export function tripsFor(version) {
   if (!hasMixedRoutes(version) || version === '1.0.0-alpha.32') return longTrips;
   // The surveyed lift replaces two written steps between the well and the river bank.
   // 井底到河岸的升降梯轨迹取代了两段文字走法。
-  const back = ['1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41', '1.0.0-alpha.42', '1.0.0-alpha.43'].includes(version) ? [11, 7] : [10, 9];
+  const back = ['1.0.0-alpha.38', '1.0.0-alpha.39', '1.0.0-alpha.40', '1.0.0-alpha.41', '1.0.0-alpha.42', '1.0.0-alpha.43', '1.0.0-alpha.44'].includes(version) ? [11, 7] : [10, 9];
   return longTrips.map(trip => {
     if (trip.to === 'grace_deep_siofra_well') return {...trip, back};
-    if (version !== '1.0.0-alpha.43' || trip.from !== repose) return trip;
+    if (trip.from !== repose) return trip;
+    // The Forbidden Lands now have measured walks to the lift in both directions.
+    // 禁域到洛德大升降机的往返路线都已实测。
+    if (version === '1.0.0-alpha.44') {
+      return trip.to === capital ? {...trip, outward: [9, 1], back: [8, 2]} : {...trip, outward: [15, 4]};
+    }
+    if (version !== '1.0.0-alpha.43') return trip;
     // The east bridge now runs via the balcony, replacing one written leg with two walks.
     // 王城东桥经过大道旁露台，原来的一段文字由两段实测路线接替。
     return trip.to === capital ? {...trip, outward: [8, 2], back: [7, 3]} : {...trip, outward: [14, 5]};

@@ -189,6 +189,15 @@ const verifiedLadders = {
   evidence: '0bcdabda20083caf585971fd3f1492f55aed0a15c6601bc0422987e7f0f06581',
 };
 const surveys = {
+  '1.0.0-alpha.44': {
+    tool: '1.0.0-alpha.43', routes: [makar, ...crossings, ...roads], edges: 135, directions: 188, landmarks: 11,
+    complete: '0491dd2ce3a2342a664a7b34dee6a552246aa561a48bbce81444513d7b1dbd92',
+    references: 'cba6da3fd5b17e43092ac31bcfb4671e54ad4e761ea275c988f79910da7abb40',
+    restrictions: '0ab00373e2e148fe14c82bf30d1e5ebbf82719e044ee5bc44614e220f50aba11',
+    notices: [54, '6d80f66d1a73dbd69bf3c75652563970930268524d796416d3d43423e0aa3eff'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: 'f64114c92d0b1ead41b6d826fd394ec4741ec4985a73ec75186676e3371746e4'},
+  },
   '1.0.0-alpha.43': {
     tool: '1.0.0-alpha.42', routes: [makar, ...crossings, ...roads], edges: 136, directions: 194, landmarks: 11,
     complete: 'ed65df0359134b5c9317e42b372af9f5aed540bc03528d286abcefd893cdaf26',
@@ -492,6 +501,28 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  ['grace-27a10f60c08d94', {floor: 'm61', steps: [
+    ['encounter_gate', [-2208, 0, -20538], /蕾菈娜.*战场边界/, /击败.*蕾菈娜.*短跳/],
+  ]}],
+  ['grace-bb3979615bc02d', {floor: 'm61', steps: [
+    ['encounter_gate', [2208, 0, 20538], /蕾菈娜.*战场边界/, /击败.*蕾菈娜.*短跳/],
+  ]}],
+  ['grace-6efcba60745019', {floor: 'm61', steps: [
+    ['encounter_gate', [-1266, 0, 5009], /蕾菈娜.*战场入口/, /穿过.*蕾菈娜.*门内/],
+  ]}],
+  ['grace-8b398cb64d2c89', {floor: 'm61', steps: [
+    ['encounter_gate', [1266, 0, -5009], /蕾菈娜.*战场入口/, /蕾菈娜.*回到门外/],
+  ]}],
+  // The survey spans include the run-up. The player cue gives the airborne distance.
+  // 复核位移包括起跳前的移动，玩家提示单独列出跳过断口的距离。
+  ['grace-bc3ba36c7db44c', {floor: 'm60', steps: [
+    ['stone_steps', [50091, -2666, 40978], /下马.*东南.*东北.*助跑.*起跳.*4\.4 米/],
+    ['stone_steps', [29998, -6881, 20637], /东北.*低约 0\.7 米.*助跑.*起跳.*3\.6 米/],
+  ]}],
+  ['grace-4b1638bcd29607', {floor: 'm60', steps: [
+    ['stone_steps', [-28138, 7113, -20517], /下马.*西南.*高约 0\.7 米.*助跑.*跳过约 3\.5 米/],
+    ['stone_steps', [-41218, -1444, -17698], /南偏西.*0\.75 米.*西偏南.*助跑.*起跳.*4 米/],
+  ]}],
   ['grace-1a0ed1abcaaef2', {floors: ['m60', 'm34_14_00_00', 'm11_00_00_00'], tower: 0,
     shift: [-11664.679, -1085.5, -13319.436], steps: [
       ['event_lift', [-53925, 1119799, 89024], /下层东侧.*拉杆.*停稳.*踏板/],

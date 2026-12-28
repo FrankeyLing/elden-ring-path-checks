@@ -41,6 +41,10 @@ test('Keep both directions, the fog seal and its exact cost', () => {
 
 test('Opposite lifts and gate crossings keep their own signed movement and instruction', () => {
   for (const [id, kind, step, cue] of [
+    ['grace-27a10f60c08d94', 'encounter_gate', [-.2208, 0, -2.0538], '蕾菈娜的战场边界。'],
+    ['grace-bb3979615bc02d', 'encounter_gate', [.2208, 0, 2.0538], '蕾菈娜的战场边界。'],
+    ['grace-6efcba60745019', 'encounter_gate', [-.1266, 0, .5009], '蕾菈娜的战场入口。'],
+    ['grace-8b398cb64d2c89', 'encounter_gate', [.1266, 0, -.5009], '蕾菈娜的战场入口。'],
     ['grace-716a7444e997be', 'paired_lift', [6.6077, 18.1169, -.0491], '乘兵舍升降机上行约 18 米，平台停稳后再离开。'],
     ['grace-b2be8083b8c871', 'paired_lift', [-6.6077, -18.1169, .0491], '乘兵舍升降机下行约 18 米，平台停稳后再离开。'],
     ['grace-c007c06c10f185', 'encounter_gate', [1.8598, -.0455, -1.5402], '诺克斯剑士与诺克斯修士的战场入口，穿过雾门。'],
@@ -51,7 +55,23 @@ test('Opposite lifts and gate crossings keep their own signed movement and instr
     check(link, step, cue);
     assert.throws(() => check({...link, reverse: true}, step, cue));
     assert.throws(() => check(link, [-step[0], step[1], -step[2]], cue));
-    assert.throws(() => check(link, step, cue.replace(/上行|下行|诺克斯修士/, '前进')));
+    assert.throws(() => check(link, step, cue.replace(/上行|下行|诺克斯修士|蕾菈娜/, '前进')));
+  }
+});
+
+test('The two run-ups in the Forbidden Lands have direction-specific approaches', () => {
+  for (const [id, step, point, cue] of [
+    ['grace-bc3ba36c7db44c', 0, [5.0091, -.2666, 4.0978], '下马，从东南转向东北，助跑起跳，跃过约 4.4 米。'],
+    ['grace-bc3ba36c7db44c', 1, [2.9998, -.6881, 2.0637], '面向东北低约 0.7 米的岩面，助跑起跳，跃过约 3.6 米。'],
+    ['grace-4b1638bcd29607', 0, [-2.8138, .7113, -2.0517], '下马，面向西南高约 0.7 米的岩台，助跑后跳过约 3.5 米。'],
+    ['grace-4b1638bcd29607', 1, [-4.1218, -.1444, -1.7698], '南偏西走约 0.75 米，向西偏南助跑起跳，跃过约 4 米。'],
+  ]) {
+    const link = {kind: 'stone_steps', rise: point[1], forward: true, reverse: false, meters: 0};
+    const check = (text, index = step) => checkPassageStep(id, index, link, text, [0, 0, 0], point);
+    check(cue);
+    assert.throws(() => check(cue, 1 - step));
+    assert.throws(() => check(cue.replace('助跑', '原地')));
+    assert.throws(() => check('召唤灵马。' + cue));
   }
 });
 
@@ -325,6 +345,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.41', '1.0.0-alpha.40', '1.0.0-alpha.39'],
     ['1.0.0-alpha.42', '1.0.0-alpha.41', '1.0.0-alpha.40'],
     ['1.0.0-alpha.43', '1.0.0-alpha.42', '1.0.0-alpha.41'],
+    ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
   ]) {
     assert.equal(approvedPassages({programVersion, toolVersion}).size, 23);
     assert.throws(() => approvedPassages({programVersion, toolVersion: mismatch}));

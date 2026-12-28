@@ -60,7 +60,7 @@ class PlayerBundle(unittest.TestCase):
                         "1.0.0-alpha.22", "1.0.0-alpha.23", "1.0.0-alpha.24", "1.0.0-alpha.25", "1.0.0-alpha.26",
                         "1.0.0-alpha.27", "1.0.0-alpha.28", "1.0.0-alpha.29", "1.0.0-alpha.30",
                         "1.0.0-alpha.31", "1.0.0-alpha.32", "1.0.0-alpha.33", "1.0.0-alpha.34", "1.0.0-alpha.35",
-                        "1.0.0-alpha.36", "1.0.0-alpha.37", "1.0.0-alpha.38", "1.0.0-alpha.39", "1.0.0-alpha.40", "1.0.0-alpha.41", "1.0.0-alpha.42", "1.0.0-alpha.43"):
+                        "1.0.0-alpha.36", "1.0.0-alpha.37", "1.0.0-alpha.38", "1.0.0-alpha.39", "1.0.0-alpha.40", "1.0.0-alpha.41", "1.0.0-alpha.42", "1.0.0-alpha.43", "1.0.0-alpha.44"):
             audit.check_shared_grants(self.root, plan, report, version, inputs)
         audit.check_shared_grants(self.root, {}, {}, old, inputs)
         for args in ((plan, report, old, inputs), ({}, {}, current, inputs),

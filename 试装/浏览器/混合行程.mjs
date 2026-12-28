@@ -28,8 +28,8 @@ const expected = [
   {spans: 9, points: 546, rows: []},
 ];
 
-// Crowded cave approaches and nineteen instructions exercise different limits of the same overview.
-// 分别检查长途入洞行程的轨迹和密集出口的十九个编号，两者都在同一张总览中验收。
+// Test both long approaches and tightly spaced directions on the same overview.
+// 同一张总览上既要检查长途入洞的轨迹，也要核对密集出口的标号。
 const dense = [
   {from, to: cave.to, names: ['安歇教堂', '龙墓洞窟'], outward: [20, 5],
     drawing: {spans: 37, points: 2257, rows: [4, 6, 7, 13, 22]}},
@@ -56,12 +56,26 @@ const bridge = new Map([
   [tunnel.to, {spans: 43, points: 2409, rows: [4, 6, 14]}],
 ]);
 
+// Two crossings of the arena and one mountain pass replace numbered directions.
+// 两段战场路线和一段山路取代了原来的文字指引，后续编号按地图顺序核对。
+const passes = new Map([
+  [longTrips[1].to, {spans: 19, points: 1007, rows: [4]}],
+  [tower.to, {spans: 35, points: 1962, rows: [4, 14, 16, 17]}],
+  [others[0].to, {spans: 42, points: 2676, rows: [4, 14]}],
+  [cave.to, {spans: 45, points: 2703, rows: [4, 14, 23]}],
+  [tunnel.to, {spans: 46, points: 2560, rows: [4, 14]}],
+  [dense[1].to, {spans: 9, points: 238, rows: [0, 3, 4, 5, 6, 8, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]}],
+]);
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
+  const latest = version === '1.0.0-alpha.44';
   return cases.map((trip, index) => {
-    const fresh = version === '1.0.0-alpha.43' && trip.from === from && bridge.get(trip.to);
+    const fresh = latest ? passes.get(trip.to)
+      : version === '1.0.0-alpha.43' && trip.from === from && bridge.get(trip.to);
     const drawing = fresh || trip.drawing || expected[index];
-    const outward = fresh && index >= longTrips.length ? [trip.outward[0] + 2, drawing.rows.length] : trip.outward;
+    const gain = latest && trip.from === from ? 3 : 2;
+    const outward = fresh && index >= longTrips.length ? [trip.outward[0] + gain, drawing.rows.length] : trip.outward;
     return {...trip, outward, drawing, visit: Boolean(trip.drawing), tower: trip.to === tower.to};
   });
 }
