@@ -653,7 +653,13 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     }
   }
   assert(viaLandmark > 0);
-  return {...totals, bearings: bearings.report(), viaLandmark, ...(open ? {detours} : {}), ...(mixed ? {conditionalGuides} : {}),
+  const byLayer = bearings.report();
+  if (hasMixedRoutes(programVersion, 52)) {
+    for (const [layer, row] of Object.entries(byLayer)) {
+      assert.equal(row.consecutive, 0, layer + ' ' + JSON.stringify(row.samples[0]));
+    }
+  }
+  return {...totals, bearings: byLayer, viaLandmark, ...(open ? {detours} : {}), ...(mixed ? {conditionalGuides} : {}),
     ...(partial ? {conditionalReferences} : {}),
     ...(directions.length ? {guides, withRequirements, mounted} : {})};
 }

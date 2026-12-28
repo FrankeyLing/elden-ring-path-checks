@@ -7,7 +7,7 @@ import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
 import {measuredPassages} from './地图校准.mjs';
-import {approvedPassages, checkPassageTrace, checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
+import {approvedApproaches, approvedPassages, checkPassageTrace, checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
 const published = args[0] === '--public';
@@ -92,6 +92,7 @@ async function openPack(root, hash, bytes, projected) {
   const edition = await openTrial(root, hash, {reference: root === reference, bytes, indexes, audience});
   const manifest = JSON.parse(bytes);
   assert.equal(manifest.projection, projected ? 'player' : undefined, 'A player pack requires --against');
+  const fragments = projected ? approvedApproaches(manifest) : new Map();
   const passages = projected ? approvedPassages(manifest) : new Map();
   if (projected && hasRestoredGraces(manifest.programVersion)) {
     await measuredPassages(edition, originals, passages);
@@ -104,7 +105,7 @@ async function openPack(root, hash, bytes, projected) {
     for (const [id, row] of Object.entries(JSON.parse(Buffer.from(raw)))) {
       assert(!entries.has(id), 'Duplicate route: ' + id);
       const original = originals.get(id);
-      const approval = passages.get(id);
+      const approval = passages.get(id) ?? fragments.get(id);
       if (approval) {
         assert(!original, 'Passage replaces original route: ' + id);
         assert.equal(row.sha256, approval.sha256, id);
@@ -120,7 +121,7 @@ async function openPack(root, hash, bytes, projected) {
   for (const key of passages.keys()) assert(entries.has(key), 'Missing approved passage: ' + key);
   if (!projected) assert.equal(entries.size, originals.size);
   assert.equal(entries.size, manifest.statistics.routes);
-  return {manifest, edition, entries, passages, pickups: new Map()};
+  return {manifest, edition, entries, passages, fragments, pickups: new Map()};
 }
 
 const rawManifest = await compare('manifest.json');
@@ -191,7 +192,7 @@ for (const [key, rows] of packs) {
     const walk = await edition.route(row.id, origin);
     const approval = candidate.passages.get(row.id);
     if (approval) checkPassageTrace(walk, approval, evidence);
-    else if (baseline) {
+    else if (baseline && !candidate.fragments.has(row.id)) {
       const source = await baseline.edition.route(row.id, origin);
       const counts = checkTrace(walk, source, evidence, candidate.pickups.get(row.id));
       if (counts) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  approvedPassages, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
+  approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
 const id = 'walk-ruins';
@@ -382,6 +382,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.52', '1.0.0-alpha.51', '1.0.0-alpha.50'],
     ['1.0.0-alpha.51', '1.0.0-alpha.50', '1.0.0-alpha.49'],
     ['1.0.0-alpha.50', '1.0.0-alpha.49', '1.0.0-alpha.48'],
     ['1.0.0-alpha.49', '1.0.0-alpha.48', '1.0.0-alpha.47'],
@@ -778,4 +779,16 @@ test('A return through the rampart door cannot reuse the outward lift, sill or o
   assert.throws(() => go(returning, 1, 'event_lift', 60.0546, lift, [-8.0944, 60.0546, -8.3091]));
   go(returning, 0, 'map_edge', .0151, '东北侧门洞', [-12465.8314, -430.9849, -12006.5702], -431);
   assert.throws(() => go(returning, 0, 'map_edge', .0151, '东北侧门洞', [.4186, .0151, .4298]));
+});
+
+test('a visible turn needs a measured arrival or departure, even with different gates', () => {
+  const graces = Object.fromEntries(['a', 'b', 'c'].map(id => [id, [id, null, null, ['M00', 1, 2]]]));
+  const first = ['a', 'b', 'north', ['gate']];
+  const last = ['b', 'c', 'west', []];
+  assert.throws(() => checkTurns([first, last], graces), /Adjacent bearings/);
+  assert.equal(checkTurns([[...first, {after: {}}], last], graces), 1);
+  assert.equal(checkTurns([first, [...last, {before: {}}]], graces), 1);
+  assert.equal(checkTurns([first, ['b', 'a'], ['b', 'unknown']], graces), 0);
+  graces.c[3][0] = 'M01';
+  assert.equal(checkTurns([first, last], graces), 0);
 });

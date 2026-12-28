@@ -191,9 +191,24 @@ const verifiedLadders = {
 };
 // Keep landing checks tied to the tool formats that emit them.
 // 对会写出落脚点的工具版本统一检查落脚点。
-const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49', '1.0.0-alpha.50']);
+const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49', '1.0.0-alpha.50', '1.0.0-alpha.51']);
 
 const surveys = {
+  '1.0.0-alpha.52': {
+    tool: '1.0.0-alpha.51', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
+    approaches: 35, turns: 22,
+    fragments: [['walk-de382ad0ee0018', {
+      from: 'grace_shadow_keep_church_district_entrance',
+      sha256: '10291c22b9891b37ba8861304d861c4b3ccc550db685d779689ede3cc67a206a',
+      proof: '932043828dd3d778549cd0d3c8853ffc72170e2317cb86baaee4305231dba8a2',
+    }]],
+    complete: 'da9dac5b0432ae6cfeb9a76e402cc1b7df58e207964274cebaf6bdbef3449aea',
+    references: '8c740cd734e4dd89e915469d9aef8d230d18ff378bcba90edbe7440e51ea3b02',
+    restrictions: 'b0ed244fb4c80f96f2f8cf9b81d0098c76e85149d72ac8f23bb2720132b23610',
+    notices: [74, '333e411329cef8cf468cb9343e29cfe7a84f7846fa111e01601bbe6fb89e738f'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.51': {
     tool: '1.0.0-alpha.50', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
     approaches: 12,
@@ -405,6 +420,10 @@ const surveys = {
     references: 'a06df6fefb144f552e68989b2d4fc83b5b8e31c521958da6d4646f686047a623',
   },
 };
+
+export function approvedApproaches({programVersion}) {
+  return new Map(structuredClone(surveys[programVersion]?.fragments ?? []));
+}
 
 export function approvedPassages({programVersion, toolVersion}) {
   if (!hasPassages(programVersion)) return new Map();
@@ -1462,7 +1481,23 @@ export async function checkNotices(current, original, passages, review) {
   return {...original, ...extra};
 }
 
-async function checkWalkBook({edition, passages}, baseline) {
+// Any simple path may take these two successive bearings, even between different sets of open gates.
+// 门禁变化可能改变选路，因此把所有不原路掉头的相邻方向一起检查。
+export function checkTurns(directions, graces) {
+  const plane = id => graces[id]?.[3]?.[0];
+  const visible = directions.filter(([a, b]) => plane(a) && plane(a) === plane(b));
+  let turns = 0;
+  for (const [a, b, , , entry] of visible) {
+    for (const [from, c, , , exit] of visible) {
+      if (from !== b || c === a) continue;
+      assert(entry?.after || exit?.before, 'Adjacent bearings: ' + [a, b, c].join(' → '));
+      turns++;
+    }
+  }
+  return turns;
+}
+
+async function checkWalkBook({edition, passages, fragments}, baseline) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
@@ -1489,6 +1524,7 @@ async function checkWalkBook({edition, passages}, baseline) {
     assert.equal(directions.length, survey.directions, 'reference directions');
     // Resolve both ends against public route files. The exit is walked in reverse.
     // 从成品路线逐端回读实线，核对接回终点的路段是否允许反向通行。
+    const unused = new Set(fragments.keys());
     let approaches = 0;
     for (const [from, to, , , trails] of directions) {
       for (const [side, stop] of Object.entries(trails ?? {})) {
@@ -1496,9 +1532,15 @@ async function checkWalkBook({edition, passages}, baseline) {
         const reverse = side === 'after';
         const track = await readTrack(edition, stop.routeId, reverse ? to : from);
         assert(trailStop(track, stop, reverse).distance > 0, stop.landmark);
+        unused.delete(stop.routeId);
         approaches++;
       }
     }
+    if (survey.turns !== undefined) {
+      const {graces} = await edition.registry('player-guide');
+      assert.equal(checkTurns(directions, graces), survey.turns, 'surveyed turns');
+    }
+    assert.equal(unused.size, 0, 'orphan approach');
     assert.equal(approaches, survey.approaches ?? 0, 'measured approaches');
     for (const [from, to] of [...edges, ...directions]) {
       assert(!Object.hasOwn(expected.pairs[from] ?? {}, to), 'duplicate reference: ' + from + ' → ' + to);
@@ -1633,10 +1675,16 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     hasRestoredGraces(manifest.programVersion));
   const bookmarks = await checkBookmarks(edition, old, routes, sources);
   const variants = checkGraces(routes, graces);
+  // Surveyed fragments must be referenced by directions alone.
+  // 只有文字指引可以引用独立实测的局部路线。
+  for (const [key, {from}] of candidate.fragments) {
+    assert(!routes.has(key) && !baseline.entries.has(key), key);
+    routes.set(key, from);
+  }
   checkUniqueKeys(candidate.entries.keys(), routes.keys(), 'selected route');
   for (const [key, origin] of routes) {
     assert.equal(candidate.entries.get(key).origin, origin, key);
-    if (candidate.passages.has(key)) assert(!baseline.entries.has(key), key);
+    if (candidate.passages.has(key) || candidate.fragments.has(key)) assert(!baseline.entries.has(key), key);
     else assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
@@ -1648,7 +1696,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   }
   return {launchItems, categories, sharedGrants, ...annotations, ...(reviewed && {consequences: reviewed.length,
     relatedItems: reviewed.reduce((sum, row) => sum + row.related.length, 0)}),
-    selected: routes.size, omitted: baseline.entries.size + candidate.passages.size - routes.size,
+    selected: routes.size, omitted: baseline.entries.size + candidate.passages.size + candidate.fragments.size - routes.size,
+    ...(candidate.fragments.size && {approaches: [...candidate.fragments.keys()]}),
     ...(candidate.passages.size && {added: [...candidate.passages.keys()]}),
     bookmarks, graces: Object.keys(graces.routes).length, variants: variants.size, connections, ...counts};
 }
@@ -1666,7 +1715,11 @@ export async function checkConnections(candidate, baseline, variants) {
       assert.equal(proof.digest, candidate.entries.get(id)?.sha256, id);
       assert.equal(key.slice(-2), candidate.entries.get(id).prefix, id);
       const approval = candidate.passages?.get(id);
-      if (approval) {
+      const segment = candidate.fragments?.get(id);
+      if (segment) {
+        assert(!Object.hasOwn(old, id), id);
+        assert.equal(await digest(Buffer.from(JSON.stringify(proof))), segment.proof, id);
+      } else if (approval) {
         assert(!Object.hasOwn(old, id), id);
         // Measured passages pin exact floors. Only legacy tile references use the shared outdoor frame.
         // 实测通道按核准的支撑面逐段核对。旧表里的野外地块沿用统一坐标系。
