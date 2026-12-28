@@ -32,3 +32,18 @@ test('unlocated and cross-layer instructions are counted as text only', () => {
   }
   assert.equal(sample('DD', 'abu').trips, 0);
 });
+
+test('a partial approach separates bearings without removing a written leg or closing a missing end', () => {
+  const trail = {routeId: 'walk-road', part: 0, point: 3, anchor: 'bend', landmark: '桥头'};
+  function run(first, second) {
+    const audit = bearingAudit(mapped);
+    audit.inspect([{id: 'a', directions: 'west', trails: first},
+      {id: 'b', directions: 'north', trails: second}, {id: 'c'}]);
+    const result = audit.report().M00;
+    assert.deepEqual([result.dashes, result.consecutiveText], [2, 1]);
+    return [result.consecutive, result.unguarded, result.longest, result.starts, result.ends];
+  }
+  assert.deepEqual(run({after: trail}, {}), [0, 1, 1, 1, 1]);
+  assert.deepEqual(run({before: trail}, {before: trail, after: trail}), [0, 0, 1, 0, 0]);
+  assert.deepEqual(run({before: trail}, {after: trail}), [1, 1, 2, 0, 0]);
+});

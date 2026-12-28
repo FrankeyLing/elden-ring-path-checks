@@ -103,7 +103,10 @@ function overviewTrips(version) {
     }
     const fresh = latest ? passes.get(journey(trip))
       : version === '1.0.0-alpha.43' && bridge.get(journey(trip));
-    const drawing = landings && fresh ? {...fresh, points: fresh.points + 2} : fresh || trip.drawing || expected[index];
+    // The eastern shore and the well add 50 and 8 vertices before their respective turns.
+    // 东岸岔路和倒置书斋的井口分别在文字路段前补入 50 和 8 个轨迹点。
+    const study = trip.to === tower.to && hasMixedRoutes(version, 51);
+    const drawing = study ? {...fresh, spans: 37, points: 2022} : landings && fresh ? {...fresh, points: fresh.points + 2} : fresh || trip.drawing || expected[index];
     const gain = latest && trip.from === from ? 3 : 2;
     const outward = fresh && index >= longTrips.length ? [trip.outward[0] + gain, drawing.rows.length] : trip.outward;
     return {...trip, outward, drawing, visit: Boolean(trip.drawing), tower: trip.to === tower.to};
@@ -370,7 +373,15 @@ export async function checkOverviews(open, url, version, webDigest) {
         assert.deepEqual([walks, texts.length], trip.outward);
         assert(texts.every(text => text.trim().length > 0));
         assert.match(await block.locator('.passage-text').innerText(), /虚线.*方向/);
-        if (trip.tower) assert.match(texts.at(-1), /卡利亚颠倒像/);
+        if (trip.tower) {
+          assert.match(texts.at(-1), /卡利亚颠倒像/);
+          if (ref.spans === 37) {
+            const notes = await block.locator('.trail-note').allInnerTexts();
+            assert.equal(notes.length, 2);
+            assert.match(notes[0], /书斋北侧的岔路/);
+            assert.match(notes[1], /倒置书斋的空井口/);
+          }
+        }
       } else if (trip.outward === null) {
         await panel.locator('.callout.warn').filter({hasText: /尚未收录通往|暂未收录从/}).first().waitFor();
         assert.equal(await panel.locator('.waypoints,[data-action="travel-walk"]').count(), 0);

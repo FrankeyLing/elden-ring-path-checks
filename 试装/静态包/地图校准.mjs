@@ -10,6 +10,24 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.51': {
+    catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
+    registry: 'e29f5d48ff0ad7b8b48e7502067a9c7ba24878cd0f32ca8875dff9de31f5504e',
+    sills: [...sills,
+      {room: 'm41_02_00_00', field: 'm61', shift: [11904, 0, 10368], span: [-227, 106, 371]},
+      {room: 'm22_00_00_00', field: 'm61', shift: [12672, -435, 9200], span: [-21711, 5173, -9176]},
+      {room: 'm21_02_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-4186, -151, -4298]},
+      {room: 'm21_02_00_00', field: 'm21_01_00_00', shift: [0, 0, 0], span: [9848, -59, 1737]},
+    ],
+    jumps: new Set(['grace-ebad5421952932']),
+    crags: [['grace-ebad5421952932', 2], ['grace-7d51fac2b4a702', 1], ['grace-98caf4f0554478', 4]],
+    pit: ['grace-42bd89eb900728', 1],
+    roof: ['grace-31c2820694c092', 2],
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [81, 'b438f6fbdd8dfb8eadda22f0ba4eaea431c6f7bc393a7f159eeb6344ed44ab0c'],
+    traces: [244, '34d45ee781ad9decbd97e5f3e4b97f34bbbd455a75a8f241d7f9324987add527'],
+    passages: [244, '010e5a9251f08538ee168144dd861c2c56d7ddc7c2408fa83d5dae9edfe6654b'],
+  },
   '1.0.0-alpha.50': {
     catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
     registry: '7bb3d7b50cab8c808b4c0aa70ce1c761baa0fb2e8bb21908371949e02657236f',

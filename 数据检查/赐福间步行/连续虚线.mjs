@@ -22,15 +22,21 @@ export function bearingAudit(mapped) {
     if (legs.some((kind, i) => text(kind) && text(legs[i - 1]))) row.consecutiveText++;
     if (!legs.includes('dash')) return;
     row.trips++;
-    if (legs[0] === 'dash') row.starts++;
-    if (legs.at(-1) === 'dash') row.ends++;
-    if (legs.some((kind, i) => kind === 'dash' && (legs[i - 1] !== 'walk' || legs[i + 1] !== 'walk'))) row.unguarded++;
+    // Keep the original waypoint indices for the gap report. Either side can supply the intervening walk.
+    // 缺口报告沿用原地点下标。相邻两段中的任一段都可能提供中间的实线。
+    const between = i => (legs[i - 1] === 'dash' && points[i - 1].trails?.after) ||
+      (legs[i] === 'dash' && points[i].trails?.before);
+    if (legs[0] === 'dash' && !between(0)) row.starts++;
+    if (legs.at(-1) === 'dash' && !between(legs.length)) row.ends++;
+    if (legs.some((kind, i) => kind === 'dash' &&
+        ((!between(i) && legs[i - 1] !== 'walk') || (!between(i + 1) && legs[i + 1] !== 'walk')))) row.unguarded++;
     let length = 0, seen = false;
     for (const [i, kind] of legs.entries()) {
       if (kind !== 'dash') {
         length = 0;
         continue;
       }
+      if (between(i)) length = 0;
       row.dashes++;
       row.longest = Math.max(row.longest, ++length);
       if (length < 2) continue;

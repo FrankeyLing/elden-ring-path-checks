@@ -348,7 +348,9 @@ const scenarios = new Map([['', new Set()]]);
 if (hasMixedRoutes(programVersion, 42)) {
   await checkpointRoutes(book, sites);
   const former = new Set(seals);
-  if (hasMixedRoutes(programVersion, 50)) {
+  if (hasMixedRoutes(programVersion, 51)) {
+    assert.equal(former.size, 48);
+  } else if (hasMixedRoutes(programVersion, 50)) {
     for (const key of ['flag:330', 'flag:20018540']) assert(former.delete(key), key);
     assert.equal(former.size, 46);
   } else if (hasMixedRoutes(programVersion, 49)) {

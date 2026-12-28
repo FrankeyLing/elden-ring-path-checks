@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
+import {readTrack, trailStop} from '@elden-ring-path/program/journey';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
@@ -190,9 +191,19 @@ const verifiedLadders = {
 };
 // Keep landing checks tied to the tool formats that emit them.
 // 对会写出落脚点的工具版本统一检查落脚点。
-const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49']);
+const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48', '1.0.0-alpha.49', '1.0.0-alpha.50']);
 
 const surveys = {
+  '1.0.0-alpha.51': {
+    tool: '1.0.0-alpha.50', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
+    approaches: 12,
+    complete: '65075880de023f3494389b3e77b520ba26d3f58e83c4052a8fdc2fa3f97108a3',
+    references: '8c740cd734e4dd89e915469d9aef8d230d18ff378bcba90edbe7440e51ea3b02',
+    restrictions: 'b0ed244fb4c80f96f2f8cf9b81d0098c76e85149d72ac8f23bb2720132b23610',
+    notices: [74, '333e411329cef8cf468cb9343e29cfe7a84f7846fa111e01601bbe6fb89e738f'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.50': {
     tool: '1.0.0-alpha.49', routes: [makar, ...crossings, ...roads], edges: 130, directions: 153, landmarks: 11,
     complete: '9b3195cfc9f5ed1bc73b97e2d444c746d1caa6cd01381d4781894978d45059bf',
@@ -1476,6 +1487,19 @@ async function checkWalkBook({edition, passages}, baseline) {
     assert.equal(Object.keys(nodes).length - Object.keys(original.nodes).length, survey.landmarks ?? 14, 'new landmarks');
     assert.equal(edges.length, survey.edges, 'reference edges');
     assert.equal(directions.length, survey.directions, 'reference directions');
+    // Resolve both ends against public route files. The exit is walked in reverse.
+    // 从成品路线逐端回读实线，核对接回终点的路段是否允许反向通行。
+    let approaches = 0;
+    for (const [from, to, , , trails] of directions) {
+      for (const [side, stop] of Object.entries(trails ?? {})) {
+        assert(side === 'before' || side === 'after');
+        const reverse = side === 'after';
+        const track = await readTrack(edition, stop.routeId, reverse ? to : from);
+        assert(trailStop(track, stop, reverse).distance > 0, stop.landmark);
+        approaches++;
+      }
+    }
+    assert.equal(approaches, survey.approaches ?? 0, 'measured approaches');
     for (const [from, to] of [...edges, ...directions]) {
       assert(!Object.hasOwn(expected.pairs[from] ?? {}, to), 'duplicate reference: ' + from + ' → ' + to);
     }
