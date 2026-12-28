@@ -86,11 +86,18 @@ const garden = {spans: 71, points: 1949, rows: [0, 3, 8, 11, 13, 17]};
 
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
+  // Surveyed ends contribute 31 + 35 vertices to the rampart and 25 + 5 + 68 to the garden.
+  // 去城墙的两段实线增加 31 和 35 个点，去花园的三段增加 25、5 和 68 个点。
+  const approaches = hasMixedRoutes(version, 52);
   const latest = hasMixedRoutes(version, 44);
   return cases.map((trip, index) => {
     const landings = hasMixedRoutes(version, 46);
+    if (approaches && journey(trip) === journey(longTrips[0])) {
+      return {...trip, drawing: {...expected[0], spans: 17, points: 1020}, visit: true, tower: false};
+    }
     if (trip === dense[1] && hasMixedRoutes(version, 48)) {
-      return {...trip, outward: [17, 6], drawing: garden, visit: true, tower: false};
+      const drawing = approaches ? {...garden, spans: 74, points: 2047} : garden;
+      return {...trip, outward: [17, 6], drawing, visit: true, tower: false};
     }
     if (trip === dense[1] && hasMixedRoutes(version, 47)) {
       return {...trip, outward: [13, 10], drawing: coast, visit: true, tower: false};
