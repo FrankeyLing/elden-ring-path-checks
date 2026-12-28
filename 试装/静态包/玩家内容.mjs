@@ -190,9 +190,18 @@ const verifiedLadders = {
 };
 // Keep landing checks tied to the tool formats that emit them.
 // 对会写出落脚点的工具版本统一检查落脚点。
-const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47']);
+const footholdVersions = new Set(['1.0.0-alpha.45', '1.0.0-alpha.46', '1.0.0-alpha.47', '1.0.0-alpha.48']);
 
 const surveys = {
+  '1.0.0-alpha.49': {
+    tool: '1.0.0-alpha.48', routes: [makar, ...crossings, ...roads], edges: 130, directions: 158, landmarks: 11,
+    complete: '5516cebd6944b5376cf0fea02140fe4649433befeeb6834692374e9433f5f312',
+    references: '8c740cd734e4dd89e915469d9aef8d230d18ff378bcba90edbe7440e51ea3b02',
+    restrictions: '2a0177605a5355d5ae630dc23f63f3a255f0fcd8ea24c44d94a7484619791aba',
+    notices: [70, '495c39ce572c7f724b690c4b3bcb262eda35bc5cca6c84d5a7ee5a10e65472ba'],
+    pickups: verifiedLadders,
+    stationary: {routes: 17, stops: 26, bindings: '8f430062f55a81932c114939d74c55166af3e7172d7a45e7b5f4b36477c72c05'},
+  },
   '1.0.0-alpha.48': {
     tool: '1.0.0-alpha.47', routes: [makar, ...crossings, ...roads], edges: 130, directions: 163, landmarks: 11,
     complete: '7bf8f56d4d9e20171e58579b93d054c123584aff24368c95080386d4fc2e9c86',
@@ -540,7 +549,48 @@ function checkBridgeLift(gap, tower, up, action, cue, exit, label) {
 
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
+// Check the landing and the player's approach separately at each end of a lift.
+// 按行进方向分别核对候梯位置、登梯提示和出梯落点。
+const platform = /升降机.*平台.*拉杆/;
 const movements = new Map([
+  ['grace-3fa8b899f3b1cf', {floor: 'm21_00_00_00', steps: [
+    ['stone_steps', [14000, -1395, 24248], /台阶.*东北.*双扇门/],
+    ['event_lift', [28000, -2400000, 48498], platform, /东北.*短跳.*踏板/],
+  ], lifts: {1: ['乘升降机下行约 240 米', /下层.*东北.*短跳/]} }],
+  ['grace-7493b3530d23cb', {floor: 'm21_00_00_00', steps: [
+    ['event_lift', [-28000, 2400000, -48498], platform, /西南.*短跳.*踏板/],
+    ['stone_steps', [-14000, 1395, -24248], /门口.*西南.*台阶/],
+  ], lifts: {0: ['乘升降机上行约 240 米', /上层.*西南.*短跳/]} }],
+  ['grace-514e0dd487cf99', {floors: ['m21_01_00_00', 'm21_00_00_00', 'm21_00_00_00'], steps: [
+    ['event_lift', [52254, -2360346, -89616], platform, /东北.*拉杆.*东南.*踏板/],
+    ['event_lift', [64230, -115000, -4752], platform, /东北.*拉杆.*东南.*跳.*踏板/],
+  ], lifts: [
+    ['乘升降机回到教区', /下行约 236 米.*向南出梯/],
+    ['乘升降机下行约 12 米', /下层.*东北.*神像/],
+  ]}],
+  ['grace-aee871e64c7833', {floors: ['m21_00_00_00', 'm21_00_00_00', 'm21_01_00_00'], steps: [
+    ['event_lift', [-64230, 115000, 4752], platform, /东南.*拉杆.*西南.*踏板/],
+    ['event_lift', [-52254, 2360346, 89616], platform, /西北.*拉杆.*向北.*踏板/],
+  ], lifts: [
+    ['乘升降机上行约 12 米', /上层.*西北.*环廊.*跳/],
+    ['乘升降机前往保藏库', /上行约 236 米.*西北出梯.*保藏库/],
+  ]}],
+  ['grace-7d51fac2b4a702', {floor: 'm39_20_00_00', ledge: 1, steps: [
+    ['event_lift', [92125, -349166, 51875], platform, /向东看.*拉杆/],
+    ['native_transfer', [14200, -3051, -950], /岩台.*朝东.*木板.*跳回梯顶/],
+    ['ladder', [1592, -95051, 10562], /梯顶.*向下约 9\.51 米/],
+    ['ladder', [-5942, -138892, 10440], /梯顶.*向下约 13\.89 米/],
+    ['ladder', [9768, -93443, -2145], /梯顶.*向下约 9\.34 米/],
+    ['event_lift', [7866, -221264, -103000], platform, /向南看.*拉杆/],
+  ], lifts: {0: ['乘对岸升降机下行', /下层.*东北/], 5: ['乘断崖升降机下行', /下层.*东南/]} }],
+  ['grace-98caf4f0554478', {floor: 'm39_20_00_00', ledge: 4, steps: [
+    ['event_lift', [-7866, 221264, 103000], platform, /向西北看.*拉杆/],
+    ['ladder', [-9768, 93443, 2145], /梯底.*向上约 9\.34 米/],
+    ['ladder', [5942, 138892, -10440], /梯底.*向上约 13\.89 米/],
+    ['ladder', [-1592, 95051, -10562], /梯底.*向上约 9\.51 米/],
+    ['native_transfer', [-14200, 3051, 950], /梯顶.*木板.*朝西.*岩台.*跳/],
+    ['event_lift', [-92125, 349166, -51875], platform, /向西南看.*拉杆/],
+  ], lifts: {0: ['乘断崖升降机上行', /上层.*往北/], 5: ['乘对岸升降机上行', /上层.*往西/]} }],
   ['grace-4ad54e46ae2389', {floor: 'm21_00_00_00', steps: [
     ['stone_steps', [6400, -17800, 22400], /北偏东.*岩面.*站稳.*往北/],
   ]}],
@@ -910,7 +960,12 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         const transfer = walk.guide.steps.filter(step => step[0] === i && step.at(-1) === '衔接');
         assert.equal(transfer.length, 1, label);
         const [, , , action, cue, exit] = transfer[0];
-        if (movement.rampart) {
+        if (movement.lifts) {
+          const [title, landing] = movement.lifts[i];
+          assert.equal(gap.mechanism?.kind, 'lift', label);
+          assert.equal(action, title, label);
+          assert.match(exit, landing, label);
+        } else if (movement.rampart) {
           assert.equal(gap.mechanism?.kind, 'lift', label);
           const up = link.rise > 0;
           assert.equal(action, `乘升降机${up ? '上' : '下'}行约 ${movement.rampart} 米`, label);

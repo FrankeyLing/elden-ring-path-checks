@@ -10,6 +10,22 @@ const approved = {
 
 const sills = [{room: 'm30_05_00_00', field: 'm60', shift: [10112, 0, 12416], span: [231, 43, -1339]}];
 const measurements = {
+  '1.0.0-alpha.49': {
+    catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
+    registry: 'd41e00b7ab8982227eb924c812fa1c57058fb07243b606b28df713105d0ba49b',
+    sills: [...sills,
+      {room: 'm22_00_00_00', field: 'm61', shift: [12672, -435, 9200], span: [-21711, 5173, -9176]},
+      {room: 'm21_02_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-4186, -151, -4298]},
+      {room: 'm21_02_00_00', field: 'm21_01_00_00', shift: [0, 0, 0], span: [9848, -59, 1737]},
+    ],
+    crags: [['grace-7d51fac2b4a702', 1], ['grace-98caf4f0554478', 4]],
+    pit: ['grace-42bd89eb900728', 1],
+    roof: ['grace-31c2820694c092', 2],
+    banks: new Map([['grace-820d1450498874', 1], ['grace-fe9114490246b1', -1]]),
+    shifts: [79, '50ae18dc3b5d62b8a7092626748ee13020cfee38079cb2e2bf77871f26248052'],
+    traces: [239, 'f042f5bf82961a4108aa4224ac23c55910a7777f723ff3f1e1be5477af2e8be9'],
+    passages: [239, 'a31eedb320a8b52d66452a2122ec0898909d2b691545bbc57c6576e737f83e59'],
+  },
   '1.0.0-alpha.48': {
     catalog: '89ef23fda2c3fbc2a9539f31fa02d77802f40bd14d01cac0fdeca9ebeba54191',
     registry: '2caeaf4224956df643c2d9dad7a618569a6c5f1f3f4b6cb5bb860be4a9607c8d',
@@ -245,7 +261,7 @@ export async function measuredPassages(edition, originals, previous) {
     }
     // A reversible ledge only permits a return across that link, even on a one-way descent.
     // 单向下行路线中，石沿的折返许可只适用于这一步。
-    const ledge = [review.roof, review.pit].find(link => link?.[0] === id)?.[1];
+    const ledge = [review.roof, review.pit, ...(review.crags ?? [])].find(link => link?.[0] === id)?.[1];
     const links = proof.links.map(({kind, rise, offsetY = 0, forward, reverse, meters}, i) => {
       const both = Boolean(bank) || i === ledge;
       assert(forward === true && reverse === both && meters === 0, id);

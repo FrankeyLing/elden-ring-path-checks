@@ -158,7 +158,7 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, hasMixedRoutes(version, 48) ? 44 : hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
+    assert.equal(all.size, hasMixedRoutes(version, 49) ? 46 : hasMixedRoutes(version, 48) ? 44 : hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
     const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
     assert.match(labels.get(bridgeGates[0]), /王城大道东端.*双扇门/);
@@ -192,6 +192,38 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   const directed = new Set([...graph.walkingEdges(world)].map(edge => edge.from + '>' + edge.to));
+  if (hasMixedRoutes(version, 49)) {
+    const crag = 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_ruin_strewn_precipice';
+    const chapel = 'grace_shadow_keep_sunken_chapel', store = 'grace_shadow_keep_storehouse_back_section';
+    const passage = 'grace_shadow_keep_tree_worship_passage';
+    const water = 'flag:124', door = 'flag:21008542';
+    assert.match(labels.get(water), /排空/);
+    assert.match(labels.get(door), /大门/);
+    // Opening the door from the chapel is part of the trip. Returning requires a prior opening.
+    // 玩家可以从礼拜堂一侧推开大门。从暗道返回前，玩家须确认大门已经打开。
+    const paths = [
+      [[crag, crag + '_overlook'], 355, []],
+      [[crag + '_overlook', crag], 355, []],
+      [[store, chapel], 269, [water]],
+      [[chapel, store], 269, [water]],
+      [[chapel, passage], 269, [water]],
+      [[passage, chapel], 269, [water, door]],
+      [[store, chapel, passage], 538, [water]],
+      [[passage, chapel, store], 538, [water, door]],
+    ];
+    for (const [stops, meters, required] of paths) {
+      for (const opened of [new Set(), new Set([water]), new Set([door]), new Set([water, door]), all]) {
+        const trip = graph.inspect(stops[0], stops.at(-1), budget, world, opened);
+        const missing = required.filter(gate => !opened.has(gate));
+        assert.equal(trip.state, missing.length ? 'locked' : 'available', stops.join(' → '));
+        assert.deepEqual(new Set(trip.gates), new Set(missing.length ? missing : required));
+        if (missing.length) continue;
+        assert.equal(trip.meters, meters);
+        assert.deepEqual(trip.legs.map(leg => leg.id),
+          stops.slice(1).map((to, i) => book.pairs[stops[i]][to]));
+      }
+    }
+  }
   if (hasMixedRoutes(version, 48)) {
     const shaft = 'grace_gravesite_plain_cerulean_coast_the_fissure';
     const cave = 'grace_gravesite_plain_stone_coffin_fissure_';
