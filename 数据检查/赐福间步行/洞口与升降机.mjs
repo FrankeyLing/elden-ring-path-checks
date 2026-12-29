@@ -4,6 +4,7 @@ import {classify} from './行程分类.mjs';
 import {hasMixedRoutes} from '../../试装/版本.mjs';
 import {checkReturns} from './洞窟返程.mjs';
 import {checkRhia} from './海岸岩台.mjs';
+import {checkDragonTemple} from './龙教堂.mjs';
 
 const coast = 'grace_limgrave_main_coastal_cave';
 const church = 'grace_church_elleh', gate = 'grace_gatefront';
@@ -121,6 +122,24 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
   }
 
   const guide = (from, to) => trip(from, to, 'guided').waypoints[0];
+  if (hasMixedRoutes(edition.version.programVersion, 84)) {
+    await checkDragonTemple({edition, book, trip, fulfilled, readTraces});
+    // Check walks in one frame, across adjoining floors, and across a shifted origin in both directions.
+    // 抽查同图、相邻楼层和跨高度原点的路线。往返禁域时，两次换算的原点差互为相反数。
+    if (readTraces) for (const [id, meters, relief, offsets] of [
+      ['grace-a66cc8430dc676', 907, 61, [0]],
+      ['grace-e0398101157364', 210, 517, [0]],
+      ['grace-514e0dd487cf99', 269, 250, [0, 0]],
+      ['grace-e2c4e7dd1cc733', 857, 117, [0, 1085.5]],
+      ['grace-1a0ed1abcaaef2', 862, 117, [-1085.5, 0]],
+    ]) {
+      const [origin, , distance, height] = book.routes[id];
+      const {trace, evidence} = await journey.readTrack(edition, id, origin);
+      assert.deepEqual([distance, height], [meters, relief], id);
+      assert.deepEqual([trace.guide.length, trace.guide.relief], [meters, relief], id);
+      assert.deepEqual(evidence.links.map(l => l.offsetY ?? 0), offsets, id);
+    }
+  }
   if (hasMixedRoutes(edition.version.programVersion, 83)) {
     await checkRhia({edition, book, trip, readTraces});
   }

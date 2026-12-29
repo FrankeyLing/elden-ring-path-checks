@@ -364,6 +364,53 @@ async function verifyExitChoices(page, url, report, version) {
   report.cases.push('forest-origins', 'scorpion-exit');
 
   if (hasMixedRoutes(version, 83)) await verifyRhia({page, url, panel, row, guide, filter, report});
+  if (hasMixedRoutes(version, 84)) await verifyDragonTemple({page, url, panel, row, filter, report});
+}
+
+async function verifyDragonTemple({page, url, panel, row, filter, report}) {
+  const lift = 'grace_farum_dragon_temple_lift', roof = 'grace_farum_dragon_temple_rooftop';
+  const stone = row('seal', 'flag:13000570'), fog = row('seal', 'session:solo-play');
+  const walk = row('destination', roof), actions = panel.locator('[data-action="destination"], [data-action="step"]');
+  const swap = page.locator('#swap');
+  await page.goto(url + '?page=graces&from=' + lift);
+  await filter('served', 'end', 1);
+  const choice = row('end', roof);
+  assert.match(await choice.innerText(), /龙教堂（屋顶）.*直达需确认 · 2 项.*两把石剑钥匙.*联机雾墙/s);
+  await choice.click();
+  await stone.waitFor();
+  assert.deepEqual(await panel.locator('[data-action="seal"]').allInnerTexts(), ['确认已解除入口封印', '确认当前没有多人联机']);
+  assert.equal(await actions.count(), 0);
+  await stone.click();
+  await stone.waitFor({state: 'detached'});
+  assert.equal(await actions.count(), 0);
+  await fog.click();
+  await walk.waitFor();
+  assert.equal(await walk.innerText(), '步行到这里 · 334 米');
+  await walk.click();
+  const steps = panel.locator('.row[data-action="step"]');
+  await steps.first().waitFor();
+  assert.equal(await steps.count(), 26);
+  assert.match(await panel.innerText(), /从「龙教堂（升降机前）」出发 · 334 米 · 26 步.*单向落差.*尚未实走/s);
+  assert.match(await steps.nth(1).innerText(), /乘升降机下行.*下行约 49 米/s);
+  assert.match(await steps.nth(21).innerText(), /低约 5\.7 米的斜屋面/);
+  assert.match(await steps.nth(23).innerText(), /低约 1\.3 米的屋顶/);
+
+  // Swapping back preserves the seal but starts a fresh multiplayer check.
+  // 换回去程时保留入口解封记录，重新确认本次是否已结束联机。
+  await swap.click();
+  await page.waitForURL(u => u.searchParams.get('from') === roof && u.searchParams.get('destination') === lift);
+  await panel.getByText('暂未收录从「龙教堂（屋顶）」步行到「龙教堂（升降机前）」的完整路线。').waitFor();
+  assert.equal(await actions.count(), 0);
+  assert.equal(await panel.locator('[data-action="seal"]').count(), 0);
+  await swap.click();
+  await page.waitForURL(u => u.searchParams.get('from') === lift && u.searchParams.get('destination') === roof);
+  await fog.waitFor();
+  assert.equal(await fog.innerText(), '确认当前没有多人联机');
+  assert.equal(await stone.count(), 0);
+  assert.equal(await actions.count(), 0);
+  await fog.click();
+  assert.equal(await walk.innerText(), '步行到这里 · 334 米');
+  report.cases.push('dragon-temple-rooftop');
 }
 
 async function verifyRhia({page, url, panel, row, guide, filter, report}) {

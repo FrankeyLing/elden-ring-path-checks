@@ -1024,7 +1024,37 @@ const rhiaSurvey = {
   },
 };
 
+// Eleven early passages have individual approvals. Preserve their route and transfer measurements.
+// 早期逐条登记的通道中有十一条修正了高差。保留原有的距离、步序和换层凭据。
+const revisedElevations = new Map([
+  ['grace-f2ac69fc634085', [139, '8afd725887bf090634fd69051d69a44a9e647b1c5ce2e49f9d995fa9f08667e2']],
+  ['grace-00fea1a956e918', [35, '44965d954210579e130f01aff6edd341a67fa86db4f46a8b717e9f22209d13c3']],
+  ['grace-250fdfe2677814', [35, '5f89b8631b2fd21de7f873a6c47ce30667887c6c68de94aeedac8d66de13f9b3']],
+  ['grace-3eb3604dfcde2e', [58, '5634ad7770111c77d3b03d5fcd067b2b2214a5db5de8744fd7d392e3e7318f19']],
+  ['grace-45c075e6b77edc', [58, '571903d54a796e291346d9f20d78bba6d47a936d27f03d685e5f41aefbcc2e33']],
+  ['grace-8b4c0e11e8b0a6', [120, '83ea7415a6acb161309ca3374b1dc7d196c8655dd904ee91913197a9aec50472']],
+  ['grace-b9331bf5ce710f', [120, 'ebb757bcf37dd35cc9e6c789f8744d7b0c569dfc9e4b0d39a7a4b3327b99a205']],
+  ['grace-51f4d9cfcde02f', [11, '529a8aeaf9cbe75902412b8f80c9c7fef8d51c47e44f9fe8db9130cf29ed2701']],
+  ['grace-a6b19e760aec41', [11, '1339432d90e5288c347b7da6f59e96edd52e6901d7a90be410e9daed1faecf89']],
+  ['grace-f05f90f3206965', [58, 'c887bce3027db6e115868d18845f3e61ef7e14ada52fb698a11e644097968e62']],
+  ['grace-f31a97459469a8', [58, 'b3f581b8b6b27e19d4c4d47a8a584f88bad62a9ece9725e4c60a22c47c4b6a0c']],
+]);
+
 const surveys = {
+  '1.0.0-alpha.84': {
+    ...rhiaSurvey, tool: '1.0.0-alpha.82',
+    routes: rhiaSurvey.routes.map(([id, route]) => {
+      if (!revisedElevations.has(id)) return [id, route];
+      const [relief, sha256] = revisedElevations.get(id);
+      return [id, {...route, relief, sha256}];
+    }),
+    restrictions: '7549e4299b7684cf2d51ea356f0b7bd142a7efe1a4c29bf16f7d22866fe27ed6',
+    notices: [164, '63cb78a765ebf2d16de02c9d91f0c7a01ef5ba23549f341e6e8c9077d0241f71'],
+    verify(book) {
+      rhiaSurvey.verify(book);
+      checkTempleDescent(book);
+    },
+  },
   '1.0.0-alpha.83': rhiaSurvey,
   '1.0.0-alpha.82': caveReturnSurvey,
   '1.0.0-alpha.81': caveReturnSurvey,
@@ -1359,7 +1389,31 @@ function checkLanding(part, point, grace, label) {
   assert(Math.hypot(u - x - point[0], v - y + point[2]) <= .3, label);
 }
 
-function checkSpans(walk, approval, frames, movement) {
+// Align each drawn point with the first floor. Riding a lift changes elevation but adds no walking distance.
+// 各段实线路点都要换算到起点的高度基准。升降机的落差计入高差，乘梯时的步行距离为零。
+export function checkWalkRelief({id, parts, guide, receipt}, links, registered) {
+  assert(parts.length > 0 && parts.length === links.length + 1 && receipt.gaps.length === links.length, id);
+  let low = Infinity, high = -Infinity, shift = 0;
+  for (const [i, {points}] of parts.entries()) {
+    assert(points.length > 0, id);
+    if (i) {
+      const {kind, forward, offsetY = 0, rise} = links[i - 1];
+      assert(forward === true && kind === receipt.gaps[i - 1].reason, id);
+      assert(Number.isFinite(offsetY) && Number.isFinite(rise), id);
+      assert(Math.abs(points[0][1] - parts[i - 1].points.at(-1)[1] - offsetY - rise) < .0001, id);
+      shift += offsetY;
+    }
+    for (const [, y] of points) {
+      assert(Number.isFinite(y), id);
+      low = Math.min(low, y - shift);
+      high = Math.max(high, y - shift);
+    }
+  }
+  assert.equal(Math.round(high - low), registered, id);
+  assert.equal(guide.relief, registered, id);
+}
+
+function checkSpans(walk, approval, frames, movement, wholeRoute = false) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
   const crossing = approval.crossMap ?? (approval.parts.length > 1);
@@ -1408,6 +1462,12 @@ function checkSpans(walk, approval, frames, movement) {
       return part.points.map(point => point[1] - offsetY);
     });
     relief = Math.max(...heights) - Math.min(...heights);
+  }
+  // Reproduce the earlier measurement independently so the review can identify every correction.
+  // 沿用旧版算法独立复算原高差，逐条核对修订范围。
+  if (wholeRoute) {
+    checkWalkRelief(walk, approval.links, approval.relief);
+    return Math.round(relief);
   }
   assert.equal(Math.round(relief), approval.relief, id);
   assert.equal(guide.relief, approval.relief, id);
@@ -1553,7 +1613,28 @@ const beachExit = {
 const rhiaId = 'grace-0295ad94e541f4';
 const rhia = 'grace_gravesite_plain_cerulean_coast_finger_ruins_of_rhia';
 const coastCross = 'grace_gravesite_plain_cerulean_coast_cerulean_coast_cross';
+// Both approaches meet at the broken corridor. Check the same eight landings through to the roof.
+// 两条路线在走廊断口汇合，从这里到屋顶共用八处落脚点。
+const templeRoofSteps = [
+  ['native_transfer', [27545, -17175, -17906], /弧形石道.*向东南跳约 3\.3 米/],
+  ['native_transfer', [31682, -22170, 4803], /朝东跳约 3\.2 米.*石道/],
+  ['native_transfer', [4108, -14388, 19929], /向北跳约 2 米.*碎石台/],
+  ['native_transfer', [14005, -42153, -9870], /东南.*长台.*1\.7 米落下/],
+  ['stone_steps', [4514, 5223, 8496], /东北跳约 1 米.*门槛/],
+  ['stone_steps', [38092, 10418, -416], /石龙.*向东助跑跳约 3\.8 米.*斜台/],
+  ['stone_steps', [18490, -56623, -24130], /东南跳约 3 米.*低约 5\.7 米的斜屋面/],
+  ['stone_steps', [15160, -13129, -17710], /东南侧低约 1\.3 米的屋顶.*跳约 2\.3 米/],
+];
+const templeDescent = 'grace-6d13a028d1d620';
 const movements = new Map([
+  [templeDescent, {
+    floor: 'm13_00_00_00', singleLanding: true, verifyGuide: checkTempleSteps,
+    lifts: {0: ['乘升降机下行', /下层.*向东走出井口.*北面/, /井口外等候/]},
+    steps: [
+      ['event_lift', [-27079, -490000, -18006], /平台不在上层.*井口旁的拉杆.*停稳.*中央.*下行约 49 米/],
+      ...templeRoofSteps,
+    ],
+  }],
   [rhiaId, {
     floor: 'm61', continuousRelief: true, verifyGuide: checkRhiaSteps, steps: [
       ['stone_steps', [-29474, 8006, 7881], /西偏北.*跳约 3 米.*高约 0\.8 米.*低岩台/],
@@ -1692,14 +1773,7 @@ const movements = new Map([
     ['stone_steps', [-16204, -37011, 1450], /窗沿.*向西小跳约 1\.6 米/],
     ['stone_steps', [-6347, -13088, 10726], /西北侧的碎石台.*小跳约 1\.2 米/],
     ['stone_steps', [2960, -14478, 16254], /向北偏东跳约 1\.7 米.*走廊入口/],
-    ['native_transfer', [27545, -17175, -17906], /弧形石道.*向东南跳约 3\.3 米/],
-    ['native_transfer', [31682, -22170, 4803], /朝东跳约 3\.2 米.*石道/],
-    ['native_transfer', [4108, -14388, 19929], /向北跳约 2 米.*碎石台/],
-    ['native_transfer', [14005, -42153, -9870], /东南.*长台.*1\.7 米落下/],
-    ['stone_steps', [4514, 5223, 8496], /东北跳约 1 米.*门槛/],
-    ['stone_steps', [38092, 10418, -416], /石龙.*向东助跑跳约 3\.8 米.*斜台/],
-    ['stone_steps', [18490, -56623, -24130], /东南跳约 3 米.*低约 5\.7 米的斜屋面/],
-    ['stone_steps', [15160, -13129, -17710], /东南侧低约 1\.3 米的屋顶.*跳约 2\.3 米/],
+    ...templeRoofSteps,
   ]}],
   ['grace-5b98d2d871902d', {floor: 'm12_02_00_00', singleLanding: true, steps: [
     ['stone_steps', [-22675, -71358, -38544], /斜屋顶.*西南助跑跳约 4\.5 米/],
@@ -2408,6 +2482,16 @@ export function checkRhiaSteps(walk) {
   assert.deepEqual([Math.min(...heights), Math.max(...heights)], [-0.3004, 61.075], id);
 }
 
+export function checkTempleSteps(walk) {
+  const {id, guide} = walk;
+  checkTransferSteps(walk, 334, 26, [1, 7, 9, 11, 13, 15, 19, 21, 23]);
+  assert.equal(guide.relief, 91, id);
+  assert.match(guide.steps[0][4], /龙教堂（升降机前）.*东北走约 10 米.*井前停下/, id);
+  assert.match(guide.steps[0][5], /结束多人联机.*下层.*封印已经解除/, id);
+  assert.match(guide.steps[0][6], /从祭坛一侧.*两把石剑钥匙解除/, id);
+  assert.match(guide.steps[2][4], /下站.*向北穿过门洞.*东北/, id);
+}
+
 export function checkHighroadExit({id, guide, receipt}, approval) {
   assert.equal(guide.length, 754, id);
   assert.equal(guide.steps.length, 31, id);
@@ -2433,9 +2517,9 @@ export function checkAinselReturn({id, guide, receipt}) {
   assert.match(lift[6], /上层召梯.*井口东侧的拉杆/, id);
 }
 
-export function checkPassageTrace(walk, approval, {frames, graces, toolVersion}) {
+export function checkPassageTrace(walk, approval, {frames, graces, toolVersion, programVersion}) {
   const movement = movements.get(walk.id);
-  checkSpans(walk, approval, frames, movement);
+  const previous = checkSpans(walk, approval, frames, movement, hasMixedRoutes(programVersion, 84));
   const {id, parts, receipt} = walk;
   const crossing = approval.crossMap ?? (approval.parts.length > 1);
   // A continuous walk uses the same source frame for both endpoints.
@@ -2829,6 +2913,38 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
       assert(Math.hypot(start[0] - end[0], start[2] - end[2]) < limit, label);
     }
   });
+  return previous;
+}
+
+// The original walks and crater alternatives have a single span. They need no transfer evidence.
+// 原始路线和陨石坑替代路线都只有一段实线，直接按路点复算高差。
+export function reliefReview(book) {
+  const pending = new Map(Object.entries(book.routes).map(([id, route]) => [id, route[3]]));
+  for (const [base, [id, , relief]] of Object.entries(book.crater)) {
+    assert(pending.has(base) && !pending.has(id), id);
+    pending.set(id, relief);
+  }
+  const changes = [];
+  const routes = pending.size, variants = Object.keys(book.crater).length;
+  function add(walk, previous) {
+    const {id} = walk;
+    if (!pending.has(id)) return;
+    const registered = pending.get(id);
+    pending.delete(id);
+    if (previous === undefined) checkWalkRelief(walk, [], registered);
+    else {
+      assert.equal(walk.guide.relief, registered, id);
+      if (id !== templeDescent && previous !== registered) changes.push([id, previous, registered]);
+    }
+  }
+  async function verify() {
+    assert.equal(pending.size, 0, 'Missing elevation: ' + pending.keys().next().value);
+    assert.deepEqual([routes, variants, changes.length], [2970, 73, 175], 'walk elevations');
+    assert.equal(await digest(Buffer.from(JSON.stringify(changes.sort()))),
+      'bf83b0fd0a4c33a9dbd548a31e5533ffdae8c13c46e2637d67fbf57ee64bb0c2', 'revised elevations');
+    return {routes, variants, corrected: changes.length};
+  }
+  return {add, verify};
 }
 
 // In the full reference, map instructions 26 and 27 bind the two actors to the same flag.
@@ -3314,6 +3430,16 @@ export function checkRhiaReturn(book) {
     assert.deepEqual(access, {level, origin, routeId, meters}, siteId);
     assert(!book.waypoints.directions.some(([, , , , trail]) =>
       trail?.before?.routeId === routeId || trail?.after?.routeId === routeId), routeId);
+  }
+}
+
+export function checkTempleDescent(book) {
+  const from = 'grace_farum_dragon_temple_lift', to = 'grace_farum_dragon_temple_rooftop';
+  checkGuardedPassage(book, from, to, templeDescent, ['flag:13000570', 'session:solo-play'],
+    /结束多人联机.*两把石剑钥匙解除.*升降机下行.*弧形石道.*单向落差.*无法原路跳回.*尚未实走/);
+  assert(!book.pairs[to]?.[from], templeDescent);
+  for (const rows of [book.waypoints.edges, book.waypoints.directions]) {
+    assert(!rows.some(([a, b]) => a === to && b === from), templeDescent);
   }
 }
 

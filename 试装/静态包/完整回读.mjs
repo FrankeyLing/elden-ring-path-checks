@@ -8,7 +8,7 @@ import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
 import {walkJunctions} from './实线接缝.mjs';
 import {measuredPassages} from './地图校准.mjs';
-import {approvedApproaches, approvedPassages, checkPassageTrace, checkProjection, checkTrace, traceEvidence} from './玩家内容.mjs';
+import {approvedApproaches, approvedPassages, checkPassageTrace, checkProjection, checkTrace, reliefReview, traceEvidence} from './玩家内容.mjs';
 
 const args = process.argv.slice(2);
 const published = args[0] === '--public';
@@ -160,8 +160,10 @@ for (const [name, ref] of Object.entries(resources)) {
 }
 const evidence = baseline ? await traceEvidence(baseline.edition, edition) : undefined;
 if (candidate.passages.size) evidence.graces = (await edition.registry('player-guide')).graces;
-const junctions = baseline && hasMixedRoutes(edition.version.programVersion, 80)
-  ? walkJunctions(await edition.registry('grace-walks')) : undefined;
+const walks = baseline && hasMixedRoutes(edition.version.programVersion, 80)
+  ? await edition.registry('grace-walks') : undefined;
+const junctions = walks && walkJunctions(walks);
+const elevations = walks && hasMixedRoutes(edition.version.programVersion, 84) ? reliefReview(walks) : undefined;
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;
@@ -198,8 +200,9 @@ for (const [key, rows] of packs) {
     const walk = await edition.route(row.id, origin);
     junctions?.add(walk);
     const approval = candidate.passages.get(row.id);
-    if (approval) checkPassageTrace(walk, approval, evidence);
-    else if (baseline && !candidate.fragments.has(row.id)) {
+    const previous = approval ? checkPassageTrace(walk, approval, evidence) : undefined;
+    elevations?.add(walk, previous);
+    if (!approval && baseline && !candidate.fragments.has(row.id)) {
       const source = await baseline.edition.route(row.id, origin);
       const counts = checkTrace(walk, source, evidence, candidate.pickups.get(row.id));
       if (counts) {
@@ -217,6 +220,7 @@ for (const [key, rows] of packs) {
   originalBytes += position;
 }
 const joins = junctions?.verify();
+const relief = await elevations?.verify();
 if (projection?.pickups) {
   for (const [key, count] of Object.entries(reviewed)) assert.equal(count, projection.pickups[key], key);
 }
@@ -229,6 +233,6 @@ assert.deepEqual({routes, packs: packs.size, originalBytes, compressedBytes: pac
 // 从全量回读到封装成品之间，用这份摘要复核所有对象，包含未直接列在清单中的路线分包。
 const objectsHash = await digest(new TextEncoder().encode([...expected].sort().join('\n')));
 console.log(JSON.stringify({version: edition.version, inventoryHash, objectsHash, launchItems, verified: routes,
-  files: expected.size + 1, junctions: joins,
+  files: expected.size + 1, junctions: joins, relief,
   builds: roots.length, catalog, projection, resourceBytes, totalBytes: rawManifest.length + resourceBytes + packedBytes,
   ...statistics}, null, 2));

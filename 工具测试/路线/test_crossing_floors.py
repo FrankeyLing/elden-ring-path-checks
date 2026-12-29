@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.connection_proofs import check_connection
+from scripts.connection_proofs import check_connection, walk_relief
 from scripts.snapshot_reader import content_digest
 from scripts.waypoints import direction_endpoint, register_crossings, terminal_grace
 
@@ -33,12 +33,31 @@ def publish(trace, notices=None, **extras):
 
 
 class CrossingFloors(unittest.TestCase):
+    def test_crossing_rejects_a_range_limited_to_one_floor(self):
+        trace = crossing()
+        for wrong in (0, 3, 5, True, 4.0):
+            trace["guide"]["relief"] = wrong
+            with self.subTest(relief=wrong), self.assertRaisesRegex(ValueError, "Crossing relief"):
+                publish(trace)
+
+    def test_second_lift_preserves_the_first_change_of_origin(self):
+        parts = [{"points": [[0, y, 0] for y in heights]} for heights in
+                 ((15, 10), (130, 140, 120), (93, 87))]
+        # After subtracting the accumulated offsets the spans are 10–15, 20–40 and 7–13.
+        # 扣除累计原点差后，三段的高度范围分别为 10 至 15、20 至 40 和 7 至 13 米。
+        self.assertEqual(walk_relief(parts, [{"offsetY": 100}, {"offsetY": -20}]), 33)
+        with self.assertRaises(ValueError):
+            walk_relief(parts, [{"offsetY": 100}])
+
     def test_lift_direction_accounts_for_the_map_offset(self):
         for kind in ("royalLift", "towerLift"):
             trace = crossing()
             gap = trace["receipt"]["gaps"][0]
             gap["frameOffset"] = [0, -100, 0]
             gap["mechanism"] = {"kind": kind, "ascend": True}
+            with self.assertRaisesRegex(ValueError, "Crossing relief"):
+                publish(trace)
+            trace["guide"]["relief"] = 96
             self.assertEqual(publish(trace)["links"][0]["rise"], 96)
             for wrong in (False, None, 1, "true"):
                 gap["mechanism"]["ascend"] = wrong

@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
+  checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
@@ -1281,6 +1282,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.81', '1.0.0-alpha.80', '1.0.0-alpha.79'],
     ['1.0.0-alpha.82', '1.0.0-alpha.80', '1.0.0-alpha.79'],
     ['1.0.0-alpha.83', '1.0.0-alpha.81', '1.0.0-alpha.80'],
+    ['1.0.0-alpha.84', '1.0.0-alpha.82', '1.0.0-alpha.81'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
@@ -1510,6 +1512,106 @@ test('Both caves require independent return approvals / 两座洞窟各按来回
     const copy = structuredClone(book);
     change(copy);
     assert.throws(() => checkCaveReturns(copy), assert.AssertionError);
+  }
+});
+
+test('Elevation offsets accumulate across both lifts / 连乘两部升降机时要累计扣除高度原点差', () => {
+  const walk = {
+    id: 'two-lifts', guide: {relief: 117}, receipt: {gaps: [{reason: 'paired_lift'}, {reason: 'paired_lift'}]},
+    parts: [[10, 7, 11], [161, 164], [54, 58, 55]].map(ys => ({
+      points: ys.map(y => [0, y, 0]), trace: [[0, -10, 0]],
+    })),
+  };
+  const links = [40, -90].map((offsetY, i) => ({kind: 'paired_lift', forward: true, offsetY, rise: [110, -20][i]}));
+  // Heights after conversion are 7 to 124 metres. The middle of each line counts.
+  // 换算后的最低点为 7 米，最高点为 124 米。最低点在路段中间。
+  checkWalkRelief(walk, links, 117);
+  for (const wrong of [4, 157, 141, 134]) {
+    assert.throws(() => checkWalkRelief({...walk, guide: {relief: wrong}}, links, wrong), assert.AssertionError);
+  }
+  assert.throws(() => checkWalkRelief(walk, links, 4), assert.AssertionError);
+  for (const damage of [{rise: 20}, {offsetY: 90}, {forward: false}]) {
+    assert.throws(() => checkWalkRelief(walk, [links[0], {...links[1], ...damage}], 117), assert.AssertionError);
+  }
+  assert.throws(() => checkWalkRelief(walk, links.slice(1), 117), assert.AssertionError);
+});
+
+test('Crater replacements use their own elevations / 陨石坑替代路线按自己的高差核验', () => {
+  const book = {routes: {road: ['a', 'b', 25, 8]}, crater: {road: ['detour', 40, 12]}};
+  const walk = {id: 'detour', guide: {relief: 12}, receipt: {gaps: []}, parts: [{points: [[0, 10, 0], [0, 22, 0]]}]};
+  reliefReview(book).add(walk);
+  assert.throws(() => reliefReview(book).add({...walk, guide: {relief: 8}}), assert.AssertionError);
+  assert.throws(() => reliefReview({...book, crater: {road: ['detour', 40, 8]}}).add(walk), assert.AssertionError);
+  assert.throws(() => reliefReview({...book, crater: {road: ['road', 40, 8]}}), assert.AssertionError);
+});
+
+test('The revised Makar route keeps the earlier survey intact / 马卡尔路线修订高差后保留旧版凭据', () => {
+  const get = (program, tool) => approvedPassages({
+    programVersion: '1.0.0-alpha.' + program, toolVersion: '1.0.0-alpha.' + tool,
+  });
+  const old = get(83, 81), current = get(84, 82);
+  assert.equal([...old].filter(([key, row]) => row.relief !== current.get(key).relief).length, 11);
+  const key = 'grace-f2ac69fc634085';
+  assert.deepEqual([old.get(key).relief, current.get(key).relief], [10, 139]);
+  assert.notEqual(old.get(key).sha256, current.get(key).sha256);
+  assert.deepEqual(old.get(key).links, current.get(key).links);
+  assert.deepEqual(old, get(83, 81));
+});
+
+test('The Dragon Temple descent requires both conditions / 从龙教堂乘梯下行须先解封并结束联机', () => {
+  const from = 'grace_farum_dragon_temple_lift', to = 'grace_farum_dragon_temple_rooftop';
+  const id = 'grace-6d13a028d1d620';
+  const book = {
+    pairs: {[from]: {[to]: id}}, waypoints: {directions: [], edges: []},
+    restrictions: {gates: {[id]: ['flag:13000570', 'session:solo-play']}, returns: {}},
+    notices: {[id]: '结束多人联机，用两把石剑钥匙解除封印。乘升降机下行，沿弧形石道前进。单向落差，无法原路跳回。尚未实走。'},
+  };
+  checkTempleDescent(book);
+  for (const change of [
+    b => { b.restrictions.gates[id].shift(); },
+    b => { b.restrictions.gates[id].pop(); },
+    b => { b.restrictions.returns[id] = 334; },
+    b => { b.pairs[to] = {[from]: id}; },
+    b => { b.waypoints.directions.push([to, from]); },
+    b => { b.waypoints.edges.push([from, to]); },
+    b => { b.notices[id] = b.notices[id].replace('无法原路跳回', '可以返回'); },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkTempleDescent(copy), assert.AssertionError);
+  }
+});
+
+test('The lift leads to the eight rooftop landings / 升降机下站接入通往屋顶的八处落脚点', () => {
+  const id = 'grace-6d13a028d1d620';
+  const lift = {kind: 'event_lift', forward: true, reverse: false, rise: -49, meters: 0};
+  const cue = '平台不在上层时请拉井口旁的拉杆。等平台停稳后走到中央，随升降机下行约 49 米。';
+  const check = edge => checkPassageStep(id, 0, edge, cue, [-69.0552, -1, 506.6407], [-71.7631, -50, 504.8401]);
+  check(lift);
+  for (const change of [{rise: 49}, {reverse: true}, {meters: 49}]) {
+    assert.throws(() => check({...lift, ...change}), assert.AssertionError);
+  }
+  const steps = Array.from({length: 26}, () => []);
+  steps[0] = [0, 0, 0, '', '从龙教堂（升降机前）向东北走约 10 米，在井前停下。',
+    '结束多人联机，确认下层封印已经解除。', '从祭坛一侧用两把石剑钥匙解除。'];
+  steps[2] = [1, 0, 0, '', '从下站向北穿过门洞，再往东北走。'];
+  const gaps = [1, 7, 9, 11, 13, 15, 19, 21, 23].map((index, i) => {
+    const detail = i ? '落脚点' + i : cue;
+    steps[index] = [i, 1, 0, '', detail, '', '', '衔接'];
+    return {detail};
+  });
+  const walk = {id, guide: {steps, length: 334, relief: 91}, receipt: {gaps}};
+  checkTempleSteps(walk);
+  for (const change of [
+    w => { w.guide.length += 49; },
+    w => { w.guide.relief -= 49; },
+    w => { w.guide.steps[0][6] = '直接乘梯。'; },
+    w => { w.guide.steps[2][4] = '向南走。'; },
+    w => { w.guide.steps[21][4] = w.guide.steps[23][4]; },
+  ]) {
+    const copy = structuredClone(walk);
+    change(copy);
+    assert.throws(() => checkTempleSteps(copy), assert.AssertionError);
   }
 });
 

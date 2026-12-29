@@ -10,7 +10,11 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.83` uses authoring tools `1.0.0-alpha.81`. The reader checks 408 walking passages and 212 written directions. It verifies 279 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+Program `1.0.0-alpha.84` uses authoring tools `1.0.0-alpha.82`. The reader checks 409 walking passages and 212 written directions. It verifies 279 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+
+The reader measures elevation across all 2,970 grace routes, including 73 crater alternatives. It subtracts the accumulated map offsets from the points shown to players and rounds the difference between the highest and lowest points once. It checks the result against both the guide and the registry. The `relief` summary reports the total, the number of crater alternatives and the 175 corrections. The review pins each corrected route and its old and new values.
+
+The walk from Dragon Temple Lift to Dragon Temple Rooftop covers 334 metres in 26 steps. Players must end multiplayer and use two Stonesword Keys to break the seal on the altar side. The 49-metre lift descent contributes to the 91-metre elevation range. Walking distance excludes lift travel. The reader checks the eight landings beyond the corridor and rejects a reverse route up the drops. The guide must identify the route as a terrain estimate.
 
 The return from the Finger Ruins of Rhia to Cerulean Coast Cross covers 901 metres in 40 steps, with a 61-metre elevation range. The reader checks each jump, the pause on the upper ledge and the path around the right side of the rock. The guide must label the landings as terrain estimates. The old written direction and its map link must be absent. Both pickup routes retain their original starting points and distances. The 907-metre outward route has its own record.
 
@@ -26,7 +30,11 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.83` 配套使用制作工具 `1.0.0-alpha.81`。完整回读会核对 408 个实线路段、212 个方向的文字指引和 279 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 118 处允许转向取物的接点。
+程序包 `1.0.0-alpha.84` 配套使用制作工具 `1.0.0-alpha.82`。完整回读会核对 409 个实线路段、212 个方向的文字指引和 279 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 118 处允许转向取物的接点。
+
+检查器会复算全部 2,970 条赐福路线的高差，其中包括陨石坑出现后的 73 条替代路线。每次换图时，检查器都会累计两张地图的高度原点差，再从后续实线路点的高度中扣除累计值。检查器会把全程最高点与最低点的差值取整到米，再与手册和登记表核对。回读结果中的 `relief` 列出路线总数、替代路线数和修正数。检查器会按编号核对 175 条路线修正前后的高差。
+
+从龙教堂（升降机前）到龙教堂（屋顶）的步行路线全长 334 米，共 26 步。玩家须先结束多人联机，并从祭坛一侧用两把石剑钥匙解除封印。升降机下行的 49 米计入全程 91 米的高差，不计入步行距离。检查器会核对走廊断口到屋顶的八处落脚点。途中有两处只能向下跳，若登记了原路返回的走法，验收就会失败。手册须注明路线按地形推算，尚未实走。
 
 从利亚指头遗迹返回青蓝海岸的十字记号全长 901 米，共 40 步，全程高差约 61 米。检查器会核对两次跳跃的起落点、上层岩沿的原地转向和凸石右侧的绕行路线。手册须注明起落点按地形推算，尚未实走。旧文字指引和对应的地图连线须一并移除。原先借用的两条取物路线要保留各自的起点和距离。全长 907 米的去程有独立的路线记录。
 

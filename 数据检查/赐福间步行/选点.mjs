@@ -6,6 +6,7 @@ import {boundaryCounts, recordBoundary} from './跨区.mjs';
 import {openTrial} from '../../辅助/试装.mjs';
 import {hasMixedRoutes} from '../../试装/版本.mjs';
 import {rhia, cross, shore} from './海岸岩台.mjs';
+import {lift, roof} from './龙教堂.mjs';
 
 const [pack, pin, output] = process.argv.slice(2);
 assert(pack && pin && output, 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -112,6 +113,7 @@ if (hasMixedRoutes(edition.version.programVersion, 81)) {
   const open = {...query, facts: {...facts, fulfilled}};
   const returnWalk = hasMixedRoutes(edition.version.programVersion, 83);
   const fromRhia = returnWalk ? 2 : 0, toCoast = returnWalk ? 5 : 4;
+  const descent = hasMixedRoutes(edition.version.programVersion, 84) ? 1 : 0;
   for (const [id, reverse, ready, unlocked, solid, overland] of [
     ['grace_limgrave_main_church_of_dragon_communion', false, 0, 119, 120, 243],
     ['grace_limgrave_main_coastal_cave', true, 52, 116, 117, 226],
@@ -125,6 +127,10 @@ if (hasMixedRoutes(edition.version.programVersion, 81)) {
     // 从岩台上行后可以步行到两处赐福。不用传送就能到达的地点总数不变。
     [rhia, false, fromRhia, fromRhia, fromRhia, 9], [rhia, true, 5, 5, 5, 67],
     [cross, true, toCoast, toCoast, toCoast, 67], [shore, true, toCoast, toCoast, toCoast, 67],
+    // Only the descent to the rooftop can open. The last drops prevent the return.
+    // 升降机前只增加前往屋顶的方向。最后两处落差阻断了原路返程。
+    [lift, false, 0, descent, descent, descent], [lift, true, 0, 3, 3, 3],
+    [roof, false, 0, 0, 0, 0], [roof, true, 0, 3 + descent, 3 + descent, 3 + descent],
   ]) {
     const entry = entries.find(g => g.id === id);
     assert.deepEqual(reverse ? entry.incoming : entry.outgoing, {ready, solid, overland}, id);

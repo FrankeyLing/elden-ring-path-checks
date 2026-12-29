@@ -223,6 +223,12 @@ const caveMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.84': {
+    ...caveMeasurements,
+    registry: 'da8aeb0322374a0de996e6d1fe3e000101f76bafa13c92e949546a1fb698fea7',
+    traces: [386, 'd4869c2f201f632ceb6f0e419ab85ccd21004e7d8068ccb4868b6511d26313a2'],
+    passages: [386, '6fb63bd332103a3f48747e8f4619622a520798faa024ae65c94ac6c6e53a9d37'],
+  },
   '1.0.0-alpha.83': {
     ...caveMeasurements,
     registry: '244fc6acd725c133badbdb15ca44856d1b43b5a63b20f8ea61ab6381e62fbc37',
