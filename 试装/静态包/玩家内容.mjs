@@ -1000,18 +1000,21 @@ const returnSurvey = {
   },
 };
 
-const surveys = {
-  '1.0.0-alpha.81': {
-    ...returnSurvey, tool: '1.0.0-alpha.80',
-    directions: 213, approaches: 281,
-    complete: '7c646628a4a9c2041f972ebe9ceb7b9448b47f6ac8c6d317cba72cd88efafd28',
-    restrictions: 'f342150814b073d6f26b69b65a810af09f8b836c2741dbbdef1baa771a4f4517',
-    notices: [162, 'cf300098202bb53fc928e6d600cfe093173d545f6bcfc7709aecdfcf0e2d9972'],
-    verify(book) {
-      returnSurvey.verify({...book, graveReturn: true});
-      checkCaveReturns(book);
-    },
+const caveReturnSurvey = {
+  ...returnSurvey, tool: '1.0.0-alpha.80',
+  directions: 213, approaches: 281,
+  complete: '7c646628a4a9c2041f972ebe9ceb7b9448b47f6ac8c6d317cba72cd88efafd28',
+  restrictions: 'f342150814b073d6f26b69b65a810af09f8b836c2741dbbdef1baa771a4f4517',
+  notices: [162, 'cf300098202bb53fc928e6d600cfe093173d545f6bcfc7709aecdfcf0e2d9972'],
+  verify(book) {
+    returnSurvey.verify({...book, graveReturn: true});
+    checkCaveReturns(book);
   },
+};
+
+const surveys = {
+  '1.0.0-alpha.82': caveReturnSurvey,
+  '1.0.0-alpha.81': caveReturnSurvey,
   '1.0.0-alpha.80': returnSurvey,
   '1.0.0-alpha.79': ashSurvey,
   '1.0.0-alpha.78': riverSurvey,

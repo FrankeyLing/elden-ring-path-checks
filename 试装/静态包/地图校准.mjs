@@ -214,14 +214,17 @@ const returnMeasurements = {
   passages: [382, '4f3fe5c17c4c7b339b0008f3fb9cb999d454bd3d3b0484a4a7e01a251a8c4367'],
 };
 
+const caveMeasurements = {
+  ...returnMeasurements,
+  registry: 'cbe69e04273e914193a8c135b94d4cd9d00f34798e7740a632bef72dbe57dfc6',
+  shifts: [126, '17ba8f43e73b00501d28a26c495a579e6d38ba5211fa6f8b5917e0f7d5120c31'],
+  traces: [384, '3595798cf10430f90b502dc9a2d309790715bb0328bcbe08ca8727bff14dd8f3'],
+  passages: [384, '0e698049ac9553178c5a65f205849ccf4f17f80bbc02b876f72de27aa363a27d'],
+};
+
 const measurements = {
-  '1.0.0-alpha.81': {
-    ...returnMeasurements,
-    registry: 'cbe69e04273e914193a8c135b94d4cd9d00f34798e7740a632bef72dbe57dfc6',
-    shifts: [126, '17ba8f43e73b00501d28a26c495a579e6d38ba5211fa6f8b5917e0f7d5120c31'],
-    traces: [384, '3595798cf10430f90b502dc9a2d309790715bb0328bcbe08ca8727bff14dd8f3'],
-    passages: [384, '0e698049ac9553178c5a65f205849ccf4f17f80bbc02b876f72de27aa363a27d'],
-  },
+  '1.0.0-alpha.82': caveMeasurements,
+  '1.0.0-alpha.81': caveMeasurements,
   '1.0.0-alpha.80': returnMeasurements,
   '1.0.0-alpha.79': {
     ...mountainMeasurements,

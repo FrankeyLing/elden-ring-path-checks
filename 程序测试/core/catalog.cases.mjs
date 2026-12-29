@@ -1,7 +1,10 @@
 import {source as program} from '../../源码.mjs';
+import {hasMixedRoutes} from '../../试装/版本.mjs';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 const {createCatalog, nameKey} = await import(program('core/dist/catalog/index.js'));
+const {version} = JSON.parse(readFileSync(program('core/package.json')));
 
 const snapshot = '7'.repeat(64);
 const named = (id, name, kind, aliases = []) => ({id, name, kind, aliases, en: ''});
@@ -45,6 +48,31 @@ test('group after ranking and filtering without dropping a bookmark or inventing
   b.position = a.position;
   b.sameSpot = 'unrelated';
   assert.throws(() => open(doc), /sameSpot/);
+});
+
+if (hasMixedRoutes(version, 82)) test('use the selected terrain before grouping sites and paginating by distance', () => {
+  const doc = structuredClone(data);
+  const [intact, crater] = doc.sources[0].sites;
+  intact.sameSpot = crater.sameSpot = intact.siteId;
+  // A different chest lies between the two distances. The selected scene must determine the page.
+  // 同一个宝箱的两条走法相差两米。另一个宝箱的路程居中，所以切换地形会改变分页顺序。
+  const other = site('other-chest', 115);
+  doc.sources[0].sites.push(other);
+  const catalog = open(doc);
+  const page = (offset, options) => catalog.choicePage('normal', {}, offset, 1, {groupScenes: true, ...options});
+  const terrain = {matchesScene: entry => entry.siteId === intact.siteId};
+  assert.equal(page(0).rows[0].site.siteId, crater.siteId);
+  assert.equal(page(0, terrain).rows[0].site.siteId, other.siteId);
+  const {rows: [chosen], total} = page(1, {...terrain, approaches: new Map([['church', {meters: 500}]])});
+  assert.equal(total, 2);
+  assert.equal(chosen.target.siteId, intact.siteId);
+  assert.deepEqual(chosen.alternatives.map(row => row.target.siteId), [crater.siteId]);
+  assert.equal(catalog.resolve({itemId: 'normal', siteId: crater.siteId}).value.site.siteId, crater.siteId);
+  const filtered = page(0, {...terrain, guided: entry => entry.siteId === intact.siteId});
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.rows[0].target.siteId, intact.siteId);
+  assert.equal(filtered.rows[0].alternatives, undefined);
+  assert.equal(filtered.recovered.guided, 1);
 });
 
 test('a label may point to a namesake but never supplies a navigable position', () => {

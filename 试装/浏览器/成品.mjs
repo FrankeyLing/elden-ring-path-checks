@@ -53,7 +53,7 @@ async function search(page, text) {
 async function checkCrater(url) {
   const page = await open({width: 390, height: 844});
   const item = url + '?page=guide&item=item_dectus_medallion_left';
-  for (const [label, world, metres] of [['陨石坑未出现', 'intact', 346], ['陨石坑已出现', 'crater', 345]]) {
+  for (const [label, world, metres, approach] of [['陨石坑未出现', 'intact', 346, 1552], ['陨石坑已出现', 'crater', 345, 1549]]) {
     await page.goto(item);
     await byAction(page, 'preview').click();
     const choices = page.locator('#page [data-action="choose"]');
@@ -62,7 +62,36 @@ async function checkCrater(url) {
     assert.equal(new URL(page.url()).searchParams.get('world'), world);
     assert.equal(await byAction(page, 'world').count(), 0);
     assert((await page.locator('#page').innerText()).includes('从「海德要塞西方」出发 · ' + metres + ' 米'));
+    if (!hasMixedRoutes(manifest.programVersion, 82)) continue;
+
+    // Press the primary action without filtering by label. Picking the matching button would mask a wrong default.
+    // 直接点击主按钮。按地形名称选择按钮会漏掉默认路线选错的情况。
+    const siteId = new URL(page.url()).searchParams.get('site');
+    const total = approach + metres;
+    await page.goto(item + '&from=grace_church_elleh&mode=walk&world=' + world);
+    const row = byAction(page, 'preview');
+    await row.waitFor();
+    assert.equal(await page.locator('#page [data-action="preview"]').count(), 1);
+    const summary = await row.innerText();
+    assert(summary.includes(total + ' 米'));
+    assert(summary.includes('前段 ' + approach + ' 米 · 当地 ' + metres + ' 米'));
+    assert(!summary.includes('前段待核对'));
+    await row.click();
+    await choices.first().waitFor();
+    assert.equal(await choices.count(), 2);
+    assert((await choices.first().innerText()).includes(label));
+    assert.equal(await choices.first().getAttribute('data-id'), siteId);
+    assert.notEqual(await choices.last().getAttribute('data-id'), siteId);
+    await choices.first().click();
+    await byAction(page, 'claim').waitFor();
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('world'), world);
+    assert.equal(params.get('site'), siteId);
+    assert.equal(params.get('from'), 'grace_church_elleh');
+    assert.equal(await byAction(page, 'world').count(), 0);
+    assert((await page.locator('#page').innerText()).includes('从「艾雷教堂」出发 · ' + total + ' 米'));
   }
+  if (hasMixedRoutes(manifest.programVersion, 82)) report.cases.push('selected-terrain');
   await page.close();
 }
 
