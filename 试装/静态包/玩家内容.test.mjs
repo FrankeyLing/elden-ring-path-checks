@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkTunnelStops,
+  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkTunnelStops,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
@@ -31,6 +31,59 @@ test('红狮子城广场南门双向分别核对落脚位置、战场和祭典�
     const shortcut = structuredClone(book);
     shortcut.waypoints.edges.push(id === north ? [room, plaza] : [plaza, room]);
     assert.throws(() => checkRedmanePassages(shortcut));
+  }
+});
+
+test('日荫城与东亚坛桥双向核对首领条件，取物路线按战场边界逐段核对', () => {
+  const inner = 'grace_altus_plateau_main_shaded_castle_inner_gate';
+  const hall = 'grace_altus_plateau_main_castellan_s_hall';
+  const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
+  const tower = 'grace_mountaintops_of_the_giants_forbidden_lands_divine_tower_of_east_altus_gate';
+  const enter = 'grace-634e155893c5ab', leave = 'grace-0669eae8a5f0ca';
+  const east = 'grace-3e837c8d16645c', west = 'grace-d6f4bb90d74b57';
+  const castle = '击败艾隆梅尔后，确认城主大厅门前的雾墙已消失。';
+  const bridge = '联机时若遇雾墙，请检查穿过雾墙的提示。';
+  const briar = 'flag:1039540800', twins = 'flag:34140850';
+  const gates = {[enter]: [briar], [leave]: [briar], [east]: [twins], [west]: [twins]};
+  const thresholds = {};
+  for (const [start, count, ids] of [
+    [26, 9, ['walk-2281114cbdcdfa', 'walk-4758f4ae80bb2c', 'walk-affe53b04fbe3f']],
+    [29, 7, ['walk-406e6f4b5d4f6c', 'walk-502f14438d7c99', 'walk-a4d42a0d0b8d96']],
+    [26, 6, ['walk-2421ca8cfb3224']], [25, 7, ['walk-32805d983bcebb']],
+    [27, 8, ['walk-41cbca53b10651']], [26, 7, ['walk-d56367eacee076']],
+  ]) {
+    for (const id of ids) {
+      gates[id] = [twins];
+      thresholds[id] = Array.from({length: count}, (_, i) => start + i)
+        .flatMap(point => [[twins, point, point + 1], [twins, point + 1, point]]);
+    }
+  }
+  const book = {
+    pairs: {[inner]: {[hall]: enter}, [hall]: {[inner]: leave}, [lands]: {[tower]: east}, [tower]: {[lands]: west}},
+    restrictions: {gates, thresholds, returns: {}},
+    notices: {[enter]: castle, [leave]: castle, [east]: bridge, [west]: bridge},
+    waypoints: {directions: [], edges: []},
+  };
+  checkAltusEncounters(book);
+  const pickup = 'walk-41cbca53b10651';
+  for (const change of [
+    b => delete b.restrictions.gates[enter],
+    b => b.restrictions.gates[west] = [briar],
+    b => b.restrictions.returns[east] = west,
+    b => b.waypoints.directions.push([hall, inner]),
+    b => b.waypoints.edges.push([tower, lands]),
+    b => b.pairs[inner][hall] = leave,
+    b => b.notices[leave] = bridge,
+    b => b.restrictions.thresholds[east] = [[twins, 0, 1]],
+    b => delete b.restrictions.gates[pickup],
+    b => b.restrictions.thresholds[pickup].shift(),
+    b => b.restrictions.thresholds[pickup].pop(),
+    b => b.restrictions.thresholds[pickup][5][0] = briar,
+    b => b.restrictions.thresholds[pickup].push([twins, 35, 36], [twins, 36, 35]),
+  ]) {
+    const changed = structuredClone(book);
+    change(changed);
+    assert.throws(() => checkAltusEncounters(changed), assert.AssertionError);
   }
 });
 

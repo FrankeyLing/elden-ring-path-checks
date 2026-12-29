@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {digest} from '@elden-ring-path/program/release';
+import {hasMixedRoutes} from '../../试装/版本.mjs';
 import {closure, lostConnections} from './闭包.mjs';
 
 export const checkpoint = 'flag:2047448500';
@@ -10,8 +11,16 @@ const origin = 'grace_castle_ensis_checkpoint';
 const prior = '31f8a1364f6feb3ced810eb5b2342c080eee03e782db8e18e35b0adc4fcace70';
 const hash = ids => digest(Buffer.from(JSON.stringify([...ids].sort())));
 
-export async function checkpointRoutes(book, sites) {
-  const ids = Object.keys(book.restrictions.gates).filter(id => book.restrictions.gates[id].includes(checkpoint));
+export async function checkpointRoutes(book, sites, version) {
+  const {gates} = book.restrictions;
+  // Both directions through the castle share the checkpoint with the 74 pickup routes.
+  // 城内往返路线与 74 条取物路线共用检查站铁门，往返还要经过第二道门。
+  const guarded = Object.keys(gates).filter(id => gates[id].includes(checkpoint));
+  const crossings = guarded.filter(id => book.routes[id]).sort();
+  const expected = hasMixedRoutes(version, 56) ? ['grace-3862f1d7e83d6e', 'grace-3ca49406d9db1a'] : [];
+  assert.deepEqual(crossings, expected);
+  for (const id of crossings) assert.deepEqual(gates[id], [checkpoint, 'flag:2047448540'], id);
+  const ids = guarded.filter(id => !book.routes[id]);
   assert.equal(await hash(ids), '490f5ae4c7492fc78a840e4e3ef34249470a84c2e37d1427707aaa975e081722');
   const routes = new Map(sites.filter(site => ids.includes(site.routeId)).map(site => [site.routeId, site]));
   assert.equal(routes.size, 74);

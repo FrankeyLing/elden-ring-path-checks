@@ -145,6 +145,10 @@ function overviewTrips(version) {
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
+    // Bonny Gaol now connects directly to the village. Only three written legs remain.
+    // 波尼监牢可直接步行到波尼村，全程剩三段文字指引。
+    if (hasMixedRoutes(version, 59) && trip.to === dense[1].to)
+      return {...trip, outward: [20, 3], drawing: {spans: 85, points: 2696, rows: [3, 13, 17]}};
     // The keep's outbound lift replaces direction 8. Later legs keep their route indices.
     // 幽影城出城升降机取代下标 8 的文字路标，后续路段下标不变。
     if (hasMixedRoutes(version, 56) && trip.to === dense[1].to)
@@ -485,7 +489,11 @@ export async function checkOverviews(open, url, version, webDigest) {
           }
         }
         if (hasMixedRoutes(version, 53) && trip.to === dense[1].to) {
-          await checkEnds(page, block, 0, '波尼监牢洞口内侧', measured ? '波尼监牢洞口外的山路' : '波尼监牢出口东侧的山路');
+          if (hasMixedRoutes(version, 59)) {
+            const first = block.locator('li[data-leg="0"] [data-action="travel-walk"]');
+            assert.equal(await first.getAttribute('data-from'), 'grace_scadu_altus_main_bonny_gaol');
+            assert.equal(await first.getAttribute('data-to'), 'grace_scadu_altus_bonny_village');
+          } else await checkEnds(page, block, 0, '波尼监牢洞口内侧', measured ? '波尼监牢洞口外的山路' : '波尼监牢出口东侧的山路');
           if (hasMixedRoutes(version, 55)) {
             const lift = block.locator('li[data-leg="8"] [data-action="travel-walk"]');
             assert.equal(await lift.getAttribute('data-from'), 'grace_shadow_keep_main_gate');

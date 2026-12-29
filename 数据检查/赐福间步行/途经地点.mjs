@@ -21,6 +21,19 @@ const locatedOnly = [
 export const bridgeGates = ['flag:11008550', 'flag:34140550', 'leyndell:pre-ash'];
 export const shadowKeepGate = 'shadow-keep:main-gate-open';
 
+// Keep the same partial progress across editions so new doors are exercised while locked.
+// 跨版本沿用相同的部分进度，让新增的门在未开启时也能接受检查。
+export function laterGates(version) {
+  const added = [shadowKeepGate];
+  if (hasMixedRoutes(version, 56)) added.push(
+    'flag:2047448540', 'flag:16008552', 'flag:20000542', 'flag:2050480800',
+    'manor:drawing-room-access', 'flag:13000850', 'flag:13000800');
+  if (hasMixedRoutes(version, 57)) added.push(
+    'redmane:plaza-entry-clear', 'flag:1051360800', 'flag:34120800');
+  if (hasMixedRoutes(version, 59)) added.push('flag:34140850', 'flag:1039540800');
+  return added;
+}
+
 export function checkTravel(graph, policy, mapped, budget, programVersion) {
   const {graces, noDeparture, noArrival, rule, rulesVersion} = policy;
   const modern = policy.scope === 'mapped-graces';
@@ -150,6 +163,11 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:12020800', '英雄石像鬼', 'grace_aqueduct_facing_cliffs', 'grace_siofra_great_waterfall_basin', true],
     ['flag:12010800', '龙人士兵', 'grace_ainsel_river_main_ainsel_river_downstream', 'grace_ainsel_river_main_dragonkin_soldier_of_nokstella', true],
   );
+  if (hasMixedRoutes(version, 59)) cases.push(
+    ['flag:1039540800', '艾隆梅尔', 'grace_altus_plateau_main_shaded_castle_inner_gate', 'grace_altus_plateau_main_castellan_s_hall'],
+    ['flag:34140850', '恶兆孪生子', 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands',
+      'grace_mountaintops_of_the_giants_forbidden_lands_divine_tower_of_east_altus_gate'],
+  );
   const keep = hasMixedRoutes(version, 37);
   const coast = keep || version === '1.0.0-alpha.36';
   if (coast) cases.push(
@@ -200,7 +218,7 @@ function checkSeals(graph, book, world, budget, version) {
     }
   }
   if (bridge) {
-    assert.equal(all.size, hasMixedRoutes(version, 55) ? 49 : hasMixedRoutes(version, 50) ? 48 :
+    assert.equal(all.size, hasMixedRoutes(version, 55) ? 48 + laterGates(version).length : hasMixedRoutes(version, 50) ? 48 :
       hasMixedRoutes(version, 49) ? 46 : hasMixedRoutes(version, 48) ? 44 :
       hasMixedRoutes(version, 47) ? 43 : hasMixedRoutes(version, 46) ? 41 : ensis ? 40 : 39);
     const east = 'grace_east_capital_rampart', balcony = 'grace_avenue_balcony';
@@ -247,9 +265,12 @@ function checkSeals(graph, book, world, budget, version) {
     assert.equal(descent.state, 'blocked');
     assert.deepEqual(descent.waypoints.map(p => p.id), [river, tomb]);
     const [hint] = descent.waypoints;
-    assert.match(hint.directions, /逐层.*墓碑.*升降机/);
+    // The extended trail now covers the gravestone descent up to the eastern bank.
+    // 延长后的轨迹已覆盖墓碑下落，文字指引从东侧河岸开始。
+    const bank = hasMixedRoutes(version, 56);
+    assert.match(hint.directions, bank ? /最后一排墓碑.*河岸.*升降机.*下行约 110 米.*下层井口/ : /逐层.*墓碑.*升降机/);
     assert.deepEqual(hint.requires, []);
-    assert.equal(hint.trails.before.routeId, 'walk-b9d2b04523193a');
+    assert.equal(hint.trails.before.routeId, bank ? 'walk-de9260b66e71bf' : 'walk-b9d2b04523193a');
     assert.equal(hint.trails.after.routeId, 'walk-5e08b96cfe19fe');
   }
   if (hasMixedRoutes(version, 50)) {
@@ -703,6 +724,21 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       assert(result.waypoints.slice(0, -1).every(point => point.directions || point.walk));
       assert(result.waypoints.some(point => point.requires?.length));
     } else assert.equal(result.waypoints, undefined);
+  }
+  if (hasMixedRoutes(programVersion, 59)) {
+    // Crossing the sanctum threshold now joins the existing bridge and cave trails.
+    // 野兽神殿门槛已接入大桥与洞窟的往返轨迹，两个方向的步行距离不同。
+    const shrine = 'grace_bestial_sanctum';
+    const bridge = 'grace_caelid_greyoll_s_dragonbarrow_farum_greatbridge';
+    for (const [chain, meters] of [
+      [[shrine, bridge, cave.from, cave.to], 1402],
+      [[cave.to, cave.from, bridge, shrine], 1399],
+    ]) {
+      const walk = graph.inspect(chain[0], chain.at(-1), budget, world, fulfilled);
+      assert.equal(walk.state, 'available');
+      assert.equal(walk.meters, meters);
+      assert.deepEqual(walk.legs.map(leg => leg.id), chain.slice(1).map((to, i) => book.pairs[chain[i]][to]));
+    }
   }
   const ref = caveReference(programVersion);
   const test = graph.inspect(ref.from, ref.to, budget, world, fulfilled);

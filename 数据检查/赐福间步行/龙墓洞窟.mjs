@@ -28,12 +28,23 @@ export function caveReference(version) {
   if (!hasMixedRoutes(version) || ['1.0.0-alpha.32', '1.0.0-alpha.33'].includes(version)) {
     return {...cave, ids: [cave.from, cave.via, cave.to]};
   }
+  // Caelem Ruins keeps a written approach after the sanctum path opens.
+  // 野兽神殿接通后，改从奇列姆废墟复核文字路段与洞内取物路线的衔接。
+  const direct = {outward: 494, back: 490, item: 613};
+  if (hasMixedRoutes(version, 59)) {
+    const from = 'grace_caelem_ruins';
+    return {
+      ...cave, from, via: tower, direct,
+      ids: [from, 'grace_caelid_greyoll_s_dragonbarrow_dragonbarrow_west', tower, cave.to],
+      names: ['奇列姆废墟', '龙墓西方', '雷恩魔法师塔', '龙墓洞窟'],
+    };
+  }
   const from = 'grace_bestial_sanctum';
   return {
     ...cave, from, via: cave.from,
     ids: [from, 'grace_caelid_greyoll_s_dragonbarrow_farum_greatbridge', cave.from, cave.to],
     names: ['野兽神殿', '法姆大桥', '雷恩魔法师塔', '龙墓洞窟'],
-    direct: {outward: 494, back: 490, item: 613},
+    direct,
   };
 }
 

@@ -6,7 +6,7 @@ import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/prog
 import {checkpoint, checkpointRoutes} from '../取物地点步行/检查站铁门.mjs';
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
-import {bridgeGates, checkTravel, checkWaypoints, shadowKeepGate} from './途经地点.mjs';
+import {bridgeGates, checkTravel, checkWaypoints, laterGates, shadowKeepGate} from './途经地点.mjs';
 import {cave, caveReference, tripsFor} from './龙墓洞窟.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
@@ -366,10 +366,11 @@ report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget, programVe
 report.neighbours = neighbours();
 const scenarios = new Map([['', new Set()]]);
 if (hasMixedRoutes(programVersion, 42)) {
-  await checkpointRoutes(book, sites);
+  await checkpointRoutes(book, sites, programVersion);
   const former = new Set(seals);
   if (hasMixedRoutes(programVersion, 55)) {
-    assert(former.delete(shadowKeepGate) && former.size === 48);
+    for (const key of laterGates(programVersion)) assert(former.delete(key), key);
+    assert.equal(former.size, 48);
   } else if (hasMixedRoutes(programVersion, 51)) {
     assert.equal(former.size, 48);
   } else if (hasMixedRoutes(programVersion, 50)) {

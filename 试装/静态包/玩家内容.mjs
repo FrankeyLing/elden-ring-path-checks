@@ -1960,6 +1960,41 @@ export function checkRedmanePassages(book) {
   }
 }
 
+export function checkAltusEncounters(book) {
+  const inner = 'grace_altus_plateau_main_shaded_castle_inner_gate';
+  const hall = 'grace_altus_plateau_main_castellan_s_hall';
+  const lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
+  const tower = 'grace_mountaintops_of_the_giants_forbidden_lands_divine_tower_of_east_altus_gate';
+  const briar = 'flag:1039540800', twins = 'flag:34140850';
+  const castleNotice = /艾隆梅尔.*城主大厅.*雾墙/;
+  const bridgeNotice = /联机.*雾墙.*穿过雾墙/;
+  const {gates, thresholds} = book.restrictions;
+  for (const [from, to, id, flag, warning] of [
+    [inner, hall, 'grace-634e155893c5ab', briar, castleNotice],
+    [hall, inner, 'grace-0669eae8a5f0ca', briar, castleNotice],
+    [lands, tower, 'grace-3e837c8d16645c', twins, bridgeNotice],
+    [tower, lands, 'grace-d6f4bb90d74b57', twins, bridgeNotice],
+  ]) {
+    checkGuardedPassage(book, from, to, id, [flag], warning);
+    assert.equal(thresholds[id], undefined, id);
+  }
+
+  // Only steps inside the twins' arena require victory on a partial pickup walk.
+  // 中途转向取物时，只有走过恶兆孪生子战场内的步行段才需要击败首领。
+  for (const [id, first, last] of [
+    ['walk-2281114cbdcdfa', 26, 35], ['walk-2421ca8cfb3224', 26, 32],
+    ['walk-32805d983bcebb', 25, 32], ['walk-406e6f4b5d4f6c', 29, 36],
+    ['walk-41cbca53b10651', 27, 35], ['walk-4758f4ae80bb2c', 26, 35],
+    ['walk-502f14438d7c99', 29, 36], ['walk-a4d42a0d0b8d96', 29, 36],
+    ['walk-affe53b04fbe3f', 26, 35], ['walk-d56367eacee076', 26, 33],
+  ]) {
+    const steps = [];
+    for (let i = first; i < last; i++) steps.push([twins, i, i + 1], [twins, i + 1, i]);
+    assert.deepEqual(gates[id], [twins], id);
+    assert.deepEqual(thresholds[id], steps, id);
+  }
+}
+
 export function checkArenaDescents(book) {
   const {pairs, waypoints} = book;
   for (const [from, to, id, flag, warning] of [
@@ -1986,6 +2021,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline) {
     const book = {...walks, restrictions, waypoints};
     checkRedmanePassages(book);
     checkArenaDescents(book);
+    if (hasMixedRoutes(edition.version.programVersion, 59)) checkAltusEncounters(book);
   }
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
   assert(isDeepStrictEqual(walks, expected), 'grace-walks');
