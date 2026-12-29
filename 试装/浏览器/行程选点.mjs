@@ -177,3 +177,31 @@ export async function verifyCastle(open, url, report, capture) {
   report.cases.push('castle-origins');
   await page.close();
 }
+
+// Preview a non-walking entrance without replacing the player's trip.
+// 预览需要乘石棺抵达的入口，返回后应保留原行程。
+export async function verifyEntrance(open, url, report) {
+  const page = await open({width: 320, height: 700});
+  const start = 'grace_grand_cloister';
+  const end = 'grace_ainsel_river_main_astel_naturalborn_of_the_void';
+  const panel = page.locator('#page');
+  const note = panel.locator('.callout').filter({hasText: '从大回廊乘石棺'});
+  await page.goto(url + '?page=graces&destination=' + end);
+  await panel.locator('[data-action="served"]').click();
+  await note.waitFor();
+  assert(await note.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await panel.locator('[data-action="reset-area"]').click();
+  await note.waitFor({state: 'detached'});
+
+  await page.goto(url + '?page=explore&from=' + start + '&destination=' + end);
+  await note.waitFor();
+  const original = page.url();
+  const show = note.getByRole('button', {name: '在地图上定位「大回廊」'});
+  await show.click();
+  await note.getByRole('button', {name: '返回行程地图'}).click();
+  await show.waitFor();
+  assert.equal(page.url(), original);
+  assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
+  report.cases.push('coffin-entrance');
+  await page.close();
+}

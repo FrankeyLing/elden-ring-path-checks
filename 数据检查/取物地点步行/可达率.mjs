@@ -7,6 +7,8 @@ import {openTrial} from '../../辅助/试装.mjs';
 import {coverage, lostConnections} from './闭包.mjs';
 import {checkpoint, garden, inspectDoor} from './检查站铁门.mjs';
 import {inspectPassages} from './战场与客房.mjs';
+import {checkApproachChanges} from './接续岔路.mjs';
+import {hasMixedRoutes} from '../../试装/版本.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
 const {values, positionals} = parseArgs({allowPositionals: true, options: {
@@ -25,6 +27,9 @@ const catalog = await edition.registry('catalog');
 const book = await edition.registry('grace-walks');
 const known = new Set(Object.values(book.restrictions.gates).flat());
 for (const key of fulfilled) assert(known.has(key), 'Unknown gate: ' + key);
+if (previous && hasMixedRoutes(edition.version.programVersion, 62)) {
+  await checkApproachChanges(previous, edition, world, fulfilled);
+}
 const planes = ['M00', 'M01', 'M10'];
 const mapped = catalog.graces.filter(g => g.position);
 const sites = catalog.sources.flatMap(s => s.sites);
