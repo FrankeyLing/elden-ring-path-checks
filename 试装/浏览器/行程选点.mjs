@@ -225,3 +225,27 @@ export async function verifyEntrance(open, url, report) {
   report.cases.push('deep-well-entrance');
   await page.close();
 }
+
+// Swapping twice must keep the victory but request a fresh check of the multiplayer fog.
+// 交换两次起终点后应保留战胜记录，联机雾墙须重新确认。
+export async function verifyDescent(open, url, report) {
+  const page = await open({width: 390, height: 844});
+  const from = 'grace_temple_of_eiglay';
+  const to = 'grace_volcano_manor_main_subterranean_inquisition_chamber';
+  const panel = page.locator('#page');
+  const seal = id => panel.locator('[data-action="seal"][data-id="' + id + '"]');
+  const fog = seal('session:solo-play');
+  const noble = seal('flag:16000850');
+  await page.goto(url + '?page=explore&from=' + from + '&destination=' + to);
+  await noble.click();
+  await fog.click();
+  await panel.locator('[data-action="destination"]').waitFor();
+  assert.match(await panel.innerText(), /17\.5 米和 16\.2 米/);
+  await page.locator('#swap').click();
+  await page.waitForURL(target => target.searchParams.get('from') === to);
+  await page.locator('#swap').click();
+  await fog.filter({hasText: '确认当前没有多人联机'}).waitFor();
+  assert.equal(await noble.count(), 0);
+  report.cases.push('descent-confirmation');
+  await page.close();
+}

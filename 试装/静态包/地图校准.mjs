@@ -108,20 +108,32 @@ const rampartMeasurements = {
   passages: [334, '82fd84d88fad0c11ba6859e0cd68f8f27bc9e5369c9ef6830102d42c23aee36c'],
 };
 
+const manorMeasurements = {
+  ...rampartMeasurements,
+  guide: '66bb9abcd51b387e33713d8c4a57807cf9f0c06a16ec5ced995926575394ec4a',
+  catalog: '48145d14fcf43dbbac961858c3efc98816c486c14a7793181a00236454c55fab',
+  registry: 'befcbdd27648ae741bbced1e7bae39cc3084bb3d8a48e4a94e33958e22041759',
+  jumps: new Set([...rampartMeasurements.jumps, 'grace-3dd26440e1a362']),
+  sills: [...rampartMeasurements.sills,
+    {room: 'm16_00_00_00', field: 'm60', shift: [9355.902, 978.952, 13805.859], span: [0, -109, 0]},
+    {room: 'm30_08_00_00', field: 'm60', shift: [10368, 0, 13440], span: [266, 140, -43]}],
+  shifts: [110, 'cf4ad7247e93249cd35d47df9d6e011fcbf958fdb8d3ca71b1d186df1948c482'],
+  traces: [340, '885adc21c9d8774fdda03a72d636093061080d219a9d405d8e6fb5e21350b975'],
+  passages: [340, '59fe661fb8de28bd8301c0e2622faa54bae8de9337d0162db460378b2948dc43'],
+};
+
 const measurements = {
-  '1.0.0-alpha.62': {
-    ...rampartMeasurements,
-    guide: '66bb9abcd51b387e33713d8c4a57807cf9f0c06a16ec5ced995926575394ec4a',
-    catalog: '48145d14fcf43dbbac961858c3efc98816c486c14a7793181a00236454c55fab',
-    registry: 'befcbdd27648ae741bbced1e7bae39cc3084bb3d8a48e4a94e33958e22041759',
-    jumps: new Set([...rampartMeasurements.jumps, 'grace-3dd26440e1a362']),
-    sills: [...rampartMeasurements.sills,
-      {room: 'm16_00_00_00', field: 'm60', shift: [9355.902, 978.952, 13805.859], span: [0, -109, 0]},
-      {room: 'm30_08_00_00', field: 'm60', shift: [10368, 0, 13440], span: [266, 140, -43]}],
-    shifts: [110, 'cf4ad7247e93249cd35d47df9d6e011fcbf958fdb8d3ca71b1d186df1948c482'],
-    traces: [340, '885adc21c9d8774fdda03a72d636093061080d219a9d405d8e6fb5e21350b975'],
-    passages: [340, '59fe661fb8de28bd8301c0e2622faa54bae8de9337d0162db460378b2948dc43'],
+  '1.0.0-alpha.63': {
+    ...manorMeasurements,
+    registry: '6cc05c605d665d6877507f0afc059b27e0f5a9493c08e1325d4dab03961f0f98',
+    // Only the altar threshold supports return travel. The beams and shaft lead down.
+    // 只有祭坛后的门槛可以往返。木梁和井道都只允许向下通行。
+    crags: [...manorMeasurements.crags, ['grace-32d6d85f614335', 0]],
+    jumps: new Set([...manorMeasurements.jumps, 'grace-32d6d85f614335']),
+    traces: [343, '3aba082a0a79b0ee0dc622cd631fa38485db420a476a6f050640b674c04a69c4'],
+    passages: [343, '0d37fe222c1d5e425d22f43294c1ac27460da7366a9fee58f7ed1823fde0fc75'],
   },
+  '1.0.0-alpha.62': manorMeasurements,
   '1.0.0-alpha.61': rampartMeasurements,
   '1.0.0-alpha.60': mineMeasurements,
   '1.0.0-alpha.59': entranceMeasurements,

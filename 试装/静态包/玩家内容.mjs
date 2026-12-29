@@ -438,25 +438,33 @@ const rampartSurvey = {
   fragments: mineSurvey.fragments.filter(([id]) => id !== 'walk-3aad52ec98fb1f'),
 };
 
+const manorSurvey = {
+  ...rampartSurvey,
+  tool: '1.0.0-alpha.61',
+  turns: 21,
+  edges: 111, directions: 133, approaches: 131, landmarks: 9,
+  notices: [122, '2eab880c1f2266d6218017c05862b8775e4c746177beffa481bae74270740f88'],
+  complete: 'f073df5b5edd55bd2011d104956ede2b625f5f55243eeb2aea8f1ef24296324b',
+  references: 'e7c970c5a40eea301ee7d8069ca4c393ac2960c65f20ec32ac849679dad1d719',
+  restrictions: '1390e455bfd0f9607c2743b03499220358e0b6f4658886ecc1e3317831866a16',
+  fragments: [
+    ...rampartSurvey.fragments.filter(([id]) => id !== 'walk-0d3c57beec6966'),
+    ['walk-309d00ecf60f7b', {
+      from: 'grace_altus_plateau_main_shaded_castle_ramparts',
+      sha256: '93f428bb20b7aa6c045c585389f72b1a63ffa5e0ca6771bf5977328d5703a026',
+      proof: '0112d19f68ba2d21ac8c94fe866584259633c0fee2c195507e37b7daeda47093',
+    }],
+  ],
+};
+
 const surveys = {
-  '1.0.0-alpha.62': {
-    ...rampartSurvey,
-    tool: '1.0.0-alpha.61',
-    turns: 21,
-    edges: 111, directions: 133, approaches: 131, landmarks: 9,
-    notices: [122, '2eab880c1f2266d6218017c05862b8775e4c746177beffa481bae74270740f88'],
-    complete: 'f073df5b5edd55bd2011d104956ede2b625f5f55243eeb2aea8f1ef24296324b',
-    references: 'e7c970c5a40eea301ee7d8069ca4c393ac2960c65f20ec32ac849679dad1d719',
-    restrictions: '1390e455bfd0f9607c2743b03499220358e0b6f4658886ecc1e3317831866a16',
-    fragments: [
-      ...rampartSurvey.fragments.filter(([id]) => id !== 'walk-0d3c57beec6966'),
-      ['walk-309d00ecf60f7b', {
-        from: 'grace_altus_plateau_main_shaded_castle_ramparts',
-        sha256: '93f428bb20b7aa6c045c585389f72b1a63ffa5e0ca6771bf5977328d5703a026',
-        proof: '0112d19f68ba2d21ac8c94fe866584259633c0fee2c195507e37b7daeda47093',
-      }],
-    ],
+  '1.0.0-alpha.63': {
+    ...manorSurvey,
+    tool: '1.0.0-alpha.62',
+    notices: [124, '238ca9c7fdf0bc3d5d79428c22417961a061630d4fe669bfadd9346dc04c5a67'],
+    restrictions: '20db419b5f780afa993063fddfb1f6ef08f9eb750cbf9154e9bb3a334d2c66f9',
   },
+  '1.0.0-alpha.62': manorSurvey,
   '1.0.0-alpha.61': rampartSurvey,
   '1.0.0-alpha.60': mineSurvey,
   '1.0.0-alpha.59': valleySurvey,
@@ -938,6 +946,38 @@ const movements = new Map([
   ['grace-c5ff430b03dda8', {floors: ['m16_00_00_00', 'm60', 'm60'], continuousRelief: true, steps: [
     ['map_edge', [0, -109, 0], /出门后向北走.*山道往西北上坡/, /出门后向北走.*山道往西北上坡/, [9355.902, 978.952, 13805.859]],
     ['map_edge', [79, 108, 1], /山道转向南.*向东下坡.*移送罪人之路/, /山道转向南.*向东下坡.*移送罪人之路/],
+  ]}],
+  // The altar, three beams and two stages of the descent have separate bearings.
+  // 分别核对祭坛、三处木梁和井道两次下落的方向。
+  ['grace-32d6d85f614335', {floor: 'm35_00_00_00', reversible: [0], continuousRelief: true, steps: [
+    ['native_transfer', [25380, -6946, 7188], /宝箱右侧.*敲击祭坛.*祭坛降下.*暗道下楼/],
+    ['stone_steps', [15488, -10761, -22235], /斜木梁.*东南.*跌入深井/],
+    ['stone_steps', [-14217, -92381, 13483], /第二根木梁.*西南.*西北.*横梁.*短跳/],
+    ['stone_steps', [10323, -7372, -14825], /东南.*木梁中心.*下行/],
+    ['stone_steps', [21036, -399885, 71799], /北偏东.*第一具石棺.*西北、东南、西北.*第四具石棺.*蹲下.*东北.*低拱门.*朝东.*石廊/],
+    ['stone_steps', [30583, -339258, 2190], /面朝东.*短跳.*石板.*松开方向.*石板塌陷.*井底/],
+  ]}],
+  // The descent into the prison visits every intermediate shelf in order.
+  // 下到地底拷问所时，逐一核对中间岩台的落点及顺序。
+  ['grace-302197a04d1c68', {floor: 'm16_00_00_00', steps: [
+    ['encounter_gate', [-6200, 127, 4964], /击败神皮贵族.*雾墙消失.*教堂西侧/],
+    ['stone_steps', [-27500, -174741, 11000], /补满生命.*西偏北.*17[.]5 米.*岩台.*受伤/],
+    ['stone_steps', [-26000, -43710, 14500], /西北.*4[.]4 米.*3 米/],
+    ['stone_steps', [-29500, -44497, 5500], /西偏北.*3 米.*4[.]5 米/],
+    ['stone_steps', [12500, -60564, 40000], /结束多人联机.*雾墙消失.*北偏东.*通道.*4[.]2 米/],
+    ['stone_steps', [29500, -27155, -500], /往东跳.*2[.]7 米/],
+    ['stone_steps', [59980, -221241, 16679], /5[.]8 米.*岩台.*跳约 1[.]7 米.*补满生命.*北偏东.*16[.]2 米.*受伤/],
+    ['stone_steps', [45460, 7285, -59433], /东南.*熔岩.*3[.]8 米.*3[.]7 米/],
+    ['stone_steps', [58500, -216957, 4000], /东北.*5[.]9 米.*东偏北.*8[.]9 米.*朝南.*6[.]9 米/],
+    ['stone_steps', [6000, -118046, 32000], /北偏东.*11[.]8 米.*3[.]3 米/],
+    ['stone_steps', [9800, -82193, 8000], /朝东北.*1[.]3 米.*8[.]2 米.*石廊/],
+  ]}],
+  // Leaving the church requires the balcony door to have been opened from inside the hall.
+  // 从教堂返回迎宾厅时，露台门必须已从厅内推开。
+  ['grace-f733719751cc5d', {floor: 'm16_00_00_00', guestCage: true, steps: [
+    ['encounter_gate', [-17645, -652, 12657], /击败神皮贵族.*雾墙消失.*教堂正门出去/],
+    ['event_lift', [-25944, -380160, -11190], /升降笼停稳.*踩下踏板.*下降约 38 米.*另一侧走出/],
+    ['ladder', [-3817, 103767, 9243], /梯底.*攀爬提示.*梯子向上约 10[.]38 米/],
   ]}],
   // The Guest Hall ladder and cage descend and ascend respectively before the cleared church.
   // 从迎宾厅沿长梯下到熔岩边，再乘升降笼上行，经已解除封锁的正门进入教堂。
@@ -1504,10 +1544,36 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     if (hasFootholds(toolVersion) && gap.reason === 'stone_steps') {
       assert.deepEqual(parts[i].frame, parts[i + 1].frame, label);
       assert.deepEqual(gap.footholds.at(-1), start, label);
+      if (id === 'grace-302197a04d1c68') {
+        const ledges = {
+          6: [[100.5, -52.79, -169.75], [102.2, -52.9, -169.65]],
+          7: [[106.75, -68.97, -177]],
+          8: [[124.05, -75.7036, -180.8], [127.15, -84.6347, -179.3]],
+        };
+        assert.deepEqual(gap.footholds, [...(ledges[i] ?? []), start], label);
+      }
+      if (id === 'grace-32d6d85f614335') {
+        const footholds = {
+          4: [[128.45, -336.7935, -77.8158], [125.8987, -351.8121, -73.8828],
+            [128.0192, -361.8728, -77.2486], [126.1246, -367.3685, -74.291],
+            [127.8414, -367.63, -72.162], [128.0971, -367.568, -72.2725]],
+          5: [[119.3343, -383.547, -79.191]],
+        };
+        assert.deepEqual(gap.footholds, [...(footholds[i] ?? []), start], label);
+      }
       if (movement?.singleLanding) assert.equal(gap.footholds.length, 1, label);
     } else assert(!Object.hasOwn(gap, 'footholds'), label);
     const offset = approval.offsets?.[i] ?? approval.offset;
     if (movement) {
+      if (id === 'grace-302197a04d1c68') {
+        const step = walk.guide.steps.find(s => s[0] === i && s.at(-1) === '衔接');
+        assert.equal(step[4], gap.detail, label);
+      }
+      if (id === 'grace-32d6d85f614335') {
+        const step = walk.guide.steps.find(s => s[0] === i && s.at(-1) === '衔接');
+        assert.equal(step[4], gap.detail, label);
+        if (i === 5) assert.match(step[6], /石板已经塌陷.*井沿停下/, label);
+      }
       const hint = movement.steps[i][3];
       if (hint || movement.singleLanding) {
         const transfer = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
@@ -1554,9 +1620,14 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         if (movement.guestCage) {
           assert.equal(i, 1, label);
           assert.equal(gap.mechanism?.kind, 'guestCage', label);
-          assert.equal(action, '乘上行的升降笼去教堂', label);
+          const up = link.rise > 0;
+          assert.equal(action, up ? '乘上行的升降笼去教堂' : '乘双笼升降机下行', label);
           assert.equal(cue, gap.detail, label);
-          assert.match(exit, /上层.*石阶.*教堂/, label);
+          assert.match(exit, up ? /上层.*石阶.*教堂/ : /沿石阶下行.*长梯.*熔岩会持续造成伤害/, label);
+          if (!up) {
+            const door = walk.guide.steps.find(step => step[0] === 3);
+            assert.match(door[4], /沿露台.*已经打开的门进入迎宾厅/, label);
+          }
         } else if (movement.lifts) {
           const [title, landing, boarding] = movement.lifts[i];
           assert.equal(gap.mechanism?.kind, 'lift', label);

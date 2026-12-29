@@ -10,7 +10,7 @@ import {openEdition} from '@elden-ring-path/program/release';
 import {verifyLayout} from './布局.mjs';
 import {verifyDoor, verifyRelief} from './局部地形.mjs';
 import {verifyPickupDeparture} from './取物点出发.mjs';
-import {verifyAcademy, verifyCastle, verifyEntrance, verifyItinerary} from './行程选点.mjs';
+import {verifyAcademy, verifyCastle, verifyDescent, verifyEntrance, verifyItinerary} from './行程选点.mjs';
 import {verifyComparison} from './走法.mjs';
 import {checkSharedSeal} from './共用封印.mjs';
 import {checkLoadout, checkHeadband} from './开局装备.mjs';
@@ -907,6 +907,7 @@ try {
   if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
   await verifyItinerary(open, url, report, capture);
   if (hasMixedRoutes(manifest.programVersion, 62)) await verifyEntrance(open, url, report);
+  if (hasMixedRoutes(manifest.programVersion, 63)) await verifyDescent(open, url, report);
   if (hasMixedRoutes(manifest.programVersion, 61)) await verifyAcademy(open, url, report);
   if (hasMixedRoutes(manifest.programVersion, 59)) {
     await verifyDoor(open, url, report, capture);

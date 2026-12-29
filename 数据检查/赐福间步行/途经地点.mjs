@@ -38,6 +38,8 @@ export function laterGates(version) {
     'flag:16000860', 'flag:16008542', 'flag:16008544', 'flag:2054390800', 'flag:28000800',
     'flag:28008541', 'flag:31050800', 'flag:34128540', 'flag:34148570', 'gelmir:entrance-lift-used');
   if (hasMixedRoutes(version, 62)) added.push('flag:16000850', 'flag:16008540');
+  if (hasMixedRoutes(version, 63)) added.push(
+    'flag:35000504', 'frenzied-flame:floor-intact', 'flag:16008546', 'session:solo-play');
   return added;
 }
 
@@ -571,9 +573,16 @@ function checkSeals(graph, book, world, budget, version) {
   }
   if (hasMixedRoutes(version, 62)) {
     cases.push(['flag:16000850', '神皮贵族', 'grace_volcano_manor_main_guest_hall',
-      'grace_temple_of_eiglay', true]);
+      'grace_temple_of_eiglay', !hasMixedRoutes(version, 63), [], ['flag:16000850', 'flag:16008546']]);
     cases.push(['flag:16008540', '火山官邸的正门', 'grace_volcano_manor_entrance',
       'grace_altus_plateau_mt_gelmir_road_of_iniquity']);
+  }
+  if (hasMixedRoutes(version, 63)) {
+    cases.push(['session:solo-play', '联机雾墙', 'grace_temple_of_eiglay',
+      'grace_volcano_manor_main_subterranean_inquisition_chamber', true, ['flag:16000850']]);
+    const sewer = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
+    cases.push(['frenzied-flame:floor-intact', '石板', sewer + 'cathedral_of_the_forsaken',
+      sewer + 'frenzied_flame_proscription', true, ['flag:35000504', 'flag:35000800']]);
   }
   for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
