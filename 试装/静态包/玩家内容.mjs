@@ -824,26 +824,67 @@ const landingSurvey = {
   },
 };
 
-const surveys = {
-  '1.0.0-alpha.74': {
-    ...landingSurvey, tool: '1.0.0-alpha.73',
-    directions: 188, approaches: 239, joins: 112,
-    complete: '405691c44fffdadc59eb26676415b446b1814e68bd9a079a41eca05f4f311690',
-    notices: [156, 'd009b888842f976e772205e2d5504de401fc3e4f346d85f034c886033191626a'],
-    fragments: [...landingSurvey.fragments, ['walk-7df4a13fa6c612', {
-      from: 'grace_mountaintops_main_giant_conquering_hero_s_grave',
-      sha256: '4c32c7c7c6b5df1bf1cf8b2a00fee4b4f9e32f67428f0ecdfb047ffa1c8cd812',
-      proof: 'daf22692332be80409d8accf90a2367a178182463bcc291e9f4a26fdca12a2db',
-    }]],
-    verify(book) {
-      landingSurvey.verify({...book, merchantDepartures: true});
-      checkMountainBearings(book);
-      const store = 'grace_shadow_keep_storehouse_';
-      const back = store + 'back_section', seventh = store + 'seventh_floor';
-      assert.equal(book.pairs[back]?.[seventh], 'grace-8969daaf2c0572');
-      assert.equal(book.pairs[seventh]?.[back], undefined);
-    },
+const mountainSurvey = {
+  ...landingSurvey, tool: '1.0.0-alpha.73',
+  directions: 188, approaches: 239, joins: 112,
+  complete: '405691c44fffdadc59eb26676415b446b1814e68bd9a079a41eca05f4f311690',
+  notices: [156, 'd009b888842f976e772205e2d5504de401fc3e4f346d85f034c886033191626a'],
+  fragments: [...landingSurvey.fragments, ['walk-7df4a13fa6c612', {
+    from: 'grace_mountaintops_main_giant_conquering_hero_s_grave',
+    sha256: '4c32c7c7c6b5df1bf1cf8b2a00fee4b4f9e32f67428f0ecdfb047ffa1c8cd812',
+    proof: 'daf22692332be80409d8accf90a2367a178182463bcc291e9f4a26fdca12a2db',
+  }]],
+  verify(book) {
+    landingSurvey.verify({...book, merchantDepartures: true});
+    checkMountainBearings(book);
+    const store = 'grace_shadow_keep_storehouse_';
+    const back = store + 'back_section', seventh = store + 'seventh_floor';
+    assert.equal(book.pairs[back]?.[seventh], 'grace-8969daaf2c0572');
+    assert.equal(book.pairs[seventh]?.[back], undefined);
   },
+};
+
+const arenaSurvey = {
+  ...mountainSurvey, tool: '1.0.0-alpha.74',
+  directions: 196, approaches: 252, turns: 58,
+  complete: '5274eff00fc28ba34917bf8329a1d0026812157ac9d64259cc78ff2f59360802',
+  fragments: [...mountainSurvey.fragments,
+    ['walk-8eb51664e3eb8e', {
+      from: 'grace_caelid_greyoll_s_dragonbarrow_divine_tower_of_caelid_center',
+      sha256: 'fe8c6fab74e01eb413dc2553c7bf42959139ab8dd91354d6ba1c9a53b1c73d48',
+      proof: '94c706c60b9225e0f3ab10509c775847db543eb8bd50fc8ab05982db0089927e',
+    }],
+    ['walk-156817a7c3a2dc', {
+      from: 'grace_scadu_altus_main_behind_the_fort_of_reprimand',
+      sha256: 'ae7737bcac1459851db5dd1236eec075b06e2334920df7ad1194bc6c098259ec',
+      proof: '906e15e781cdc1f2f095648adaf76a5575e4950887eaa3454e83b231e37c101b',
+    }],
+    ['walk-6fb71dd3e4fab6', {
+      from: 'grace_scadu_altus_main_recluses_river_upstream',
+      sha256: '14b3b50c81b9f3c21aaeca8e422a2e28526d36bdb6590e8945f7b6bd5db0ab5e',
+      proof: 'b39fa737b5107f7c302396e112cdec591cd87ad4671428de51212eb1009694b1',
+    }],
+    ['walk-8095deddd05bf1', {
+      from: 'grace_scadu_altus_main_recluses_river_upstream',
+      sha256: '887a90378a70cd2cb9fca93c4500908179383237c80f9e07c364668fffb1e056',
+      proof: '4e74d9e519aa3a5eed59b8c17be8e949eefd6deaa897e16fa29c6276565fea0f',
+    }],
+    ['walk-c3b428b2c82970', {
+      from: 'grace_scadu_altus_main_recluses_river_downstream',
+      sha256: 'ac4c1e226a3c4cc665f7a067f571426545f9203f542e455744c3ee7b979a43ec',
+      proof: 'e71f6d3baa3660de6ab39324ede5ecd56f954c4dc2eedf332b93881a8fcfaa70',
+    }],
+    ['walk-c25a7da0a2c330', {
+      from: 'grace_scadu_altus_main_castle_watering_hole',
+      sha256: 'c36efeed8d191036aa7f7f7239a3564d4dc018369da16659c46d9b14afd34227',
+      proof: '9770bd8c28fa4c574845bc1bf1614579977386961ceb048488e6e3c703470269',
+    }],
+  ],
+};
+
+const surveys = {
+  '1.0.0-alpha.75': arenaSurvey,
+  '1.0.0-alpha.74': mountainSurvey,
   '1.0.0-alpha.73': landingSurvey,
   '1.0.0-alpha.72': storehouseSurvey,
   '1.0.0-alpha.71': caveSurvey,
@@ -2806,13 +2847,31 @@ export async function checkNotices(current, original, passages, review) {
 
 // Any simple path may take these two successive bearings, even between different sets of open gates.
 // 门禁变化可能改变选路，因此把所有不原路掉头的相邻方向一起检查。
-export function checkTurns(directions, graces) {
+// A single written step costs less than two. Only skip the intermediate stop
+// if the direct instruction always covers the same two ends under the same conditions.
+// 若同一指引能在相同条件下覆盖两端，规划器会优先选它。机关可能改变走法时仍逐段核验。
+function alwaysDirect(first, second, visible, switches) {
+  const [a, b, , requirements, entry] = first;
+  const [, c, , onward, exit] = second;
+  if (!entry?.before || !exit?.after || entry.after || exit.before ||
+      entry.before.throughText || exit.after.throughText ||
+      !isDeepStrictEqual(requirements, onward)) return false;
+  if (switches.some(rule => [...rule.before, ...rule.after].some(([from, to]) =>
+    (from === a && (to === b || to === c)) || (from === b && to === c)))) return false;
+  return visible.some(([from, to, , conditions, trails]) => from === a && to === c &&
+    isDeepStrictEqual(conditions, requirements) &&
+    isDeepStrictEqual(trails, {before: entry.before, after: exit.after}));
+}
+
+export function checkTurns(directions, graces, switches = []) {
   const plane = id => graces[id]?.[3]?.[0];
   const visible = directions.filter(([a, b]) => plane(a) && plane(a) === plane(b));
   let turns = 0;
-  for (const [a, b, , , entry] of visible) {
-    for (const [from, c, , , exit] of visible) {
-      if (from !== b || c === a) continue;
+  for (const first of visible) {
+    const [a, b, , , entry] = first;
+    for (const second of visible) {
+      const [from, c, , , exit] = second;
+      if (from !== b || c === a || alwaysDirect(first, second, visible, switches)) continue;
       // A terminal-only trail is omitted when the grace is an intermediate stop.
       // 途中经过赐福时，起终点专用的实线会被省去。
       assert([entry?.after, exit?.before].some(trail => trail && !trail.throughText),
@@ -3245,7 +3304,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
     }
     if (survey.turns !== undefined) {
       const {graces} = await edition.registry('player-guide');
-      assert.equal(checkTurns(directions, graces), survey.turns, 'surveyed turns');
+      assert.equal(checkTurns(directions, graces, waypoints.switches), survey.turns, 'surveyed turns');
     }
     assert.equal(unused.size, 0, 'orphan approach');
     assert.equal(joins, survey.joins ?? 0, 'pickup junctions');

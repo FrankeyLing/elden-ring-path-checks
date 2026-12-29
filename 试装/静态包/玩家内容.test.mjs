@@ -21,6 +21,27 @@ test('两处破屋的往返路线共用落脚点，取物后只允许在去程�
   }
 });
 
+test('战场直达指引必须保留原落脚点和击杀条件，机关切换不能造成连续虚线', () => {
+  const graces = Object.fromEntries(['a', 'b', 'c'].map(key => [key, [key, '', '', ['M00', 1, 2]]]));
+  const before = {routeId: 'chain', point: 36}, after = {routeId: 'rim', point: 34};
+  const gate = ['战场已解封'];
+  const entry = ['a', 'b', '走到战场', gate, {before}];
+  const exit = ['b', 'c', '从战场出发', gate, {after}];
+  const direct = ['a', 'c', '经战场直达', gate, {before, after}];
+  const rows = [entry, exit, direct];
+  assert.equal(checkTurns(rows, graces), 0);
+  for (const alternate of [
+    [entry, exit],
+    [entry, exit, [...direct.slice(0, 3), [], direct[4]]],
+    [entry, exit, [...direct.slice(0, 4), {before, after: {...after, point: 35}}]],
+    [entry, [...exit.slice(0, 3), [], exit[4]], direct],
+    [entry, exit, [...direct.slice(0, 4), {before, after: {...after, throughText: '直行'}}]],
+  ]) assert.throws(() => checkTurns(alternate, graces), /Adjacent bearings/);
+  for (const [a, b] of rows)
+    assert.throws(() => checkTurns(rows, graces, [{before: [[a, b]], after: []}]), /Adjacent bearings/);
+  assert.equal(approvedApproaches({programVersion: '1.0.0-alpha.75'}).size, 91);
+});
+
 test('巨人山顶两段指引必须保留二段跳和战场解封条件，不能直接生成返程', () => {
   const previous = approvedApproaches({programVersion: '1.0.0-alpha.73'});
   const current = approvedApproaches({programVersion: '1.0.0-alpha.74'});
@@ -832,6 +853,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
     ['1.0.0-alpha.74', '1.0.0-alpha.73', '1.0.0-alpha.72'],
     ['1.0.0-alpha.73', '1.0.0-alpha.72', '1.0.0-alpha.71'],
     ['1.0.0-alpha.72', '1.0.0-alpha.71', '1.0.0-alpha.70'],

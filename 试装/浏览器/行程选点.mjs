@@ -1,3 +1,4 @@
+import {observeLines} from './混合行程.mjs';
 import {hasMixedRoutes, hasRestoredGraces} from '../版本.mjs';
 import assert from 'node:assert/strict';
 
@@ -200,7 +201,8 @@ export async function verifyCastle(open, url, report, capture) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
       // The two capital starts checked below are counted separately.
       // 下方单独核对王城的两个起点，汇总时再把它们计入分段走法和待确认条件。
-      const [guided, pending] = hasMixedRoutes(version, 71) ? [208, 73]
+      const [guided, pending] = hasMixedRoutes(version, 75) ? [209, 74]
+        : hasMixedRoutes(version, 71) ? [208, 73]
         : hasMixedRoutes(version, 70) ? [205, 71]
         : hasMixedRoutes(version, 69) ? [191, 58]
         : hasMixedRoutes(version, 68) ? [184, 51]
@@ -241,12 +243,14 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 74) ? [120, 115, 235]
+    const outgoing = hasMixedRoutes(version, 75) ? [120, 117, 237]
+      : hasMixedRoutes(version, 74) ? [120, 115, 235]
       : hasMixedRoutes(version, 71) ? [120, 113, 233]
       : hasMixedRoutes(version, 70) ? [120, 110, 230]
       : hasMixedRoutes(version, 69) ? [120, 101, 221]
       : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 71) ? [43, 169, 75]
+    const incoming = hasMixedRoutes(version, 75) ? [43, 170, 76]
+      : hasMixedRoutes(version, 71) ? [43, 169, 75]
       : hasMixedRoutes(version, 70) ? [43, 166, 73]
       : hasMixedRoutes(version, 69) ? [43, 149, 59]
       : hasMixedRoutes(version, 68) ? [42, 143, 52]
@@ -284,10 +288,32 @@ async function verifyGuidedPreview(open, url, report, version) {
   await page.close();
 }
 
+// Stop at the measured entrance. The portal must not add a line to the far side.
+// 实线必须止于已核实的入口，画面不能连到传送后的落点。
+async function checkEntranceTrail(page, landmark, gold) {
+  const show = page.getByRole('button', {name: '查看路线 · ' + landmark});
+  await show.waitFor();
+  const original = page.url();
+  const camera = () => page.locator('.erm-map img').evaluate(img => img.style.transform);
+  const before = await camera();
+  await show.click();
+  const back = page.getByRole('button', {name: '返回行程地图'});
+  await back.waitFor();
+  await page.waitForFunction(() => observedPaths().gold.length > 0);
+  assert.deepEqual(await page.evaluate(() => observedPaths()), {gold, dotted: []});
+  await back.click();
+  await show.waitFor();
+  await page.waitForFunction(() => !observedPaths().gold.length);
+  assert.equal(page.url(), original);
+  assert.equal(await camera(), before);
+}
+
 // Preview a non-walking entrance without replacing the player's trip.
 // 预览需要乘石棺抵达的入口，返回后应保留原行程。
-export async function verifyEntrance(open, url, report) {
+export async function verifyEntrance(open, url, report, version) {
   const page = await open({width: 320, height: 700});
+  const trails = hasMixedRoutes(version, 75);
+  if (trails) await page.addInitScript(observeLines);
   const start = 'grace_grand_cloister';
   const end = 'grace_ainsel_river_main_astel_naturalborn_of_the_void';
   const panel = page.locator('#page');
@@ -296,6 +322,7 @@ export async function verifyEntrance(open, url, report) {
   await panel.locator('[data-action="served"]').click();
   await note.waitFor();
   assert(await note.evaluate(el => el.scrollWidth <= el.clientWidth));
+  if (trails) await checkEntranceTrail(page, '瀑布边的石棺', [9, 3, 5, 3, 4, 29]);
   await panel.locator('[data-action="reset-area"]').click();
   await note.waitFor({state: 'detached'});
 
@@ -311,6 +338,28 @@ export async function verifyEntrance(open, url, report) {
   assert.equal(page.url(), original);
   assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
   report.cases.push('coffin-entrance');
+  if (trails) {
+    await checkEntranceTrail(page, '瀑布边的石棺', [9, 3, 5, 3, 4, 29]);
+    const bridge = 'grace_limgrave_stormhill_limgrave_tower_bridge';
+    const tower = 'grace_limgrave_stormhill_divine_tower_of_limgrave';
+    const visit = (from, destination) => page.goto(url + '?' + new URLSearchParams({page: 'explore', from, destination}));
+    await visit('grace_scadu_altus_main_cathedral_of_manus_metyr', 'grace_scadu_altus_main_finger_birthing_grounds');
+    await checkEntranceTrail(page, '地下吊钟', [3, 8, 2, 27]);
+    await visit(bridge, tower);
+    await checkEntranceTrail(page, '断桥传送门', [36]);
+    await panel.getByText('从断桥尽头传送到塔外').waitFor();
+    await visit(tower, bridge);
+    await panel.getByText('从游戏地图返回塔桥').waitFor();
+    assert.equal(await panel.getByText('查看路线 · 断桥传送门').count(), 0);
+    await visit('grace_foot_of_forge', 'grace_forge_of_giants');
+    const trip = panel.locator('.waypoints[data-overview="ready"]');
+    await trip.waitFor();
+    assert.match(await trip.innerText(), /已击败火焰巨人/);
+    assert.equal(await trip.locator('.directions').count(), 1);
+    await page.waitForFunction(() => observedPaths().gold.length === 2);
+    assert.deepEqual(await page.evaluate(() => observedPaths()), {gold: [37, 35], dotted: [2]});
+    report.cases.push('entrance-trails', 'forge-through-arena');
+  }
 
   const tower = 'grace_liurnia_of_the_lakes_main_divine_tower_of_liurnia';
   await page.goto(url + '?page=explore&from=' + tower + '&destination=grace_deep_siofra_well');

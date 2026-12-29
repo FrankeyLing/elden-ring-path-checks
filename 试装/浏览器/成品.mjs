@@ -925,7 +925,7 @@ try {
   if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 74));
   if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
   await verifyItinerary(open, url, report, capture);
-  if (hasMixedRoutes(manifest.programVersion, 62)) await verifyEntrance(open, url, report);
+  if (hasMixedRoutes(manifest.programVersion, 62)) await verifyEntrance(open, url, report, manifest.programVersion);
   if (hasMixedRoutes(manifest.programVersion, 63)) await verifyDescent(open, url, report);
   if (hasMixedRoutes(manifest.programVersion, 61)) await verifyAcademy(open, url, report);
   if (hasMixedRoutes(manifest.programVersion, 59)) {

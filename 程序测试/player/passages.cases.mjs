@@ -192,6 +192,13 @@ test('the Limgrave tower points to the bridge grace and explains the warp and do
   assert.equal(tower.start, 'grace_limgrave_stormhill_limgrave_tower_bridge');
   assert.match(tower.text, /葛瑞克的大卢恩.*断桥.*传送门.*塔外.*推开塔门.*升降机上行/);
   assert.equal(entranceFor(tower.start), undefined);
+  assert.match(tower.text, /首次开门需要葛瑞克的大卢恩.*单向传送门/);
+  const from = 'grace_limgrave_stormhill_divine_tower_of_limgrave';
+  const back = entranceFor(tower.start, {from, isolated: false});
+  assert.match(back.text, /只能通往塔外.*已点亮.*游戏地图/);
+  assert.equal(entranceFor('grace_gatefront', {from, isolated: false}), undefined);
+  assert.equal(entranceFor(tower.start, {from: 'grace_gatefront', isolated: false}), undefined);
+  assert.equal(entranceFor(from, {from: tower.start, isolated: true}), tower);
 });
 
 test('opening Wyndham Ruins does not clear the Catacombs seal on a shared route', () => {
