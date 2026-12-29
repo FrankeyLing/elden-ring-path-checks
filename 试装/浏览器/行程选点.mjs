@@ -195,9 +195,15 @@ export async function verifyCastle(open, url, report, capture) {
     assert.match(await from(hill).innerText(), /分段走法/);
     if (returnWalk) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
+      // Both new starts pass through the sanctuary before reaching the castle.
+      // 新增的两个起点都要先经黄金树大教堂，再前往日荫城。
       const [guided, pending] = hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
-      assert.equal(await action('origin').count(), 2 + guided);
-      const summary = '全程步行 2 处 · 分段走法 ' + guided + ' 处，其中 ' + pending + ' 处需确认条件';
+      const stairs = hasMixedRoutes(version, 67) ? ['grace_queens_bedchamber', 'grace_elden_throne'] : [];
+      for (const id of stairs) {
+        assert.equal(await from(id).locator('.distance').innerText(), '分段走法 · 需确认通行条件');
+      }
+      assert.equal(await action('origin').count(), 2 + guided + stairs.length);
+      const summary = '全程步行 2 处 · 分段走法 ' + (guided + stairs.length) + ' 处，其中 ' + (pending + stairs.length) + ' 处需确认条件';
       assert((await panel.getByRole('status').textContent()).includes(summary), summary);
     }
     assert.equal(new URL(page.url()).searchParams.get('destination'), destination);
@@ -219,8 +225,9 @@ async function verifyGuidedPreview(open, url, report, version) {
   const panel = page.locator('#page');
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
-    const outgoing = hasMixedRoutes(version, 66) ? [120, 92, 212] : tutorial ? [120, 91, 211] : [119, 87, 206];
-    const incoming = tutorial ? [40, 141, 50] : [40, 140, 49];
+    const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
+    const outgoing = tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
+    const incoming = hasMixedRoutes(version, 67) ? [42, 141, 52] : tutorial ? [40, 141, 50] : [40, 140, 49];
     const [solid, guided, pending] = reverse ? incoming : outgoing;
     const query = reverse ? {destination: fork} : {from: grave};
     const action = reverse ? 'origin' : 'end';
