@@ -31,6 +31,7 @@ export function laterGates(version) {
   if (hasMixedRoutes(version, 57)) added.push(
     'redmane:plaza-entry-clear', 'flag:1051360800', 'flag:34120800');
   if (hasMixedRoutes(version, 59)) added.push('flag:34140850', 'flag:1039540800');
+  if (hasMixedRoutes(version, 60)) added.push('flag:1034450570');
   return added;
 }
 
@@ -167,6 +168,10 @@ function checkSeals(graph, book, world, budget, version) {
     ['flag:1039540800', '艾隆梅尔', 'grace_altus_plateau_main_shaded_castle_inner_gate', 'grace_altus_plateau_main_castellan_s_hall'],
     ['flag:34140850', '恶兆孪生子', 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands',
       'grace_mountaintops_of_the_giants_forbidden_lands_divine_tower_of_east_altus_gate'],
+  );
+  if (hasMixedRoutes(version, 60)) cases.push(
+    ['flag:1034450570', '两把石剑钥匙', 'grace_liurnia_of_the_lakes_main_crystalline_woods',
+      'grace_liurnia_of_the_lakes_main_academy_crystal_cave'],
   );
   const keep = hasMixedRoutes(version, 37);
   const coast = keep || version === '1.0.0-alpha.36';
@@ -730,10 +735,21 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     // 野兽神殿门槛已接入大桥与洞窟的往返轨迹，两个方向的步行距离不同。
     const shrine = 'grace_bestial_sanctum';
     const bridge = 'grace_caelid_greyoll_s_dragonbarrow_farum_greatbridge';
-    for (const [chain, meters] of [
+    const trips = [
       [[shrine, bridge, cave.from, cave.to], 1402],
       [[cave.to, cave.from, bridge, shrine], 1399],
-    ]) {
+    ];
+    if (hasMixedRoutes(programVersion, 60)) {
+      const cross = 'grace_shadow_realm_three_path_cross';
+      const north = 'grace_gravesite_plain_main_greatbridge_north';
+      const gaol = 'grace_shadow_realm_belurat_gaol';
+      trips.push([[cross, north, gaol], 866], [[gaol, north, cross], 865]);
+      for (const [field, room, meters] of [
+        ['grace_altus_plateau_main_bower_of_bounty', 'grace_altus_plateau_main_altus_tunnel', 509],
+        ['grace_inner_consecrated_snowfield', 'grace_mountaintops_main_yelough_anix_tunnel', 537],
+      ]) trips.push([[field, room], meters], [[room, field], meters]);
+    }
+    for (const [chain, meters] of trips) {
       const walk = graph.inspect(chain[0], chain.at(-1), budget, world, fulfilled);
       assert.equal(walk.state, 'available');
       assert.equal(walk.meters, meters);

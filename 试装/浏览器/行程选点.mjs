@@ -56,7 +56,7 @@ export async function verifyItinerary(open, url, report, capture) {
   await count(610);
   await served.click();
   const version = await page.locator('html').getAttribute('data-program');
-  const ready = hasRestoredGraces(version) || version === '1.0.0-alpha.28' ? 10 : 8;
+  const ready = hasMixedRoutes(version, 60) ? 11 : hasRestoredGraces(version) || version === '1.0.0-alpha.28' ? 10 : 8;
   // The gates in Belurat and Castle Ensis add possible starts. They must not
   // supply a walking distance until the player confirms the way is open.
   // 塔之镇和恩希斯城的门后新增了候选起点。玩家确认通行前，列表不得给出步行里程。
@@ -70,7 +70,11 @@ export async function verifyItinerary(open, url, report, capture) {
     assert(rows.slice(0, ready).every(([, text]) => /步行 \d+ 米/.test(text)));
     assert.match(rows[0][1], /大桥北方[\s\S]*步行 38 米/);
     if (pending) {
-      assert.match(await panel.getByRole('status').innerText(), /可步行 10 处 · 需确认条件 18 处/);
+      const status = await panel.getByRole('status').innerText();
+      assert(status.includes('可步行 ' + ready + ' 处 · 需确认条件 ' + pending + ' 处'));
+      if (hasMixedRoutes(version, 60)) {
+        assert.match(new Map(rows).get('grace_shadow_realm_belurat_gaol'), /步行 536 米/);
+      }
       const locked = new Map(rows.slice(ready));
       assert(locked.has('grace_belurat_tower_settlement') && locked.has('grace_castle_lord_chamber'));
       for (const text of locked.values()) {
@@ -131,7 +135,8 @@ export async function verifyCastle(open, url, report, capture) {
     await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
     if (destination === gate) {
       await from(hall).waitFor();
-      assert.match(await from(hall).innerText(), /需确认/);
+      const version = await page.locator('html').getAttribute('data-program');
+      assert.match(await from(hall).innerText(), hasMixedRoutes(version, 60) ? /直达需确认.*艾隆梅尔/ : /需确认/);
       assert.doesNotMatch(await panel.getByRole('status').innerText(), /可步行 0 处/);
       await capture(page, 'castle-origins');
       // The alternative sits above the first grace. Refreshing the list must keep focus on the same checkbox.

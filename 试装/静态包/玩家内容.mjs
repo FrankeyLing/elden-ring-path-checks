@@ -417,6 +417,16 @@ const valleySurvey = {
 };
 
 const surveys = {
+  '1.0.0-alpha.60': {
+    ...valleySurvey,
+    tool: '1.0.0-alpha.59',
+    edges: 115, directions: 138, approaches: 137, landmarks: 10,
+    notices: [100, 'b371d541d6a2139781383659d64f379233d0592a4a7e58700656e767a7a9d8e5'],
+    complete: '52fd9e986be1a1dcc90316ba97bd8098c080c5905f1c89f1133dffee3bb2891e',
+    references: '9050ed27b093b518e327c1b0160995a87aaf4d28ad0a556e3fb083284a0f7f56',
+    restrictions: 'a31efa717ee6ede72c6cf1be0b8afaab0d4069024cad16f82f944aca3866e88a',
+    fragments: valleySurvey.fragments.filter(([id]) => id !== 'walk-cd9805216a0650'),
+  },
   '1.0.0-alpha.59': valleySurvey,
   '1.0.0-alpha.58': {
     ...battlefieldSurvey,
@@ -1465,6 +1475,14 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         assert.match(gap.detail, /拉杆.*踏板/, label);
         assert.equal(Math.abs(link.rise), 111.9799, label);
         assert.equal(Math.abs(link.offsetY), 1085.5, label);
+      } else if (gap.mechanism?.kind === 'lift' && ['m32_05_00_00', 'm32_11_00_00'].includes(floor)) {
+        // Both mines use separate call levers at the upper and lower landings.
+        // 两座坑道分别核对上下层拉杆之间的落差和水平距离。
+        const altus = floor === 'm32_05_00_00';
+        assert.equal(approval.floors[i + 1], floor, label);
+        assert.equal(gap.detail, '升降机离这里约 ' + (link.rise > 0 ? 5 : 6) + ' 米。平台不在本层时，请先拉动旁边的拉杆。', label);
+        assert.equal(Math.abs(link.rise), altus ? 36.1541 : 36.1383, label);
+        assert(Math.abs(span - (altus ? 10.8295 : 10.8528)) < .0001, label);
       } else if (gap.mechanism?.kind === 'lift') {
         // The shaded castle lift uses a lever and a central pressure plate.
         // 日荫城升降机由井口拉杆呼梯、平台中央机关启动。
