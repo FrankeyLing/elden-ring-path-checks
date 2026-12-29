@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
+import {hasMixedRoutes} from '../版本.mjs';
+import {originalNames} from './地名校准.mjs';
 
 // Independent measurements cover the entire projected registry, including every original label.
 // 独立核验覆盖投影后的整份登记表，也包括每个原有名称。
@@ -89,23 +91,38 @@ const mineMeasurements = {
   passages: [283, 'e1d386aa5b54ce53e590ddb0c32f1466f334ac4ec3fd69206551161d8db130fa'],
 };
 
+const rampartMeasurements = {
+  ...mineMeasurements,
+  registry: 'c173769456c855742a5b3545218f77580332f2a7d089747eba2ba7a620df27a9',
+  crags: [...mineMeasurements.crags, ['grace-18813a21979a7f', 8]],
+  jumps: new Set([...mineMeasurements.jumps, 'grace-18813a21979a7f', 'grace-a05bf539342577']),
+  sills: [...mineMeasurements.sills,
+    {room: 'm30_09_00_00', field: 'm60', shift: [9600, 0, 13696], span: [-140, -2, 206]},
+    {room: 'm30_10_00_00', field: 'm60', shift: [11648, 0, 13184], span: [263, -1, 72]},
+    {room: 'm30_13_00_00', field: 'm60', shift: [11648, 0, 13440], span: [617, -135, 15]},
+    {room: 'm30_20_00_00', field: 'm60', shift: [12672, 0, 13952], span: [42, -3, 664]},
+    {room: 'm31_05_00_00', field: 'm60', shift: [9600, 0, 10624], span: [-63, -147, -221]},
+    {room: 'm31_07_00_00', field: 'm60', shift: [9600, 0, 13696], span: [283, 326, -955]}],
+  shifts: [106, 'aeac5607021144f7572debd62182f0389a52ca45432efd409cfc2756e9f07efd'],
+  traces: [334, '0b0135da054dd39eabd4add56c9ab1c50409957ed90b4a039855e1abf8caccf5'],
+  passages: [334, '82fd84d88fad0c11ba6859e0cd68f8f27bc9e5369c9ef6830102d42c23aee36c'],
+};
+
 const measurements = {
-  '1.0.0-alpha.61': {
-    ...mineMeasurements,
-    registry: 'c173769456c855742a5b3545218f77580332f2a7d089747eba2ba7a620df27a9',
-    crags: [...mineMeasurements.crags, ['grace-18813a21979a7f', 8]],
-    jumps: new Set([...mineMeasurements.jumps, 'grace-18813a21979a7f', 'grace-a05bf539342577']),
-    sills: [...mineMeasurements.sills,
-      {room: 'm30_09_00_00', field: 'm60', shift: [9600, 0, 13696], span: [-140, -2, 206]},
-      {room: 'm30_10_00_00', field: 'm60', shift: [11648, 0, 13184], span: [263, -1, 72]},
-      {room: 'm30_13_00_00', field: 'm60', shift: [11648, 0, 13440], span: [617, -135, 15]},
-      {room: 'm30_20_00_00', field: 'm60', shift: [12672, 0, 13952], span: [42, -3, 664]},
-      {room: 'm31_05_00_00', field: 'm60', shift: [9600, 0, 10624], span: [-63, -147, -221]},
-      {room: 'm31_07_00_00', field: 'm60', shift: [9600, 0, 13696], span: [283, 326, -955]}],
-    shifts: [106, 'aeac5607021144f7572debd62182f0389a52ca45432efd409cfc2756e9f07efd'],
-    traces: [334, '0b0135da054dd39eabd4add56c9ab1c50409957ed90b4a039855e1abf8caccf5'],
-    passages: [334, '82fd84d88fad0c11ba6859e0cd68f8f27bc9e5369c9ef6830102d42c23aee36c'],
+  '1.0.0-alpha.62': {
+    ...rampartMeasurements,
+    guide: '66bb9abcd51b387e33713d8c4a57807cf9f0c06a16ec5ced995926575394ec4a',
+    catalog: '48145d14fcf43dbbac961858c3efc98816c486c14a7793181a00236454c55fab',
+    registry: 'befcbdd27648ae741bbced1e7bae39cc3084bb3d8a48e4a94e33958e22041759',
+    jumps: new Set([...rampartMeasurements.jumps, 'grace-3dd26440e1a362']),
+    sills: [...rampartMeasurements.sills,
+      {room: 'm16_00_00_00', field: 'm60', shift: [9355.902, 978.952, 13805.859], span: [0, -109, 0]},
+      {room: 'm30_08_00_00', field: 'm60', shift: [10368, 0, 13440], span: [266, 140, -43]}],
+    shifts: [110, 'cf4ad7247e93249cd35d47df9d6e011fcbf958fdb8d3ca71b1d186df1948c482'],
+    traces: [340, '885adc21c9d8774fdda03a72d636093061080d219a9d405d8e6fb5e21350b975'],
+    passages: [340, '59fe661fb8de28bd8301c0e2622faa54bae8de9337d0162db460378b2948dc43'],
   },
+  '1.0.0-alpha.61': rampartMeasurements,
   '1.0.0-alpha.60': mineMeasurements,
   '1.0.0-alpha.59': entranceMeasurements,
   '1.0.0-alpha.58': {
@@ -381,19 +398,24 @@ export async function checkRegistration(edition) {
   const review = measurements[edition.version.programVersion];
   assert(review, 'missing passage review');
   const resources = {...approved, catalog: review.catalog ?? approved.catalog, 'grace-walks': review.registry};
+  if (hasMixedRoutes(edition.version.programVersion, 62)) {
+    assert(review.guide && review.catalog, 'Missing grace name measurements');
+    resources['player-guide'] = review.guide;
+  }
   for (const [name, expected] of Object.entries(resources)) {
     assert.equal(await digest(await edition.resource(name)), expected, name);
   }
   return review;
 }
 
-// Restore only the fields checked above so earlier reviews can run against their original coordinates.
-// 仅将已独立核验的位置字段还原到原图坐标，便于沿用原有目录审查。
-export function originalPositions(current, original, review) {
+// Check new labels before restoring legacy coordinates and notes for the original catalog review.
+// 先核对新名称，再复原旧坐标和目录说明，沿用原有的目录审查。
+export function originalPositions(current, original, review, guide) {
+  const rows = guide ? originalNames(current.graces, original.graces, guide) : current.graces;
   const notes = new Map(review.rows.map(({id, name, area, ...note}) => [id, note]));
   const positions = new Map(original.graces.map(row => [row.id, row.position]));
   const sites = new Map(original.sources.flatMap(s => s.sites.map(row => [row.siteId, row.position])));
-  const graces = current.graces.map(({note, ...row}) => {
+  const graces = rows.map(({note, ...row}) => {
     const saved = notes.get(row.id);
     return {...row, position: positions.get(row.id), ...(saved && {note: saved})};
   });

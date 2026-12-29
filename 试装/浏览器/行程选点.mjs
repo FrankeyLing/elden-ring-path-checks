@@ -159,6 +159,9 @@ export async function verifyCastle(open, url, report, capture) {
     if (destination === gate) {
       await from(hall).waitFor();
       const version = await page.locator('html').getAttribute('data-program');
+      if (hasMixedRoutes(version, 62)) {
+        assert.match(await from(wall).innerText(), /步行 259 米/);
+      }
       assert.match(await from(hall).innerText(), hasMixedRoutes(version, 60) ? /直达需确认.*艾隆梅尔/ : /需确认/);
       assert.doesNotMatch(await panel.getByRole('status').innerText(), /可步行 0 处/);
       await capture(page, 'castle-origins');
@@ -198,10 +201,19 @@ export async function verifyEntrance(open, url, report) {
   const original = page.url();
   const show = note.getByRole('button', {name: '在地图上定位「大回廊」'});
   await show.click();
-  await note.getByRole('button', {name: '返回行程地图'}).click();
+  const back = note.getByRole('button', {name: '返回行程地图'});
+  assert(await back.evaluate(el => getComputedStyle(el).color !== getComputedStyle(el).backgroundColor));
+  await back.click();
   await show.waitFor();
   assert.equal(page.url(), original);
   assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
   report.cases.push('coffin-entrance');
+
+  const tower = 'grace_liurnia_of_the_lakes_main_divine_tower_of_liurnia';
+  await page.goto(url + '?page=explore&from=' + tower + '&destination=grace_deep_siofra_well');
+  const well = panel.locator('.callout').filter({hasText: /两把石剑钥匙.*升降机/});
+  await well.waitFor();
+  assert(await well.evaluate(el => el.scrollWidth <= el.clientWidth));
+  report.cases.push('deep-well-entrance');
   await page.close();
 }

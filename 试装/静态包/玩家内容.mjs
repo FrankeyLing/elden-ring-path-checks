@@ -427,17 +427,37 @@ const mineSurvey = {
   fragments: valleySurvey.fragments.filter(([id]) => id !== 'walk-cd9805216a0650'),
 };
 
+const rampartSurvey = {
+  ...mineSurvey,
+  tool: '1.0.0-alpha.60',
+  edges: 113, directions: 136, approaches: 133,
+  notices: [119, '296053dc9182e528681c991d4615e0603d3eca6c0e85078ddc620c2cf5bd502b'],
+  complete: '988cff8851a2b15e539572d6bda1234fda710401537310333f8538246761c5b1',
+  references: 'f972489b51e4477d7bb76d624a9c6574d60d636b7c38527dc4e1a01ad2adcf55',
+  restrictions: 'b25866ddb17be29dafb03d797c1260b0160a23a0cf55603c15483351b7e2dc68',
+  fragments: mineSurvey.fragments.filter(([id]) => id !== 'walk-3aad52ec98fb1f'),
+};
+
 const surveys = {
-  '1.0.0-alpha.61': {
-    ...mineSurvey,
-    tool: '1.0.0-alpha.60',
-    edges: 113, directions: 136, approaches: 133,
-    notices: [119, '296053dc9182e528681c991d4615e0603d3eca6c0e85078ddc620c2cf5bd502b'],
-    complete: '988cff8851a2b15e539572d6bda1234fda710401537310333f8538246761c5b1',
-    references: 'f972489b51e4477d7bb76d624a9c6574d60d636b7c38527dc4e1a01ad2adcf55',
-    restrictions: 'b25866ddb17be29dafb03d797c1260b0160a23a0cf55603c15483351b7e2dc68',
-    fragments: mineSurvey.fragments.filter(([id]) => id !== 'walk-3aad52ec98fb1f'),
+  '1.0.0-alpha.62': {
+    ...rampartSurvey,
+    tool: '1.0.0-alpha.61',
+    turns: 21,
+    edges: 111, directions: 133, approaches: 131, landmarks: 9,
+    notices: [122, '2eab880c1f2266d6218017c05862b8775e4c746177beffa481bae74270740f88'],
+    complete: 'f073df5b5edd55bd2011d104956ede2b625f5f55243eeb2aea8f1ef24296324b',
+    references: 'e7c970c5a40eea301ee7d8069ca4c393ac2960c65f20ec32ac849679dad1d719',
+    restrictions: '1390e455bfd0f9607c2743b03499220358e0b6f4658886ecc1e3317831866a16',
+    fragments: [
+      ...rampartSurvey.fragments.filter(([id]) => id !== 'walk-0d3c57beec6966'),
+      ['walk-309d00ecf60f7b', {
+        from: 'grace_altus_plateau_main_shaded_castle_ramparts',
+        sha256: '93f428bb20b7aa6c045c585389f72b1a63ffa5e0ca6771bf5977328d5703a026',
+        proof: '0112d19f68ba2d21ac8c94fe866584259633c0fee2c195507e37b7daeda47093',
+      }],
+    ],
   },
+  '1.0.0-alpha.61': rampartSurvey,
   '1.0.0-alpha.60': mineSurvey,
   '1.0.0-alpha.59': valleySurvey,
   '1.0.0-alpha.58': {
@@ -894,6 +914,21 @@ const groundJoin = /两块地面.*通行/;
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  // Fixed ladders alternate with one-way jumps from the outer wall and the damaged parapet.
+  // 从城墙到内门，玩家依次经过三架固定梯子，途中有两处只能向下跳的缺口。
+  ['grace-3dd26440e1a362', {floor: 'm60', steps: [
+    ['ladder', [-7072, -59634, -7072], /梯顶.*攀爬提示.*向下约 5\.96 米/, /梯顶.*攀爬提示.*向下约 5\.96 米/],
+    ['native_transfer', [20085, -15184, -10662], /东南.*助跑约两米.*跳约两米/, /东南.*助跑约两米.*跳约两米/],
+    ['ladder', [4226, 158820, 9063], /梯底.*攀爬提示.*向上约 15\.88 米/, /梯底.*攀爬提示.*向上约 15\.88 米/],
+    ['native_transfer', [9498, -88148, 40282], /断墙.*北偏东.*助跑约两米.*跳约四米/, /断墙.*北偏东.*助跑约两米.*跳约四米/],
+    ['ladder', [-10508, 74743, -14], /梯底.*攀爬提示.*向上约 7\.47 米/, /梯底.*攀爬提示.*向上约 7\.47 米/],
+  ]}],  // The Guest Hall ladder and cage descend and ascend respectively before the cleared church.
+  // 从迎宾厅沿长梯下到熔岩边，再乘升降笼上行，经已解除封锁的正门进入教堂。
+  ['grace-17dbe7f600e98d', {floor: 'm16_00_00_00', guestCage: true, steps: [
+    ['ladder', [3817, -103767, -9243], /梯顶.*攀爬提示.*梯子向下约 10[.]38 米/, /露台.*攀爬提示.*梯子向下约 10 米/],
+    ['event_lift', [25944, 380160, 11190], /双笼升降机.*上升约 38 米.*另一侧走出/],
+    ['encounter_gate', [17645, 652, -12657], /击败神皮贵族.*雾墙消失.*教堂正门/],
+  ]}],
   // Measure the academy lift in the frame of the landing the player leaves.
   // 学院正门升降机跨越两张地图，按出发层的坐标系核对位移。
   ['grace-63f44e44ad10a7', {floors: ['m60', 'm14_00_00_00'],
@@ -1483,7 +1518,13 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         const transfer = walk.guide.steps.filter(step => step[0] === i && step.at(-1) === '衔接');
         assert.equal(transfer.length, 1, label);
         const [, , , action, cue, exit] = transfer[0];
-        if (movement.lifts) {
+        if (movement.guestCage) {
+          assert.equal(i, 1, label);
+          assert.equal(gap.mechanism?.kind, 'guestCage', label);
+          assert.equal(action, '乘上行的升降笼去教堂', label);
+          assert.equal(cue, gap.detail, label);
+          assert.match(exit, /上层.*石阶.*教堂/, label);
+        } else if (movement.lifts) {
           const [title, landing] = movement.lifts[i];
           assert.equal(gap.mechanism?.kind, 'lift', label);
           assert.equal(action, title, label);
@@ -2326,7 +2367,10 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     current = {...current, audience: expected.audience, inputs: expected.inputs, evidence: expected.evidence};
   }
   if (annotated) {
-    if (hasRestoredGraces(manifest.programVersion)) current = originalPositions(current, expected, graceNotes);
+    if (hasRestoredGraces(manifest.programVersion)) {
+      const guide = hasMixedRoutes(manifest.programVersion, 62) ? await edition.registry('player-guide') : undefined;
+      current = originalPositions(current, expected, graceNotes, guide);
+    }
     const notes = checkGraceNotes(current, expected, graceNotes, manifest.programVersion);
     const names = checkRewardNames(current, expected, sources, rewardNames);
     const mapped = graceNotes.schema === 'grace-notes@2';
