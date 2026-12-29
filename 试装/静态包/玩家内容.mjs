@@ -658,13 +658,25 @@ const makarSurvey = {
   ],
 };
 
+const capitalSurvey = {
+  ...makarSurvey,
+  tool: '1.0.0-alpha.66',
+  notices: [154, '7bc314f15652f22334b6489375ef75dc5dcd12d790acafa7901ed04a9d58263c'],
+  restrictions: '53fccc79367eab2a4831c835b05db06fc08325314bd3640d27cc5ec4db619a56',
+};
+
 const surveys = {
-  '1.0.0-alpha.67': {
-    ...makarSurvey,
-    tool: '1.0.0-alpha.66',
-    notices: [154, '7bc314f15652f22334b6489375ef75dc5dcd12d790acafa7901ed04a9d58263c'],
-    restrictions: '53fccc79367eab2a4831c835b05db06fc08325314bd3640d27cc5ec4db619a56',
+  '1.0.0-alpha.68': {
+    ...capitalSurvey,
+    tool: '1.0.0-alpha.67',
+    directions: 163, approaches: 193, turns: 44,
+    verify(book) {
+      capitalSurvey.verify?.(book);
+      checkTerminalBearings(book);
+    },
+    complete: '170d3afbb1915ca91d1579b8ab5682c926a45917539b07d62cc6b296c2bc95ba',
   },
+  '1.0.0-alpha.67': capitalSurvey,
   '1.0.0-alpha.66': makarSurvey,
   '1.0.0-alpha.65': snowfieldSurvey,
   '1.0.0-alpha.64': graveSurvey,
@@ -2726,6 +2738,33 @@ export function checkArenaDescents(book) {
     assert(!pairs[to]?.[from], id);
     for (const list of [waypoints.directions, waypoints.edges]) {
       assert(!list.some(([a, b]) => a === to && b === from), id);
+    }
+  }
+}
+
+// Each bearing stops at a measured endpoint. Drops have no reverse bearing.
+// 每段文字路标都衔接到实测点，单向落差不登记返程。
+function checkTerminalBearings({pairs, waypoints}) {
+  const lookup = (a, b) => waypoints.directions.find(([from, to]) => from === a && to === b);
+  const peninsula = 'grace_limgrave_weeping_peninsula_';
+  const dragonbarrow = 'grace_caelid_greyoll_s_dragonbarrow_';
+  for (const [from, to, routeId, part, point, bothWays] of [
+    [peninsula + 'fourth_church_of_marika', peninsula + 'isolated_merchants_shack', 'walk-f3bab8774ad9db', 0, 29, true],
+    [dragonbarrow + 'dragonbarrow_west', dragonbarrow + 'isolated_merchant_shack', 'walk-a22eb0f78b1396', 0, 44, true],
+    [peninsula + 'beside_the_rampart_gaol', peninsula + 'morne_moangrave', 'walk-bb4936858cff85', 2, 4, false],
+    ['grace_scadu_altus_main_darklight_catacombs', 'grace_scadu_altus_abyssal_woods_forsaken_graveyard',
+      'walk-037c5ae302a6fb', 12, 10, false],
+  ]) {
+    const entry = lookup(from, to);
+    const reverse = lookup(to, from);
+    assert(!pairs[from]?.[to] && !pairs[to]?.[from], routeId);
+    assert.deepEqual(Object.keys(entry[4]), ['before'], to);
+    const end = entry[4].before;
+    assert.deepEqual([end.routeId, end.part, end.point], [routeId, part, point]);
+    if (bothWays) assert.deepEqual(reverse?.[4], {after: end}, from);
+    else {
+      assert(entry[3].some(text => text.includes('单向落差')), to);
+      assert(!reverse, from);
     }
   }
 }

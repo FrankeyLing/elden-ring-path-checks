@@ -169,13 +169,19 @@ const makarMeasurements = {
   passages: [369, '29030ee2996d9ec22098b64ce7cc2fc91907439e48b37f910ef41554e641d45e'],
 };
 
+const capitalMeasurements = {
+  ...makarMeasurements,
+  registry: '60242c63d8229e6dbedfc8692c0b80cc48fc02ffa9d7c6e4fbc7c188094b1f7f',
+  traces: [373, '545d9ed1ae5dc759bd9679dfea91141937be3ad220b8b2d6d77d36a4fee11746'],
+  passages: [373, 'add2770482a3dd8bdc2bb2d7b7cdd116989570ac22bba863488a1c4c466062ad'],
+};
+
 const measurements = {
-  '1.0.0-alpha.67': {
-    ...makarMeasurements,
-    registry: '60242c63d8229e6dbedfc8692c0b80cc48fc02ffa9d7c6e4fbc7c188094b1f7f',
-    traces: [373, '545d9ed1ae5dc759bd9679dfea91141937be3ad220b8b2d6d77d36a4fee11746'],
-    passages: [373, 'add2770482a3dd8bdc2bb2d7b7cdd116989570ac22bba863488a1c4c466062ad'],
+  '1.0.0-alpha.68': {
+    ...capitalMeasurements,
+    registry: '8f717535b47ee24c11117b4123af21f610e6c74e4c4c343522ce5e8a763a1962',
   },
+  '1.0.0-alpha.67': capitalMeasurements,
   '1.0.0-alpha.66': makarMeasurements,
   '1.0.0-alpha.65': snowfieldMeasurements,
   '1.0.0-alpha.64': graveMeasurements,

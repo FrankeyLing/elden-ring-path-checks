@@ -195,9 +195,16 @@ export async function verifyCastle(open, url, report, capture) {
     assert.match(await from(hill).innerText(), /分段走法/);
     if (returnWalk) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
-      // Both new starts pass through the sanctuary before reaching the castle.
-      // 新增的两个起点都要先经黄金树大教堂，再前往日荫城。
-      const [guided, pending] = hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
+      const [guided, pending] = hasMixedRoutes(version, 68) ? [184, 51]
+        : hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
+      if (hasMixedRoutes(version, 68)) {
+        for (const shack of ['grace_caelid_greyoll_s_dragonbarrow_isolated_merchant_shack',
+          'grace_limgrave_weeping_peninsula_isolated_merchants_shack']) {
+          assert.equal(await from(shack).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
+        }
+      }
+      // Both capital starts pass through the sanctuary.
+      // 王城的这两个起点都要经过黄金树大教堂。
       const stairs = hasMixedRoutes(version, 67) ? ['grace_queens_bedchamber', 'grace_elden_throne'] : [];
       for (const id of stairs) {
         assert.equal(await from(id).locator('.distance').innerText(), '分段走法 · 需确认通行条件');
@@ -226,8 +233,9 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 67) ? [42, 141, 52] : tutorial ? [40, 141, 50] : [40, 140, 49];
+    const outgoing = hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
+    const incoming = hasMixedRoutes(version, 68) ? [42, 143, 52]
+      : hasMixedRoutes(version, 67) ? [42, 141, 52] : tutorial ? [40, 141, 50] : [40, 140, 49];
     const [solid, guided, pending] = reverse ? incoming : outgoing;
     const query = reverse ? {destination: fork} : {from: grave};
     const action = reverse ? 'origin' : 'end';
