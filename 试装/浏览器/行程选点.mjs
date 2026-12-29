@@ -148,6 +148,34 @@ export async function verifyAcademy(open, url, report) {
   await page.close();
 }
 
+// Each row starts with the first player version that showed these counts.
+// 每行首列是首次出现这组统计值的程序版本。
+function pickerCounts(version, history) {
+  const row = history.findLast(([since]) => hasMixedRoutes(version, since));
+  assert(row, 'Missing picker expectations for ' + version);
+  return row.slice(1);
+}
+
+// Guided and gated origins, before counting the two capital stairs.
+// 下表按顺序列出分段起点数和待确认数，王城的两处阶梯另计。
+const castleOrigins = [
+  [64, 181, 50], [65, 182, 51], [68, 184, 51], [69, 191, 58], [70, 205, 71],
+  [71, 208, 73], [75, 209, 74], [76, 210, 75], [78, 211, 75], [79, 216, 80], [80, 218, 81],
+];
+
+// Solid, guided and gated counts for the two ends of a mixed journey.
+// 起终点两份列表各自记录全程步行数、分段走法数和待确认数。
+const graveDestinations = [
+  [64, 119, 87, 206], [65, 120, 91, 211], [66, 120, 92, 212], [67, 120, 94, 214],
+  [68, 120, 97, 217], [69, 120, 101, 221], [70, 120, 110, 230], [71, 120, 113, 233],
+  [74, 120, 115, 235], [75, 120, 117, 237], [76, 120, 118, 238], [79, 120, 123, 243],
+];
+const junctionOrigins = [
+  [64, 40, 140, 49], [65, 40, 141, 50], [67, 42, 141, 52], [68, 42, 143, 52],
+  [69, 43, 149, 59], [70, 43, 166, 73], [71, 43, 169, 75], [75, 43, 170, 76],
+  [76, 44, 170, 77], [78, 44, 171, 77], [79, 44, 176, 82], [80, 44, 178, 83],
+];
+
 export async function verifyCastle(open, url, report, capture) {
   const page = await open({width: 390, height: 844});
   const hill = 'grace_altus_plateau_main_erdtree_gazing_hill';
@@ -200,17 +228,7 @@ export async function verifyCastle(open, url, report, capture) {
     assert.match(await from(hill).innerText(), /分段走法/);
     if (returnWalk) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
-      // The two capital starts checked below are counted separately.
-      // 下方单独核对王城的两个起点，汇总时再把它们计入分段走法和待确认条件。
-      const [guided, pending] = hasMixedRoutes(version, 79) ? [216, 80]
-        : hasMixedRoutes(version, 78) ? [211, 75]
-        : hasMixedRoutes(version, 76) ? [210, 75]
-        : hasMixedRoutes(version, 75) ? [209, 74]
-        : hasMixedRoutes(version, 71) ? [208, 73]
-        : hasMixedRoutes(version, 70) ? [205, 71]
-        : hasMixedRoutes(version, 69) ? [191, 58]
-        : hasMixedRoutes(version, 68) ? [184, 51]
-        : hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
+      const [guided, pending] = pickerCounts(version, castleOrigins);
       if (hasMixedRoutes(version, 68)) {
         for (const shack of ['grace_caelid_greyoll_s_dragonbarrow_isolated_merchant_shack',
           'grace_limgrave_weeping_peninsula_isolated_merchants_shack']) {
@@ -239,32 +257,13 @@ export async function verifyCastle(open, url, report, capture) {
 // A gated lift can replace a written section without erasing the rest of a mixed trip.
 // 升降机换成带开门条件的实线后，起点和终点列表仍应保留余下的分段走法。
 async function verifyGuidedPreview(open, url, report, version) {
-  const tutorial = hasMixedRoutes(version, 65);
   const page = await open({width: 390, height: 844});
   const grave = 'grace_limgrave_stranded_graveyard_stranded_graveyard';
   const fork = 'grace_altus_highway_junction';
   const panel = page.locator('#page');
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
-    const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 79) ? [120, 123, 243]
-      : hasMixedRoutes(version, 76) ? [120, 118, 238]
-      : hasMixedRoutes(version, 75) ? [120, 117, 237]
-      : hasMixedRoutes(version, 74) ? [120, 115, 235]
-      : hasMixedRoutes(version, 71) ? [120, 113, 233]
-      : hasMixedRoutes(version, 70) ? [120, 110, 230]
-      : hasMixedRoutes(version, 69) ? [120, 101, 221]
-      : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 79) ? [44, 176, 82]
-      : hasMixedRoutes(version, 78) ? [44, 171, 77]
-      : hasMixedRoutes(version, 76) ? [44, 170, 77]
-      : hasMixedRoutes(version, 75) ? [43, 170, 76]
-      : hasMixedRoutes(version, 71) ? [43, 169, 75]
-      : hasMixedRoutes(version, 70) ? [43, 166, 73]
-      : hasMixedRoutes(version, 69) ? [43, 149, 59]
-      : hasMixedRoutes(version, 68) ? [42, 143, 52]
-      : hasMixedRoutes(version, 67) ? [42, 141, 52] : tutorial ? [40, 141, 50] : [40, 140, 49];
-    const [solid, guided, pending] = reverse ? incoming : outgoing;
+    const [solid, guided, pending] = pickerCounts(version, reverse ? junctionOrigins : graveDestinations);
     const query = reverse ? {destination: fork} : {from: grave};
     const action = reverse ? 'origin' : 'end';
     const id = reverse ? grave : fork;
@@ -294,13 +293,13 @@ async function verifyGuidedPreview(open, url, report, version) {
     assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
   }
   report.cases.push('mixed-gate-pickers');
-  if (hasMixedRoutes(version, 78)) await verifyExitChoices(page, url, report);
+  if (hasMixedRoutes(version, 78)) await verifyExitChoices(page, url, report, version);
   await page.close();
 }
 
 // A new exit may add an origin without creating a reverse walk or bypassing a boss.
 // 出口可以增加可选起点，检查器也要核对反向通行限制和沿途首领条件。
-async function verifyExitChoices(page, url, report) {
+async function verifyExitChoices(page, url, report, version) {
   const coast = 'grace_limgrave_main_coastal_cave';
   const island = 'grace_limgrave_main_church_of_dragon_communion';
   const church = 'grace_church_elleh';
@@ -322,7 +321,11 @@ async function verifyExitChoices(page, url, report) {
   await panel.locator('[data-action="step"]').first().waitFor();
   assert.match(await panel.innerText(), /分两次跳上洞口的岩坡[\s\S]*落到中间石阶[\s\S]*走出海岸洞窟/);
   await page.goto(url + '?page=graces&destination=' + coast);
-  await filter('served', 'origin', 115);
+  const highroad = hasMixedRoutes(version, 80);
+  await filter('served', 'origin', highroad ? 116 : 115);
+  if (highroad) {
+    assert.match(await row('origin', 'grace_limgrave_main_highroad_cave').locator('.distance').innerText(), /^步行 /);
+  }
   assert.equal(await row('origin', church).locator('.distance').innerText(), '步行 817 米');
   assert.equal(await row('origin', island).count(), 0);
   report.cases.push('coastal-exit');

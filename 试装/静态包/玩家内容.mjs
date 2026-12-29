@@ -980,7 +980,28 @@ const ashSurvey = {
   },
 };
 
+const returnSurvey = {
+  ...ashSurvey, tool: '1.0.0-alpha.79',
+  directions: 212, approaches: 279, joins: 119, turns: 73,
+  complete: '8460c97cff041e035e83f61b5571ce677a0d00b51761d39719fd5427e3bd8fac',
+  notices: [160, '73b5e1c0a19b349515fcca2739b395d5fab84310a09140190445477a6e1facbf'],
+  verify(book) {
+    ashSurvey.verify({...book, forgeReturns: true});
+    const {pairs, restrictions: {gates}} = book;
+    assert.equal(pairs.grace_ainsel_river_main_ainsel_river_downstream.grace_ainsel_river_main_ainsel_river_sluice_gate,
+      'grace-e45411b6c3b527');
+    assert.equal(pairs.grace_limgrave_main_highroad_cave.grace_limgrave_main_agheel_lake_north, 'grace-3f9a8a7ab1dac4');
+    // The water gate lift bypasses the boss arena. Keep the seal on both arena routes.
+    // 从下游乘升降机回水门可以绕开战场。通往战场的两条路线仍须核对封印。
+    assert.equal(gates['grace-e45411b6c3b527'], undefined);
+    for (const route of ['grace-92692f4071affc', 'grace-7dfbbef7a3f78d']) {
+      assert.deepEqual(gates[route], ['flag:12010800'], route);
+    }
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.80': returnSurvey,
   '1.0.0-alpha.79': ashSurvey,
   '1.0.0-alpha.78': riverSurvey,
   '1.0.0-alpha.77': mountedSurvey,
@@ -1281,7 +1302,7 @@ export async function traceEvidence(baseline, edition) {
     if (!groups.has(site.map)) groups.set(site.map, []);
     groups.get(site.map).push(site);
   }
-  return {toolVersion, frames: groups};
+  return {toolVersion, programVersion: edition.version.programVersion, frames: groups};
 }
 
 function checkFrame(frame, tile, evidence, label) {
@@ -1544,6 +1565,12 @@ const movements = new Map([
     ['native_transfer', [18007, -52119, 6788], /单向下落约 5\.2 米/],
     ['map_edge', [0, 0, 0], /沿亮线继续走/],
   ]}],
+  ['grace-3f9a8a7ab1dac4', {floors: ['m31_17_00_00', 'm31_17_00_00', 'm60', 'm60'],
+    continuousRelief: true, singleLanding: true, verifyGuide: checkHighroadExit, steps: [
+      ['stone_steps', [11375, 12104, -6750], /东南原地起跳.*身体升起.*1\.3 米.*上层石面/],
+      ['map_edge', [43750, 8386, -1250], /东略偏南.*跳约 2\.2 米.*门槛外的石坡.*向东再走约 2\.2 米/, undefined, [11136, 0, 10112]],
+      ['stone_steps', [34000, 2552, -8000], /石台边缘.*东略偏南跳约 3\.5 米.*对岸/],
+    ]}],
   ['grace-c709e3780f7a54', {floors: ['m60', 'm60', 'm31_17_00_00', 'm31_17_00_00'], continuousRelief: true, steps: [
     ['stone_steps', [-34000, -2552, 8000], /河岸.*西略偏北跳约 3\.5 米/],
     ['map_edge', [-41250, -8171, 0], /向西走进洞口.*门槛/, undefined, [-11136, 0, -10112]],
@@ -2156,6 +2183,12 @@ const movements = new Map([
   // 进入同一洞窟的两条路线共用最后一道石沿，按所在场景复核这处落差。
   ['m31_15_00_00', {steps: [['stone_steps', [12492, -19549, 37363], /北偏东.*半米.*迈下/]]}],
   ['m31_04_00_00', {steps: [['stone_steps', [37796, -22563, -36780], /东南.*石沿.*向下迈.*半米/]]}],
+  // The return drops into the riverbed downstream, then rides the same lift up.
+  // 从下游返回水门要先跳到河床，再乘原来的升降机上行。
+  ['grace-e45411b6c3b527', {floor: 'm12_01_00_00', verifyGuide: checkAinselReturn, steps: [
+    ['native_transfer', [43088, -43477, -39447], /5\.8 米外.*低约 4\.3 米.*河床.*东南退后约 2 米.*助跑.*起跳/],
+    ['paired_lift', [-594, 300549, 199], /升降机上行.*30 米.*停稳/],
+  ]}],
   ['grace-c223b8cb042c05', {floor: 'm12_01_00_00', steps: [
     ['paired_lift', [594, -300549, -199], /升降机下行.*30 米.*停稳/],
     ['stone_steps', [-21655, -87540, -41702], /南偏西.*4\.7 米.*8\.8 米.*助跑.*起跳/],
@@ -2263,6 +2296,31 @@ export function checkBank(sign, link, detail, end, start) {
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/);
 }
 
+export function checkHighroadExit({id, guide, receipt}, approval) {
+  assert.equal(guide.length, 754, id);
+  assert.equal(guide.steps.length, 31, id);
+  assert.deepEqual(approval.spans[1], [43750, 8386, -1250], id);
+  const steps = guide.steps;
+  for (const [i, gap] of receipt.gaps.entries()) assert.equal(steps[2 + i * 2][4], gap.detail, id);
+  assert.equal(steps[2][5], '站稳后向东走半米，到门槛前停下。', id);
+  assert.match(steps[2][6], /洞顶很低.*碰头或滑落.*实线尽头.*石阶/, id);
+  assert.deepEqual(steps[3].slice(3, 6), ['走到洞口门槛', '从洞内石阶上方向东走约半米，在门槛前停下。', '对准门槛外的石坡。'], id);
+  assert.equal(steps[4][6], '如果联机雾墙没有通行提示，请先结束多人联机。', id);
+  assert.equal(steps[6][5], '落稳后沿实线向南走约 2 米，再转向东南。', id);
+}
+
+export function checkAinselReturn({id, guide, receipt}) {
+  assert.equal(guide.length, 292, id);
+  assert.equal(guide.steps.length, 16, id);
+  const jump = guide.steps[1], lift = guide.steps[12];
+  assert.equal(jump[4], receipt.gaps[0].detail, id);
+  assert.match(jump[5], /只能向下跳.*沿河床向东.*水门升降机/, id);
+  assert.equal(lift[3], '乘升降机上行约 30 米', id);
+  assert.match(lift[4], /平台不在下层.*井口西侧的拉杆召梯.*平台停稳.*踏上中央踏板/, id);
+  assert.match(lift[5], /到达上层后.*沿下一段亮线离开平台/, id);
+  assert.match(lift[6], /上层召梯.*井口东侧的拉杆/, id);
+}
+
 export function checkPassageTrace(walk, approval, {frames, graces, toolVersion}) {
   const movement = movements.get(walk.id);
   checkSpans(walk, approval, frames, movement);
@@ -2289,6 +2347,7 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
   if (id === tunnel) checkTunnelStops(walk);
   if (movement) {
     assert.equal(receipt.gaps.length, movement.steps.length, id);
+    movement.verifyGuide?.(walk, approval);
     if (movement.floors) assert.deepEqual(approval.floors, movement.floors, id);
     else assert(approval.floors.every(f => f === movement.floor), id);
   }
@@ -2723,7 +2782,18 @@ function checkFootholds(gap, original, before, after, label) {
   }
 }
 
-export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
+// Keep every archived point except the first step at the two surveyed departures.
+// 谒见之路的两条取物路线只校准第一步，其余各点仍须与原始记录逐一相符。
+const audienceDepartures = new Set(['walk-93996d9478d55f', 'walk-c16baf6cc96732']);
+
+function departure(part, source, version) {
+  if (!hasMixedRoutes(version, 80) || !audienceDepartures.has(source.id)) return part;
+  assert.equal(source.origin, 'grace_volcano_manor_main_audience_pathway');
+  assert.deepEqual(part.points[0], [97.72, -432.90863, -11.753], source.id);
+  return {...part, points: [[97.94, -432.90968, -11.753], ...part.points.slice(1)]};
+}
+
+export function checkTrace(value, source, {frames, toolVersion, programVersion} = {}, pickup) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
@@ -2738,7 +2808,10 @@ export function checkTrace(value, source, {frames, toolVersion} = {}, pickup) {
     const cross = frames && source.receipt.crossMap && name === 'parts';
     parallel(value[name], source[name], key + '.' + name, (a, b, label, i) => {
       if (landing) checkUniqueKeys(Object.keys(a), ['points'], label);
-      else fields(a, b, ['points'], label, cross ? ['frame'] : []);
+      else {
+        const expected = name === 'parts' && i === 0 ? departure(b, source, programVersion) : b;
+        fields(a, expected, ['points'], label, cross ? ['frame'] : []);
+      }
       if (cross) checkFrame(a.frame, source.receipt.partMaps[i], frames, label);
     });
   }
@@ -3222,9 +3295,27 @@ export function checkMountainBearings(book) {
   checkOneWayBearing(book, 'grace_giants_gravepost', 'grace_mountaintops_main_giant_conquering_hero_s_grave',
     '能召唤灵马托雷特并使用二段跳。', /单向落差.*裂谷东岸.*西岸.*灵马.*二段跳.*推开大门.*联机雾墙.*升降机下行.*向西走/,
     ['walk-027e86bc40e26d', 3, 13], ['walk-7df4a13fa6c612', 0, 7]);
-  checkOneWayBearing(book, 'grace_foot_of_forge', 'grace_forge_of_giants',
-    '已击败火焰巨人，战场入口的雾墙已解除。', /北侧锁链.*南偏东.*跳上.*东南侧.*火焰巨人.*东北.*锁链.*左转.*往北/,
-    ['walk-df8b7339c5e80d', 0, 36], ['walk-b58fd2f77c53bb', 0, 34]);
+  const foot = 'grace_foot_of_forge', pot = 'grace_forge_of_giants';
+  const giant = 'grace_mountaintops_of_the_giants_flame_peak_fire_giant';
+  const gate = ['已击败火焰巨人，战场入口的雾墙已解除。'];
+  const chain = ['walk-df8b7339c5e80d', 0, 36], rim = ['walk-b58fd2f77c53bb', 0, 34];
+  const climb = book.forgeReturns ? checkBearing : checkOneWayBearing;
+  const up = climb(book, foot, pot, gate, /北侧锁链.*南偏东.*跳上.*东南侧.*火焰巨人.*东北.*锁链.*左转.*往北/, chain, rim);
+  if (!book.forgeReturns) return;
+
+  // Check the descent independently. Both return trips share the drop to the chain and the arena gate.
+  // 大锅返程须逐级落到锁链上。两条返程共用这段走法，都要核对战场雾墙的解除条件。
+  const {directions, edges} = book.waypoints;
+  assert(!edges.some(([a, b]) => a === pot || b === pot), pot);
+  const short = checkBearing(book, pot, giant, gate,
+    /大锅西侧.*西南.*两处落脚点.*逐级落到锁链上.*西南下行.*雪坡.*火焰巨人赐福.*地形推算.*尚未实走/, rim);
+  const ascent = checkBearing(book, giant, pot, gate, /东北.*锁链.*左转.*西侧锅沿往北/, undefined, rim);
+  const down = checkBearing(book, pot, foot, gate, /西北.*北侧通向锁链的门.*北偏西跳回.*一米.*链环中央/, rim, chain);
+  assert.deepEqual(short, {before: up.after});
+  assert.deepEqual(ascent, {after: up.after});
+  assert.deepEqual(down, {before: up.after, after: up.before});
+  const descent = to => directions.find(([a, b]) => a === pot && b === to)[2];
+  assert(descent(foot).startsWith(descent(giant)), foot);
 }
 
 // The return through the well requires two open doors. Neither collapsing beam allows a return.

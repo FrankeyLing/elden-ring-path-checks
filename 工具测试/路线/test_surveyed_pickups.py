@@ -2,8 +2,9 @@ from copy import deepcopy
 import unittest
 
 from scripts.connection_proofs import check_connection, transfer
+from scripts.player_projection import player_trace
 from scripts.snapshot_reader import content_digest
-from scripts.surveyed_pickups import apply_pickup, bind_descents, project_stops, register_pickups
+from scripts.surveyed_pickups import apply_pickup, bind_descents, project_departure, project_stops, register_pickups
 
 
 KEY = "walk-fern"
@@ -23,7 +24,72 @@ def example():
     return route, {KEY: proof}, row
 
 
+def departure(landing=(.20, 0, 0), end=3):
+    tile, face = "m31_15_00_00", ["n31_15_00_00_000100.hkx", 157]
+    points = [[0, 0, 0], [1, 0, 0], [end, 0, 0]]
+    grace = [.10, 0, 0]
+    ground = {"points": points, "trace": deepcopy(points), "faces": [face, [face[0], 158]]}
+    route = {"id": KEY, "origin": "pasture", "parts": [ground],
+             "receipt": {"map": tile, "start": grace, "end": points[-1]},
+             "guide": {"length": 3, "steps": [[0, 0], [0, 2]], "labels": ["start", "end"]}}
+    track = [[-2, 0, 0], list(landing)]
+    arrival = {"destination": "pasture", "trace": {
+        "receipt": {"endMap": tile, "end": deepcopy(grace)},
+        "parts": [{"points": track, "trace": deepcopy(track), "faces": [deepcopy(face)]}]}}
+    proof = {"routeId": KEY, "digest": content_digest(route), "canDepart": True, "links": [],
+             "parts": [{"floor": tile, "anchors": [None, "a" * 24, None], "reverse": True}]}
+    return route, arrival, proof
+
+
 class SurveyedPickups(unittest.TestCase):
+    def test_departure_only_moves_the_displayed_first_point(self):
+        # The ordinary projection shares the source point list until a point needs to move.
+        # 玩家投影会复用原始点列，原地改写首点会破坏归档轨迹。
+        for landing in ([.30, 0, 0], [.20, .10, 0]):
+            with self.subTest(landing=landing):
+                route, arrival, proof = departure(landing)
+                before = deepcopy((route, arrival, proof))
+                projected = player_trace(route)
+                expected = deepcopy(projected)
+                expected["parts"][0]["points"][0] = landing
+                project_departure(projected, route, arrival, proof)
+                self.assertEqual(projected, expected)
+                self.assertEqual((route, arrival, proof), before)
+                check_connection(proof, content_digest(route), route)
+
+    def test_departure_rejects_an_unverified_shift(self):
+        def reject(route, arrival, proof):
+            proof["digest"] = content_digest(route)
+            projected = player_trace(route)
+            before = deepcopy((projected, route, arrival, proof))
+            with self.assertRaises(ValueError):
+                project_departure(projected, route, arrival, proof)
+            self.assertEqual((projected, route, arrival, proof), before)
+
+        for landing in ((0, 0, 0), (.31, 0, 0), (.20, .11, 0)):
+            with self.subTest(landing=landing):
+                reject(*departure(landing))
+        # Moving the start by 20 cm would change the rounded distance from 3 m to 2 m.
+        # 首点前移 20 厘米后路长会从 2.6 米变为 2.4 米，取整后少 1 米。
+        reject(*departure(end=2.6))
+        for path, value in [
+            (("arrival", "destination"), "orchard"),
+            (("arrival", "trace", "receipt", "endMap"), "m31_16_00_00"),
+            (("arrival", "trace", "receipt", "end"), [.11, 0, 0]),
+            (("arrival", "trace", "parts", -1, "faces", -1, 1), 158),
+            (("arrival", "trace", "parts", -1, "trace", -1), [.21, 0, 0]),
+            (("route", "parts", 0, "trace", 0), [.01, 0, 0]),
+            (("route", "parts", 0, "trace", 1), [1, 0, .1]),
+            (("proof", "parts", 0, "anchors", 0), "b" * 24),
+        ]:
+            with self.subTest(path=path):
+                route, arrival, proof = departure()
+                target = {"route": route, "arrival": arrival, "proof": proof}
+                for name in path[:-1]:
+                    target = target[name]
+                target[path[-1]] = value
+                reject(route, arrival, proof)
+
     def test_shared_stop(self):
         _, _, row = example()
         access = {"routeId": KEY, "origin": "pasture", "level": "recorded"}

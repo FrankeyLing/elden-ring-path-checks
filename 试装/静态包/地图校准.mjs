@@ -203,6 +203,17 @@ const mountainMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.80': {
+    ...mountainMeasurements,
+    // The return jump starts on another ledge in the same coordinate frame.
+    // 大道下的洞窟进出共用同一坐标系。出洞时起跳点变了，所以单独核对出洞的位移。
+    sills: mountainMeasurements.sills.map(s => s.room === 'm31_17_00_00'
+      ? {...s, exitSpan: [43750, 8386, -1250]} : s),
+    registry: '3a5b24f97b0139ac4a568196ab737a464e4ed9b5107a389b756f46bb5f85619f',
+    shifts: [124, '76753757e7fdbcf96231912fab48e42fe3a8f34892b006178e69665892455fa7'],
+    traces: [382, '7fd88635e79e37a748213c40c6341319bf74569d5b39e277ad58b366da2cd827'],
+    passages: [382, '4f3fe5c17c4c7b339b0008f3fb9cb999d454bd3d3b0484a4a7e01a251a8c4367'],
+  },
   '1.0.0-alpha.79': {
     ...mountainMeasurements,
     registry: '20c556703f80c93dca2dd61372d4f4bd19dee2d34ef545de320c861aaf8b783b',
@@ -604,7 +615,8 @@ export async function measuredPassages(edition, originals, previous) {
       if (sill) {
         const sign = sill.room === a ? 1 : -1;
         const shift = sill.shift.map(value => value === 0 ? 0 : sign * value);
-        spans[index] = sill.span.map(value => value === 0 ? 0 : sign * value);
+        const span = sign === 1 && sill.exitSpan ? sill.exitSpan : sill.span;
+        spans[index] = span.map(value => value === 0 ? 0 : sign * value);
         changes.push([id, index, ...shift]);
         return shift;
       }

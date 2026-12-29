@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkAshPickups, checkCapitalBearings, checkShadowReturns,
+  checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
@@ -328,13 +328,8 @@ test('方井往返共用落脚点，盖利德神授塔的单向塌板不能生�
   }
 });
 
-test('巨人山顶两段指引必须保留二段跳和战场解封条件，不能直接生成返程', () => {
-  const previous = approvedApproaches({programVersion: '1.0.0-alpha.73'});
-  const current = approvedApproaches({programVersion: '1.0.0-alpha.74'});
-  for (const [id, record] of previous) assert.deepEqual(current.get(id), record, id);
-  assert.equal(current.size, 85);
+function mountainBook() {
   const grave = 'grace_mountaintops_main_giant_conquering_hero_s_grave';
-  assert.equal(current.get('walk-7df4a13fa6c612').from, grave);
   const stop = (routeId, part, point) => ({routeId, part, point});
   const directions = [
     ['grace_giants_gravepost', grave,
@@ -346,7 +341,17 @@ test('巨人山顶两段指引必须保留二段跳和战场解封条件，不�
       ['已击败火焰巨人，战场入口的雾墙已解除。'],
       {before: stop('walk-df8b7339c5e80d', 0, 36), after: stop('walk-b58fd2f77c53bb', 0, 34)}],
   ];
-  const book = {pairs: {}, waypoints: {directions, edges: []}};
+  return {pairs: {}, waypoints: {directions, edges: []}};
+}
+
+test('巨人山顶早期的两条单向指引须保留二段跳和战场解封条件', () => {
+  const previous = approvedApproaches({programVersion: '1.0.0-alpha.73'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.74'});
+  for (const [id, record] of previous) assert.deepEqual(current.get(id), record, id);
+  assert.equal(current.size, 85);
+  const book = mountainBook();
+  assert.equal(current.get('walk-7df4a13fa6c612').from, book.waypoints.directions[0][1]);
+  const {directions} = book.waypoints;
   checkMountainBearings(book);
   for (const [i, [from, to]] of directions.entries()) {
     for (const change of [
@@ -362,6 +367,33 @@ test('巨人山顶两段指引必须保留二段跳和战场解封条件，不�
       change(copy.waypoints.directions[i], copy);
       assert.throws(() => checkMountainBearings(copy), assert.AssertionError);
     }
+  }
+});
+
+test('巨人火焰大锅的两条返程须逐级下到锁链，并保留战场解封条件', () => {
+  const book = {...mountainBook(), forgeReturns: true};
+  const {directions} = book.waypoints;
+  const [foot, pot, , gate, {before: chain, after: rim}] = directions[1];
+  const giant = 'grace_mountaintops_of_the_giants_flame_peak_fire_giant';
+  const drop = '从大锅西侧往西南找两处落脚点，逐级落到锁链上，向西南下行，经雪坡到火焰巨人赐福。落点按地形推算，尚未实走。';
+  directions.push(
+    [giant, pot, '向东北走过锁链，左转沿西侧锅沿往北走。', gate, {after: rim}],
+    [pot, giant, drop, gate, {before: rim}],
+    [pot, foot, drop + '向西北经过北侧通向锁链的门，向北偏西跳回一米外的链环中央。', gate, {before: rim, after: chain}]);
+  checkMountainBearings(book);
+  for (const change of [
+    rows => rows.splice(3, 1),
+    rows => { rows[3][3] = []; },
+    rows => { rows[4][3] = []; },
+    rows => { rows[3][2] = drop.replace('逐级落到锁链上', '直接跳下'); },
+    rows => { rows[4][2] = rows[4][2].replace('两处', '三处'); },
+    rows => { rows[4][4].after = rim; },
+    (_, copy) => { copy.pairs[pot] = {[giant]: 'direct'}; },
+    (_, copy) => { copy.waypoints.edges.push([pot, foot]); },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy.waypoints.directions, copy);
+    assert.throws(() => checkMountainBearings(copy), assert.AssertionError);
   }
 });
 
@@ -777,6 +809,21 @@ source.receipt.auditNotes = 'local';
 source.guide.evidence = ['local'];
 source.parts[0].mesh = 'private';
 
+test('Align only the approved pickup starts at Audience Pathway', () => {
+  const edition = {programVersion: '1.0.0-alpha.80'};
+  for (const id of ['walk-93996d9478d55f', 'walk-c16baf6cc96732']) {
+    const before = structuredClone({...walk, id, origin: 'grace_volcano_manor_main_audience_pathway'});
+    before.parts[0].points[0] = [97.72, -432.90863, -11.753];
+    const after = structuredClone(before);
+    after.parts[0].points[0] = [97.94, -432.90968, -11.753];
+    checkTrace(after, before, edition);
+    assert.throws(() => checkTrace(before, before, edition));
+    assert.throws(() => checkTrace(after, before, {programVersion: '1.0.0-alpha.79'}));
+    after.parts[0].points[1][0] += .001;
+    assert.throws(() => checkTrace(after, before, edition));
+  }
+});
+
 test('Keep both directions, the fog seal and its exact cost', () => {
   checkTrace(walk, source);
   for (const change of [
@@ -883,11 +930,13 @@ test('Moorth keeps the injury warning at the second drop and the ladder at the e
   assert.throws(() => climb({...ladder, reverse: true}));
 });
 
-test('Keep the Ainsel lift before the drop and never reverse either descent', () => {
-  const sluice = 'grace-c223b8cb042c05';
+test('Check the Ainsel lift and each one-way drop in travel order', () => {
+  const sluice = 'grace-c223b8cb042c05', returnTrip = 'grace-e45411b6c3b527';
   for (const [route, index, kind, point, text] of [
     [sluice, 0, 'paired_lift', [.0594, -30.0549, -.0199], '乘升降机下行约 30 米，等平台停稳。'],
     [sluice, 1, 'stone_steps', [-2.1655, -8.754, -4.1702], '朝南偏西看 4.7 米外、低约 8.8 米的岩石，助跑起跳。'],
+    [returnTrip, 0, 'native_transfer', [4.3088, -4.3477, -3.9447], '看清约 5.8 米外、低约 4.3 米的河床，向东南退后约 2 米，助跑起跳。'],
+    [returnTrip, 1, 'paired_lift', [-.0594, 30.0549, .0199], '乘升降机上行约 30 米，平台停稳后再离开。'],
     ['grace-7d267deee6ca91', 0, 'native_transfer', [-.3141, -9.1929, 6.5881], '向北稍偏西看 6.6 米外的下层岩台，助跑起跳。'],
   ]) {
     const link = {kind, rise: point[1], forward: true, reverse: false, meters: 0};
@@ -896,7 +945,55 @@ test('Keep the Ainsel lift before the drop and never reverse either descent', ()
     assert.throws(() => check({...link, reverse: true}));
     assert.throws(() => check({...link, rise: -link.rise}));
     assert.throws(() => check(link, text + '骑马返回。'));
-    if (route === sluice) assert.throws(() => check(link, text, 1 - index));
+    if ([sluice, returnTrip].includes(route)) assert.throws(() => check(link, text, 1 - index));
+  }
+});
+
+test('大道下的洞窟出洞时须核对起跳点、门槛和落地后的转向', () => {
+  const id = 'grace-3f9a8a7ab1dac4';
+  const jumps = [
+    ['stone_steps', [1.1375, 1.2104, -.675], '向东南原地起跳，等身体升起后向前移约 1.3 米到上层石面。'],
+    ['map_edge', [11140.375, .8386, 10111.875], '向东略偏南跳约 2.2 米到门槛外的石坡，向东再走约 2.2 米。'],
+    ['stone_steps', [3.4, .2552, -.8], '从石台边缘向东略偏南跳约 3.5 米，落到对岸。'],
+  ];
+  const gaps = jumps.map(([, , detail]) => ({detail}));
+  const steps = Array.from({length: 31}, () => []);
+  const guide = {length: 754, steps};
+  for (const [i, [kind, point, detail]] of jumps.entries()) {
+    const link = {kind, rise: point[1], forward: true, reverse: false, meters: 0};
+    const check = (edge, landing) => checkPassageStep(id, i, edge, detail, [0, 0, 0], landing);
+    check(link, point);
+    assert.throws(() => check({...link, reverse: true}, point));
+    assert.throws(() => check(link, [point[0] + .1, ...point.slice(1)]));
+    steps[2 + i * 2][4] = detail;
+  }
+  steps[2][5] = '站稳后向东走半米，到门槛前停下。';
+  steps[2][6] = '洞顶很低。碰头或滑落时请回到实线尽头重新对准石阶。';
+  steps[3] = [1, 0, 1, '走到洞口门槛', '从洞内石阶上方向东走约半米，在门槛前停下。', '对准门槛外的石坡。'];
+  steps[4][6] = '如果联机雾墙没有通行提示，请先结束多人联机。';
+  steps[6][5] = '落稳后沿实线向南走约 2 米，再转向东南。';
+  const check = (guide, span = [43750, 8386, -1250]) => checkHighroadExit({id, guide, receipt: {gaps}}, {spans: [null, span]});
+  check(guide);
+  assert.throws(() => check(guide, [41250, 8171, 0]));
+  for (const [i, field] of [[2, 6], [3, 3], [4, 4], [4, 6], [6, 5]]) {
+    const copy = structuredClone(guide);
+    copy.steps[i][field] = '继续向前走。';
+    assert.throws(() => check(copy), assert.AssertionError);
+  }
+});
+
+test('安瑟尔河返程要从岩沿下跳，并且只能从下层向上乘梯', () => {
+  const steps = Array.from({length: 16}, () => []);
+  steps[1] = [0, 2, 0, '跳下岩沿', '向东南跳下岩沿。', '这里只能向下跳，沿河床向东前往水门升降机。'];
+  steps[12] = [1, 68, 2, '乘升降机上行约 30 米', '平台不在下层时请用井口西侧的拉杆召梯，等平台停稳后踏上中央踏板。',
+    '到达上层后沿下一段亮线离开平台。', '从上层召梯请用井口东侧的拉杆。'];
+  const receipt = {gaps: [{detail: steps[1][4]}]};
+  const check = steps => checkAinselReturn({id: 'grace-e45411b6c3b527', guide: {length: 292, steps}, receipt});
+  check(steps);
+  for (const [i, field, text] of [[1, 5, '可以原路返回。'], [12, 3, '乘升降机下行约 30 米'], [12, 4, steps[12][6]], [12, 6, steps[12][4]]]) {
+    const copy = structuredClone(steps);
+    copy[i][field] = text;
+    assert.throws(() => check(copy), assert.AssertionError);
   }
 });
 
@@ -1154,6 +1251,8 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
     ['1.0.0-alpha.78', '1.0.0-alpha.77', '1.0.0-alpha.76'],
+    ['1.0.0-alpha.79', '1.0.0-alpha.78', '1.0.0-alpha.77'],
+    ['1.0.0-alpha.80', '1.0.0-alpha.79', '1.0.0-alpha.78'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],

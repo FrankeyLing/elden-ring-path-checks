@@ -504,20 +504,35 @@ function checkSeals(graph, book, world, budget, version) {
       assert.equal(book.routes[id][2], meters, id);
       assert(directed.has(from + '>' + to), id);
     }
-    for (const [from, to] of [
-      ['grace_scadu_altus_moorth_ruins', 'grace_rauh_ancient_ruins_base'],
-      ['grace_ainsel_river_main_ainsel_river_sluice_gate', 'grace_ainsel_river_main_ainsel_river_downstream'],
-    ]) {
-      assert(directed.has(from + '>' + to) && !directed.has(to + '>' + from), from);
-      const reverse = book.waypoints.directions.filter(([a, b]) => a === to && b === from);
-      if (to === 'grace_rauh_ancient_ruins_base' && hasMixedRoutes(version, 77)) {
-        assert.equal(reverse.length, 1, to);
-        const [, , text, requirements, trails] = reverse[0];
-        assert.match(requirements.join(' '), /骑灵马.*四次二段跳/);
-        assert.match(text, /①.*②.*③.*④.*穆斯废墟/);
-        assert(trails?.before && trails.after, to);
-      } else assert.equal(reverse.length, 0, to);
-    }
+    const ruins = 'grace_scadu_altus_moorth_ruins', base = 'grace_rauh_ancient_ruins_base';
+    assert(directed.has(ruins + '>' + base) && !directed.has(base + '>' + ruins));
+    const reverse = book.waypoints.directions.filter(([a, b]) => a === base && b === ruins);
+    if (hasMixedRoutes(version, 77)) {
+      assert.equal(reverse.length, 1, base);
+      const [, , text, requirements, trails] = reverse[0];
+      assert.match(requirements.join(' '), /骑灵马.*四次二段跳/);
+      assert.match(text, /①.*②.*③.*④.*穆斯废墟/);
+      assert(trails?.before && trails.after, base);
+    } else assert.equal(reverse.length, 0, base);
+
+    // A return needs its own measured track, including any new landings.
+    // 返程必须使用独立测量的轨迹和落脚点。
+    const gate = 'grace_ainsel_river_main_ainsel_river_sluice_gate';
+    const downstream = 'grace_ainsel_river_main_ainsel_river_downstream';
+    assert(directed.has(gate + '>' + downstream));
+    assert(!book.waypoints.directions.some(([a, b]) => a === downstream && b === gate));
+    if (hasMixedRoutes(version, 80)) {
+      const cave = 'grace_limgrave_main_highroad_cave', lake = 'grace_limgrave_main_agheel_lake_north';
+      for (const [from, to, meters] of [[downstream, gate, 292], [cave, lake, 754]]) {
+        const id = book.pairs[from][to];
+        const trip = graph.inspect(from, to, budget, world, new Set());
+        assert.notEqual(id, book.pairs[to][from]);
+        assert(directed.has(from + '>' + to), id);
+        assert.equal(trip.state, 'available', id);
+        assert.equal(trip.meters, meters, id);
+        assert.deepEqual(trip.legs.map(leg => leg.id), [id], id);
+      }
+    } else assert(!directed.has(downstream + '>' + gate));
   }
   if (version !== '1.0.0-alpha.33') {
     assert(directed.has('grace_ancestral_woods>grace_aqueduct_facing_cliffs'));
