@@ -502,7 +502,7 @@ async function checkUnverifiedLegs(open, url) {
 
 // Use a fresh profile. The lever and the receipt independently establish the same permanent change.
 // 单独开一个空周目。手动确认机关或登记领取护符都能确认标本已升起。
-async function checkStorehouse(open, url) {
+async function checkStorehouse(open, url, detour) {
   const page = await open({width: 390, height: 844});
   const first = 'grace_shadow_keep_storehouse_first_floor', fourth = 'grace_shadow_keep_storehouse_fourth_floor';
   const item = 'accessory_pearldrake_talisman_3', site = 'site-243f48fb2619951508b1';
@@ -512,6 +512,25 @@ async function checkStorehouse(open, url) {
   const receipt = panel.locator('p.trail-note').filter({hasText: '本周目已领取珍珠龙徽护符＋３'});
   const route = panel.locator('.waypoints[data-overview="ready"] .directions');
   const blocked = panel.locator('.passage-condition').filter({hasText: /标本已经升起.*断开/});
+  async function raised() {
+    if (!detour) {
+      await blocked.waitFor();
+      assert.equal(await panel.locator('.directions').count(), 0);
+      return;
+    }
+    // The original climb closes. Reach the upper floors via the Church District instead.
+    // 标本升起后，须经教区绕到内区，再从七楼下到四楼。
+    const walks = panel.locator('.waypoints[data-overview="ready"] [data-action="travel-walk"]');
+    await walks.first().waitFor();
+    const legs = await walks.evaluateAll(buttons => buttons.map(b => [b.dataset.from, b.dataset.to]));
+    const entrance = 'grace_shadow_keep_church_district_entrance';
+    const rear = 'grace_shadow_keep_storehouse_back_section', seventh = 'grace_shadow_keep_storehouse_seventh_floor';
+    const at = legs.findIndex(([from]) => from === entrance);
+    assert(at >= 0);
+    assert.deepEqual(legs.slice(at, at + 3), [[entrance, rear], [rear, seventh], [seventh, fourth]]);
+    assert.equal(await route.filter({hasText: '十字记号的平台'}).count(), 0);
+    assert.equal(await blocked.count(), 0);
+  }
   try {
     await go({page: 'explore', from: first, destination: fourth});
     await route.filter({hasText: '十字记号的平台'}).waitFor();
@@ -521,11 +540,15 @@ async function checkStorehouse(open, url) {
     await lever.filter({hasText: '撤销机关记录'}).waitFor();
     assert.doesNotMatch(await panel.innerText(), /须先拉动/);
     await page.locator('#swap').click();
-    await blocked.waitFor();
+    await raised();
     await page.reload();
-    await blocked.waitFor();
-    assert.equal(await panel.locator('.directions').count(), 0);
-    await lever.click();
+    await raised();
+    if (detour) await page.locator('#swap').click();
+    await lever.filter({hasText: '撤销机关记录'}).click();
+    if (detour) {
+      await lever.filter({hasText: '确认已升起标本'}).waitFor();
+      await page.locator('#swap').click();
+    }
     await route.filter({hasText: '十字记号的平台'}).waitFor();
 
     await go({page: 'guide', item, site, from: fourth});
@@ -539,9 +562,9 @@ async function checkStorehouse(open, url) {
     await receipt.waitFor();
     assert.equal(await lever.count(), 0);
     await go({page: 'guide', fromSite: site, fromItem: item, item: 'item_scadutree_fragment', site: 'site-5be59b00aca4ea572431'});
-    await blocked.waitFor();
-    await receipt.waitFor();
-    assert.equal(await panel.locator('.directions,[data-action="mechanism"]').count(), 0);
+    await raised();
+    if (!detour) await receipt.waitFor();
+    assert.equal(await panel.locator('[data-action="mechanism"]').count(), 0);
     await page.goBack();
     await award.filter({hasText: '撤销领取'}).click();
     await lever.filter({hasText: '确认已升起标本'}).waitFor();
@@ -553,7 +576,7 @@ async function checkStorehouse(open, url) {
 }
 
 export async function checkOverviews(open, url, version, webDigest) {
-  if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url);
+  if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74));
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url);
   const legacy = original(version, webDigest);
   const results = [];

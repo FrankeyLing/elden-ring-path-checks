@@ -812,18 +812,39 @@ const pickupLandings = new Map([
   }],
 ]);
 
+const landingSurvey = {
+  ...storehouseSurvey,
+  tool: '1.0.0-alpha.72',
+  joins: 59,
+  complete: '61a88243e0d41360f409b58d7f26d924f7e29cc1cf5fe45c63439c036c8cbeab',
+  fragments: [...storehouseSurvey.fragments, ...pickupLandings],
+  verify(book) {
+    storehouseSurvey.verify({...book, gelmirDescent: 'walk-c674b8b77907f6'});
+    checkPickupDirections(book.waypoints.directions);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.73': {
-    ...storehouseSurvey,
-    tool: '1.0.0-alpha.72',
-    joins: 59,
-    complete: '61a88243e0d41360f409b58d7f26d924f7e29cc1cf5fe45c63439c036c8cbeab',
-    fragments: [...storehouseSurvey.fragments, ...pickupLandings],
+  '1.0.0-alpha.74': {
+    ...landingSurvey, tool: '1.0.0-alpha.73',
+    directions: 188, approaches: 239, joins: 112,
+    complete: '405691c44fffdadc59eb26676415b446b1814e68bd9a079a41eca05f4f311690',
+    notices: [156, 'd009b888842f976e772205e2d5504de401fc3e4f346d85f034c886033191626a'],
+    fragments: [...landingSurvey.fragments, ['walk-7df4a13fa6c612', {
+      from: 'grace_mountaintops_main_giant_conquering_hero_s_grave',
+      sha256: '4c32c7c7c6b5df1bf1cf8b2a00fee4b4f9e32f67428f0ecdfb047ffa1c8cd812',
+      proof: 'daf22692332be80409d8accf90a2367a178182463bcc291e9f4a26fdca12a2db',
+    }]],
     verify(book) {
-      storehouseSurvey.verify({...book, gelmirDescent: 'walk-c674b8b77907f6'});
-      checkPickupDirections(book.waypoints.directions);
+      landingSurvey.verify({...book, merchantDepartures: true});
+      checkMountainBearings(book);
+      const store = 'grace_shadow_keep_storehouse_';
+      const back = store + 'back_section', seventh = store + 'seventh_floor';
+      assert.equal(book.pairs[back]?.[seventh], 'grace-8969daaf2c0572');
+      assert.equal(book.pairs[seventh]?.[back], undefined);
     },
   },
+  '1.0.0-alpha.73': landingSurvey,
   '1.0.0-alpha.72': storehouseSurvey,
   '1.0.0-alpha.71': caveSurvey,
   '1.0.0-alpha.70': passageSurvey,
@@ -1810,6 +1831,10 @@ const movements = new Map([
   ]}],
   ['grace-a60181b8a99469', {floors: ['m21_01_00_00', 'm21_00_00_00'], plaza: true, steps: [
     ['event_lift', [-76000, -799886, -131636], /升降机.*平台.*拉杆/, /上层.*东南侧.*拉杆.*停稳.*踏板/],
+  ]}],
+  ['grace-8969daaf2c0572', {floor: 'm21_01_00_00', steps: [
+    ['ladder', [5000, 390318, 8660], /梯底.*向上约 39\.03 米/],
+    ['stone_steps', [-14748, -100368, 49158], /北偏西约 17 度.*下方约 10 米.*六楼平台.*后退约 2 米.*助跑.*起跳.*5\.1 米/],
   ]}],
   ['grace-50c6dec9920a5a', {floor: 'm21_01_00_00', steps: [
     ['ladder', [5000, 390318, 8660], /梯底.*向上约 39\.03 米/],
@@ -2918,7 +2943,7 @@ export function checkArenaDescents(book) {
 
 // Each bearing stops at a measured endpoint. Drops have no reverse bearing.
 // 每段文字路标都衔接到实测点，单向落差不登记返程。
-function checkTerminalBearings({pairs, waypoints}) {
+function checkTerminalBearings({pairs, waypoints, merchantDepartures = false}) {
   const lookup = (a, b) => waypoints.directions.find(([from, to]) => from === a && to === b);
   const peninsula = 'grace_limgrave_weeping_peninsula_';
   const dragonbarrow = 'grace_caelid_greyoll_s_dragonbarrow_';
@@ -2935,12 +2960,44 @@ function checkTerminalBearings({pairs, waypoints}) {
     assert.deepEqual(Object.keys(entry[4]), ['before'], to);
     const end = entry[4].before;
     assert.deepEqual([end.routeId, end.part, end.point], [routeId, part, point]);
-    if (bothWays) assert.deepEqual(reverse?.[4], {after: end}, from);
+    if (bothWays) checkMerchantReturn(end, reverse?.[4], merchantDepartures);
     else {
       assert(entry[3].some(text => text.includes('单向落差')), to);
       assert(!reverse, from);
     }
   }
+}
+
+// The two shack approaches share a landing in both directions. Only departures can join a pickup.
+// 两处破屋的往返路线共用落脚点。取物后出发时才可以从岔口接上实线。
+export function checkMerchantReturn(end, reverse, merchantDepartures) {
+  const {join, ...landing} = end;
+  assert.equal(join, merchantDepartures ? true : undefined, end.routeId);
+  assert.deepEqual(reverse, {after: landing}, end.routeId);
+}
+
+// A guided crossing must preserve the gap, travel requirements and both measured sides.
+// 逐向核对文字段、通行条件和两端的实线，防止跨过裂谷或雾墙生成步行捷径。
+export function checkMountainBearings({pairs, waypoints: {edges, directions}}) {
+  function bearing(from, to, requirement, cue, approach, landing) {
+    assert(!pairs[from]?.[to] && !pairs[to]?.[from], to);
+    assert(!directions.some(([a, b]) => a === to && b === from), to);
+    assert(!edges.some(([a, b]) => a === to && b === from || a === from && b === to), to);
+    const rows = directions.filter(([a, b]) => a === from && b === to);
+    assert.equal(rows.length, 1, to);
+    const [, , text, conditions, trails] = rows[0];
+    assert.deepEqual(conditions, [requirement], to);
+    assert.match(text, cue, to);
+    const stop = trail => [trail?.routeId, trail?.part, trail?.point];
+    assert.deepEqual(stop(trails?.before), approach, from);
+    assert.deepEqual(stop(trails?.after), landing, to);
+  }
+  bearing('grace_giants_gravepost', 'grace_mountaintops_main_giant_conquering_hero_s_grave',
+    '能召唤灵马托雷特并使用二段跳。', /单向落差.*裂谷东岸.*西岸.*灵马.*二段跳.*推开大门.*联机雾墙.*升降机下行.*向西走/,
+    ['walk-027e86bc40e26d', 3, 13], ['walk-7df4a13fa6c612', 0, 7]);
+  bearing('grace_foot_of_forge', 'grace_forge_of_giants',
+    '已击败火焰巨人，战场入口的雾墙已解除。', /北侧锁链.*南偏东.*跳上.*东南侧.*火焰巨人.*东北.*锁链.*左转.*往北/,
+    ['walk-df8b7339c5e80d', 0, 36], ['walk-b58fd2f77c53bb', 0, 34]);
 }
 
 // Check the approach and the landing in travel order. Only the landing gets a new junction.

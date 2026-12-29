@@ -3,9 +3,74 @@ import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
-  checkPickupDirections, revisedStorehouseGuide,
+  checkMerchantReturn, checkMountainBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
+
+test('两处破屋的往返路线共用落脚点，取物后只允许在去程转向', () => {
+  for (const [routeId, point] of [['walk-f3bab8774ad9db', 29], ['walk-a22eb0f78b1396', 44]]) {
+    const after = {routeId, point, part: 0, anchor: 'shared', landmark: '破屋外'};
+    const before = {...after, join: true};
+    checkMerchantReturn(after, {after}, false);
+    checkMerchantReturn(before, {after}, true);
+    assert.throws(() => checkMerchantReturn(before, {after}, false));
+    assert.throws(() => checkMerchantReturn(after, {after}, true));
+    for (const change of [{join: true}, {point: point - 1}, {part: 1}, {anchor: 'other'}, {landmark: '破屋内'}]) {
+      assert.throws(() => checkMerchantReturn(before, {after: {...after, ...change}}, true));
+    }
+  }
+});
+
+test('巨人山顶两段指引必须保留二段跳和战场解封条件，不能直接生成返程', () => {
+  const previous = approvedApproaches({programVersion: '1.0.0-alpha.73'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.74'});
+  for (const [id, record] of previous) assert.deepEqual(current.get(id), record, id);
+  assert.equal(current.size, 85);
+  const grave = 'grace_mountaintops_main_giant_conquering_hero_s_grave';
+  assert.equal(current.get('walk-7df4a13fa6c612').from, grave);
+  const stop = (routeId, part, point) => ({routeId, part, point});
+  const directions = [
+    ['grace_giants_gravepost', grave,
+      '下坡有单向落差。到裂谷东岸后朝西岸骑灵马二段跳，推开大门。等联机雾墙消失后乘升降机下行，再向西走。',
+      ['能召唤灵马托雷特并使用二段跳。'],
+      {before: stop('walk-027e86bc40e26d', 3, 13), after: stop('walk-7df4a13fa6c612', 0, 7)}],
+    ['grace_foot_of_forge', 'grace_forge_of_giants',
+      '在北侧锁链朝南偏东跳上石台，经东南侧入口到火焰巨人赐福，朝东北走过锁链，左转往北走。',
+      ['已击败火焰巨人，战场入口的雾墙已解除。'],
+      {before: stop('walk-df8b7339c5e80d', 0, 36), after: stop('walk-b58fd2f77c53bb', 0, 34)}],
+  ];
+  const book = {pairs: {}, waypoints: {directions, edges: []}};
+  checkMountainBearings(book);
+  for (const [i, [from, to]] of directions.entries()) {
+    for (const change of [
+      row => { row[2] = row[2].replace(/二段跳|左转/, ''); },
+      row => { row[3] = []; },
+      row => { row[4].before.part++; },
+      row => { row[4].after.point++; },
+      (row, copy) => { copy.waypoints.directions.push([to, from, ...row.slice(2)]); },
+      (_, copy) => { copy.waypoints.edges.push([from, to]); },
+      (_, copy) => { copy.pairs[from] = {[to]: 'shortcut'}; },
+    ]) {
+      const copy = structuredClone(book);
+      change(copy.waypoints.directions[i], copy);
+      assert.throws(() => checkMountainBearings(copy), assert.AssertionError);
+    }
+  }
+});
+
+test('保藏库内区到七楼的捷径必须保留朝向、助跑提示和单向落点', () => {
+  const id = 'grace-8969daaf2c0572';
+  const check = (link, text, landing) => checkPassageStep(id, 1, link, text, [238.1354, 328.1, 291.799], landing);
+  const link = {kind: 'stone_steps', rise: -10.0368, forward: true, reverse: false, meters: 0};
+  const cue = '朝北偏西约 17 度看，确认下方约 10 米处有六楼平台。后退约 2 米，助跑到标记处起跳，向前跳约 5.1 米。';
+  const landing = [236.6606, 318.0632, 296.7148];
+  check(link, cue, landing);
+  assert.throws(() => check({...link, reverse: true}, cue, landing));
+  assert.throws(() => check(link, cue, [236.6606, 318.0632, 295.7148]));
+  for (const word of ['北偏西', '下方约 10 米', '六楼平台', '助跑', '5.1 米']) {
+    assert.throws(() => check(link, cue.replace(word, ''), landing));
+  }
+});
 
 test('五段取物交点各自保留出发侧轨迹，并在指引结束后接上单段实线', () => {
   const old = approvedApproaches({programVersion: '1.0.0-alpha.72'});
@@ -767,6 +832,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.74', '1.0.0-alpha.73', '1.0.0-alpha.72'],
     ['1.0.0-alpha.73', '1.0.0-alpha.72', '1.0.0-alpha.71'],
     ['1.0.0-alpha.72', '1.0.0-alpha.71', '1.0.0-alpha.70'],
     ['1.0.0-alpha.71', '1.0.0-alpha.70', '1.0.0-alpha.69'],

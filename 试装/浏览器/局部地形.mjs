@@ -5,7 +5,46 @@ const grave = '?page=guide&item=armor_gelmir_knight_armor&site=site-0249d004025b
 const falls = '?page=march&from=grace_scadu_altus_abyssal_woods_divided_falls' +
   '&destination=grace_scadu_altus_abyssal_woods_church_ruins&section=17';
 
-export async function verifyRelief(open, url, report, capture) {
+async function checkTransparency(page) {
+  const slider = page.getByRole('slider', {name: '地形透明度'});
+  const plate = page.locator('.erm-etching');
+  const opacity = () => plate.evaluate(el => Number(getComputedStyle(el).opacity));
+  const bounds = await slider.boundingBox();
+  assert.equal(await slider.inputValue(), '0');
+  const initial = await opacity();
+  assert(initial > 0);
+  const unchanged = () => page.locator('.erm-map').evaluate(map =>
+    [map.querySelector('img').style.cssText, map.querySelector('.erm-marks').innerHTML, map.dataset.plane]);
+  const before = await unchanged();
+  // Follow an actual drag. The terrain worker must not receive a fresh draw for each value.
+  // 模拟拖动，确认滑块的连续变化不会逐次向绘图线程请求新图。
+  const monitor = await page.evaluateHandle(() => {
+    const post = Worker.prototype.postMessage;
+    let draws = 0;
+    Worker.prototype.postMessage = function(message, ...args) {
+      if (Array.isArray(message?.tiles) && message.scope) ++draws;
+      return post.call(this, message, ...args);
+    };
+    return () => { Worker.prototype.postMessage = post; return draws; };
+  });
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + 7, y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2, y, {steps: 12});
+  await page.mouse.up();
+  assert(Math.abs(await opacity() - initial / 2) < .02);
+  await slider.press('End');
+  assert.equal(await opacity(), 0);
+  assert.equal(await slider.getAttribute('aria-valuetext'), '100%');
+  assert(await slider.isVisible());
+  await slider.press('Home');
+  assert.equal(await opacity(), initial);
+  assert.equal(await monitor.evaluate(stop => stop()), 0);
+  await monitor.dispose();
+  assert.deepEqual(await unchanged(), before);
+}
+
+export async function verifyRelief(open, url, report, capture, transparency = false) {
   const page = await open({width: 390, height: 844});
   const style = page.getByLabel('室内画风');
   const altitude = page.getByLabel('地形高度');
@@ -24,6 +63,7 @@ export async function verifyRelief(open, url, report, capture) {
   const reads = [];
   const track = req => { if (req.url().endsWith('.bin')) reads.push(req.url()); };
   page.on('request', track);
+  if (transparency) await checkTransparency(page);
   await altitude.selectOption({label: '全览'});
   await style.selectOption('paper');
   await drawn('paper');
@@ -40,6 +80,7 @@ export async function verifyRelief(open, url, report, capture) {
   assert(await style.isHidden());
   assert.deepEqual(await altitude.locator('option').allTextContents(), ['跟随', '全览', '低处', '中段', '高处']);
   await capture(page, 'outdoor-paper');
+  if (transparency) await page.getByRole('slider', {name: '地形透明度'}).press('ArrowRight');
   await chart.press('ArrowRight');
   await page.locator('.elevation svg[aria-valuenow="19"]').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('section'), '18');
@@ -48,9 +89,12 @@ export async function verifyRelief(open, url, report, capture) {
   for (let i = 0; i < 9; ++i) await page.locator('.erm-tools [data-tool="minus"]').click();
   await page.locator('.erm-etching').waitFor({state: 'hidden'});
   assert(await altitude.isHidden());
+  const slider = page.getByRole('slider', {name: '地形透明度'});
+  if (transparency) assert(await slider.isHidden());
   for (let i = 0; i < 9; ++i) await page.locator('.erm-tools [data-tool="plus"]').click();
   await drawn('paper');
   assert(await style.isHidden());
+  if (transparency) assert.equal(await slider.inputValue(), '1');
   await page.close();
   report.cases.push('indoor-ink', 'outdoor-zoom', 'elevation-step');
 }

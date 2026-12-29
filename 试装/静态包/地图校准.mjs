@@ -196,6 +196,12 @@ const storehouseMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.74': {
+    ...storehouseMeasurements,
+    registry: '90bed7a9e8ca935e9869be37bc8fbcda522cf52628fad476d14c3edc77021698',
+    traces: [376, '86c4941270630e1634a5b8e3ad4c8cd8ce5c8d74327afe0f3467dc6cdf0dfa0a'],
+    passages: [376, '90ac445fff7d2738bc96b20b9f028d472fa0b8efff73b50d63e6efe6f1d911bd'],
+  },
   '1.0.0-alpha.73': {
     ...storehouseMeasurements,
     registry: 'd5e9022407e1f76c8547677cbfb183b97b0e5ed23b94b6b9ba02c16b9f4a0edd',

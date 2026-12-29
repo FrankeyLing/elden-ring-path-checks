@@ -48,6 +48,24 @@ async function search(page, text) {
   await byAction(page, 'item').waitFor();
 }
 
+// A single chest has two approaches. Select the matching ground without confirming it twice.
+// 同一个宝箱有两种地形走法，选好走法后不应再次询问陨石坑状态。
+async function checkCrater(url) {
+  const page = await open({width: 390, height: 844});
+  const item = url + '?page=guide&item=item_dectus_medallion_left';
+  for (const [label, world, metres] of [['陨石坑未出现', 'intact', 346], ['陨石坑已出现', 'crater', 345]]) {
+    await page.goto(item);
+    await byAction(page, 'preview').click();
+    const choices = page.locator('#page [data-action="choose"]');
+    await choices.filter({hasText: label}).click();
+    await byAction(page, 'claim').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('world'), world);
+    assert.equal(await byAction(page, 'world').count(), 0);
+    assert((await page.locator('#page').innerText()).includes('从「海德要塞西方」出发 · ' + metres + ' 米'));
+  }
+  await page.close();
+}
+
 async function collect(url) {
   const page = await open({width: 1440, height: 960});
   const baseline = calls.length;
@@ -903,7 +921,8 @@ try {
   browser = await launch();
   const {url, configuration} = site;
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
-  if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture);
+  if (hasMixedRoutes(manifest.programVersion, 74)) await checkCrater(url);
+  if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 74));
   if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
   await verifyItinerary(open, url, report, capture);
   if (hasMixedRoutes(manifest.programVersion, 62)) await verifyEntrance(open, url, report);

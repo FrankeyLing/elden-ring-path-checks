@@ -53,6 +53,31 @@ test('a preview never displaces or unlocks the current walk while browsing the s
   assert.equal(probes, 6);
 });
 
+test('a displaced crossing shares the origin with gate previews without reusing a blocked walk', () => {
+  let probes = 0;
+  class Conditions extends Set {
+    has(value) { probes++; return super.has(value); }
+  }
+  const planner = createPlanner([walk, {...last, conditions: ['open'], disabledBy: 'raised'}], null);
+  const request = (...flags) => planner.walkTo({
+    ...query, facts: {...facts, keys: 0, lit: new Set(), fulfilled: new Conditions(flags)},
+  });
+  function inspect() {
+    assert.equal(request('raised').state, 'blocked');
+    assert.equal(request('open', 'raised').state, 'blocked');
+    assert.equal(request('open').score, 12.5);
+  }
+  inspect();
+  const first = probes;
+  assert.ok(first > 0);
+  inspect();
+  assert.equal(probes, first);
+  assert.equal(request().state, 'blocked');
+  const evicted = probes;
+  assert.equal(request('raised').state, 'blocked');
+  assert.ok(probes > evicted);
+});
+
 test('terrain-dependent walks require an explicit world and a verified forward binding', () => {
   const version = {snapshotId: 'test', rulesVersion: 'first'};
   const book = {schema: 1, ...version, routes: {ridge: ['gate', 'ruins', 52, 6]},
