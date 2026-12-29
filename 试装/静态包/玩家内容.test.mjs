@@ -2,9 +2,73 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkTunnelStops,
+  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
+  revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
+
+test('保藏库护符指引只校准机关条件与三楼拾取提示', () => {
+  const guide = {
+    gate: '先确认已经使用拉杆移动保藏库雕像。',
+    name: '珍珠龙徽护符＋３',
+    summary: '终点在保藏库栏杆旁的雕像。先确认已经使用拉杆移动保藏库雕像。',
+  };
+  const pickup = {entity: 'accessory_pearldrake_talisman_3', guide, routeId: 'walk-ed236f9b81d3c3'};
+  const encode = row => Buffer.from(JSON.stringify({guides: {other: {guide}, 'walk-2b323a86b6': row}}) + '\n');
+  const expected = encode({...pickup, guide: {...guide,
+    gate: '须先拉动保藏库六楼的升降机关，让巨人标本的头部转到三楼走廊旁。',
+    summary: '从三楼走廊西侧的拐角向南走约 4 米，在巨人标本的胡须上拾取护符。',
+  }});
+  assert.deepEqual(revisedStorehouseGuide(encode(pickup)), expected);
+  assert.throws(() => revisedStorehouseGuide(encode({...pickup, routeId: 'other'})), assert.AssertionError);
+  assert.throws(() => revisedStorehouseGuide(expected), assert.AssertionError);
+});
+
+test('保藏库升降机关的领取凭证、通行方向和落脚点必须一致', () => {
+  const first = 'grace_shadow_keep_storehouse_first_floor', fourth = 'grace_shadow_keep_storehouse_fourth_floor';
+  const seventh = 'grace_shadow_keep_storehouse_seventh_floor';
+  const chamber = 'grace_shadow_keep_specimen_storehouse_dark_chamber_entrance';
+  const corridor = {routeId: 'walk-ed236f9b81d3c3', part: 0, point: 34, join: true};
+  const platform = {routeId: 'walk-6c92573f9eaa8f', part: 0, point: 2, join: true};
+  const book = {
+    switches: [{
+      flag: 'flag:21010500', claim: 'src-131a63b54a85895557ed:site-243f48fb2619951508b1',
+      before: [[first, fourth]], after: [[fourth, first], [seventh, chamber]],
+    }],
+    directions: [
+      [first, fourth, '从双脚走到头部，跳向十字记号。', ['升降机关尚未拉动。'], {before: corridor, after: platform}],
+      [fourth, first, '从四楼朝双脚跳下，沿头部跳到三楼珍珠龙徽护符＋３附近。', ['先拉动六楼的升降机关。'],
+        {before: {...platform}, after: {...corridor}}],
+      [seventh, chamber, '从七楼下到六楼，拉动拉杆后爬上横梁，经西侧出口到暗室门前。', ['在六楼拉动机关升起标本。'],
+        {before: {routeId: 'walk-7d2c15ee1ed06a', part: 0, point: 14},
+          after: {routeId: 'walk-cb498371d07cc6', part: 0, point: 13}}],
+    ],
+  };
+  const catalog = {sources: [{
+    items: ['accessory_pearldrake_talisman_3'],
+    sites: [{claimId: book.switches[0].claim, name: '保藏库三楼 · 巨人标本的胡须旁', access: {origin: first, routeId: corridor.routeId}}],
+  }]};
+  checkStorehouseSwitch(book, catalog);
+  for (const alter of [
+    rule => { rule.claim = 'other'; },
+    rule => { rule.flag = 'flag:21010501'; },
+    rule => { rule.before = rule.after; },
+    rule => { rule.after.pop(); },
+    (_, rows) => { rows[1][3] = rows[0][3]; },
+    (_, rows) => { rows[0][4].after.point++; },
+    (_, rows) => { rows[1][4].after.join = false; },
+    (_, rows) => { rows[2][4].before.point++; },
+    (_, rows) => { rows[2][2] = rows[0][2]; },
+    (_, rows, pickup) => { pickup.items = []; },
+    (_, rows, pickup) => { pickup.sites[0].claimId = 'other'; },
+    (_, rows, pickup) => { pickup.sites[0].name = '「保藏库（七楼）」东侧'; },
+    (_, rows, pickup) => { pickup.sites[0].access.routeId = platform.routeId; },
+  ]) {
+    const [copy, goods] = structuredClone([book, catalog]);
+    alter(copy.switches[0], copy.directions, goods.sources[0]);
+    assert.throws(() => checkStorehouseSwitch(copy, goods), assert.AssertionError);
+  }
+});
 
 test('红狮子城广场南门双向分别核对落脚位置、战场和祭典雾墙', () => {
   const room = 'grace_chamber_outside_plaza', plaza = 'grace_redmane_castle_plaza';
@@ -662,6 +726,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.72', '1.0.0-alpha.71', '1.0.0-alpha.70'],
     ['1.0.0-alpha.71', '1.0.0-alpha.70', '1.0.0-alpha.69'],
     ['1.0.0-alpha.70', '1.0.0-alpha.69', '1.0.0-alpha.68'],
     ['1.0.0-alpha.69', '1.0.0-alpha.68', '1.0.0-alpha.67'],

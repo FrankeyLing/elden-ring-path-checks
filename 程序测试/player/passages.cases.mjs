@@ -34,6 +34,44 @@ test('a broken landing cannot be unlocked permanently / 井底的石板不能永
   assert.deepEqual(first.opened(), []);
 });
 
+test('a receipt implies activation only for its cycle and never overwrites a manual switch mark', async () => {
+  const flag = 'flag:21010500', claim = 'reward';
+  const raised = passagePrompt({id: flag, open: true});
+  assert.equal(passagePrompt({id: flag, open: false}).action, '确认已升起标本');
+  assert.equal(raised.action, '撤销机关记录');
+  assert.match(raised.blocked, /三楼.*四楼.*断开/);
+  assert.match(raised.receipt, /珍珠龙徽护符＋３.*护符攻略中撤销/);
+  const boot = async (switches = [{flag, claim}]) => {
+    const state = await cycle({items: [], names: [], graces: [], claims: [claim], switches, sites: [], mausoleums: []},
+      'test', undefined, undefined, true);
+    state.store.save = ({after}) => { state.store.state.view = after; };
+    return state;
+  };
+  const current = await boot();
+  const check = active => {
+    assert.deepEqual(current.opened(), active ? [flag] : []);
+    assert.deepEqual(current.marked('mechanism'), current.opened());
+  };
+  check(false);
+  await current.change('claim', claim, true);
+  check(true);
+  assert.equal(current.value('mechanism', flag), null);
+  assert.deepEqual((await boot()).opened(), []);
+  await current.undo('edit');
+  check(false);
+  await current.change('mechanism', flag, true);
+  await current.change('claim', claim, true);
+  check(true);
+  await current.change('claim', claim, false);
+  check(true);
+  await current.change('mechanism', flag, false);
+  check(false);
+  await current.undo('edit');
+  check(true);
+  await assert.rejects(boot([{flag, claim: 'unknown'}]), /Invalid progress switch/);
+  await assert.rejects(boot([{flag: 'session:solo-play', claim}]), /Invalid progress switch/);
+});
+
 test('a shared solo check expires at each landing / 到达任一通道的终点后都要重新确认联机状态', async () => {
   const id = 'session:solo-play';
   const graces = [

@@ -85,12 +85,32 @@ class GracePolicies(unittest.TestCase):
     def test_placements_are_signed_and_private(self):
         self.review["placements"] = {"aliases": {"before": "bank"}}
         with patch("scripts.waypoints.REVIEW_DIGEST", content_digest(self.review)):
-            book, _, placements, approaches = self.project()
-            self.assertEqual(placements, self.review["placements"])
+            book, paths = self.project()
+            self.assertEqual(paths.placements, self.review["placements"])
             self.assertNotIn("placements", book)
-            self.assertEqual(approaches, [])
+            self.assertEqual(paths.approaches, [])
             self.review["placements"]["aliases"]["before"] = "cave"
             with self.assertRaisesRegex(ValueError, "approved"):
+                self.project()
+
+    def test_switch_uses_one_condition_per_direction(self):
+        self.review["directions"] = [
+            {"from": a, "to": b, "sources": ["map", "guide"], "directions": "Cross the bridge.",
+             "requires": [status]} for a, b, status in (("bank", "well", "Down"), ("well", "bank", "Up"))]
+        rule = {"flag": "flag:12", "claim": "reward", "before": [["bank", "well"]], "after": [["well", "bank"]]}
+        self.review["switches"] = [{**rule, "pickup": {"previous": "Room"}, "evidence": ["survey"]}]
+        with patch("scripts.waypoints.REVIEW_DIGEST", content_digest(self.review)):
+            book, paths = self.project()
+        self.assertEqual(book["switches"], [rule])
+        self.assertEqual(paths.pickups, {"reward": {"previous": "Room"}})
+        for override in ({"flag": "flag:bad"}, {"before": rule["after"]}, {"after": [["bank", "cave"]]}):
+            with patch.dict(self.review["switches"][0], override), patch(
+                    "scripts.waypoints.REVIEW_DIGEST", content_digest(self.review)):
+                with self.assertRaisesRegex(ValueError, "switch"):
+                    self.project()
+        self.review["directions"][0]["requires"].append("Open gate")
+        with patch("scripts.waypoints.REVIEW_DIGEST", content_digest(self.review)):
+            with self.assertRaisesRegex(ValueError, "switch"):
                 self.project()
 
     def test_rejects_unsupported_reference(self):
@@ -111,11 +131,11 @@ class GracePolicies(unittest.TestCase):
                "directions": "Take the lift.", "requires": ["Unlock the shaft"]}
         self.review["directions"].append(row)
         with patch("scripts.waypoints.REVIEW_DIGEST", content_digest(self.review)):
-            book, traces, placements, approaches = self.project()
-        self.assertIsNone(placements)
-        self.assertEqual(approaches, [])
+            book, paths = self.project()
+        self.assertIsNone(paths.placements)
+        self.assertEqual(paths.approaches, [])
         self.assertEqual(book["directions"], [["bank", "well", row["directions"], row["requires"]]])
-        self.assertEqual(traces, [])
+        self.assertEqual(paths.crossings, [])
         for invalid in ({"sources": ["map"]}, {"to": "bank"}, {"requires": [None]}):
             with patch.dict(row, invalid), patch("scripts.waypoints.REVIEW_DIGEST", content_digest(self.review)):
                 with self.assertRaisesRegex(ValueError, "Invalid directions"):

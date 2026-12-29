@@ -500,7 +500,60 @@ async function checkUnverifiedLegs(open, url) {
   }
 }
 
+// Use a fresh profile. The lever and the receipt independently establish the same permanent change.
+// 单独开一个空周目。手动确认机关或登记领取护符都能确认标本已升起。
+async function checkStorehouse(open, url) {
+  const page = await open({width: 390, height: 844});
+  const first = 'grace_shadow_keep_storehouse_first_floor', fourth = 'grace_shadow_keep_storehouse_fourth_floor';
+  const item = 'accessory_pearldrake_talisman_3', site = 'site-243f48fb2619951508b1';
+  const go = params => page.goto(url + '?' + new URLSearchParams(params));
+  const panel = page.locator('#page');
+  const lever = panel.locator('[data-action="mechanism"][data-id="flag:21010500"]');
+  const receipt = panel.locator('p.trail-note').filter({hasText: '本周目已领取珍珠龙徽护符＋３'});
+  const route = panel.locator('.waypoints[data-overview="ready"] .directions');
+  const blocked = panel.locator('.passage-condition').filter({hasText: /标本已经升起.*断开/});
+  try {
+    await go({page: 'explore', from: first, destination: fourth});
+    await route.filter({hasText: '十字记号的平台'}).waitFor();
+    await page.locator('#swap').click();
+    await route.filter({hasText: '沿标本背部走到头部'}).waitFor();
+    await lever.filter({hasText: '确认已升起标本'}).click();
+    await lever.filter({hasText: '撤销机关记录'}).waitFor();
+    assert.doesNotMatch(await panel.innerText(), /须先拉动/);
+    await page.locator('#swap').click();
+    await blocked.waitFor();
+    await page.reload();
+    await blocked.waitFor();
+    assert.equal(await panel.locator('.directions').count(), 0);
+    await lever.click();
+    await route.filter({hasText: '十字记号的平台'}).waitFor();
+
+    await go({page: 'guide', item, site, from: fourth});
+    await route.filter({hasText: '沿标本背部走到头部'}).waitFor();
+    const text = await panel.innerText();
+    assert.match(text, /保藏库三楼.*巨人标本的胡须旁/);
+    assert.equal(text.match(/须先拉动保藏库六楼的升降机关/g)?.length, 1);
+    assert.equal(await lever.count(), 1);
+    const award = panel.locator('[data-action="claim"]');
+    await award.filter({hasText: '已拿到物品'}).click();
+    await receipt.waitFor();
+    assert.equal(await lever.count(), 0);
+    await go({page: 'guide', fromSite: site, fromItem: item, item: 'item_scadutree_fragment', site: 'site-5be59b00aca4ea572431'});
+    await blocked.waitFor();
+    await receipt.waitFor();
+    assert.equal(await panel.locator('.directions,[data-action="mechanism"]').count(), 0);
+    await page.goBack();
+    await award.filter({hasText: '撤销领取'}).click();
+    await lever.filter({hasText: '确认已升起标本'}).waitFor();
+    await page.goForward();
+    await route.filter({hasText: '十字记号的平台'}).waitFor();
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkOverviews(open, url, version, webDigest) {
+  if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url);
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url);
   const legacy = original(version, webDigest);
   const results = [];

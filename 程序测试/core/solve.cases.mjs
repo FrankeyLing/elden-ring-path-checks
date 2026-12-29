@@ -360,6 +360,62 @@ test('guided previews expose both locks without recording them or changing the r
   assert.deepEqual(inspect(), first);
 });
 
+test('a permanent switch retires a crossing in both pickers and preserves confirmed progress in previews', () => {
+  const version = {snapshotId: 'test', rulesVersion: 'guide'};
+  const flag = 'flag:21010500', claim = 'reward', door = 'flag:1045520800';
+  const rule = {flag, claim, before: [['lower', 'upper']], after: [['upper', 'lower'], ['upper', 'roof']]};
+  const directions = [
+    ['lower', 'upper', 'Climb up.', ['Before lifting.']],
+    ['upper', 'lower', 'Jump down.', ['After lifting.']],
+    ['upper', 'roof', 'Take the beam.', ['After lifting.']],
+  ];
+  const ids = ['lower', 'upper', 'roof', 'exit', 'side'];
+  const make = (switches = [rule]) => graceNetwork({schema: 1, ...version, crater: {},
+    routes: {door: ['upper', 'exit', 12, 1]}, pairs: {upper: {exit: 'door'}},
+    restrictions: {gates: {door: [door]}, terrain: {}},
+    waypoints: {nodes: {}, edges: [['lower', 'upper']], directions, switches}}, version, ids, null);
+  const api = make();
+  assert.deepEqual(api.switches, [{flag, claim}]);
+  const opened = new Set();
+  const options = {...query, facts: {...facts, keys: 0, fulfilled: opened, lit: new Set()}};
+  const inspect = (a, b) => api.inspect(a, b, 100, undefined, opened);
+  const before = inspect('lower', 'upper');
+  assert.deepEqual(before.waypoints[0].switch, {flag, claim, active: false, after: false});
+  assert.deepEqual(before.waypoints[0].requires, ['Before lifting.']);
+  for (const active of [false, true]) {
+    if (active) opened.add(flag);
+    for (const end of ['lower', 'roof']) {
+      const point = inspect('upper', end).waypoints[0];
+      assert.deepEqual(point.switch, {flag, claim, active, after: true});
+      assert.deepEqual(point.requires, active ? [] : ['After lifting.']);
+    }
+    for (const reverse of [false, true]) {
+      const [start, end] = reverse ? ['upper', 'lower'] : ['lower', 'upper'];
+      const range = api.range(start, reverse, options);
+      assert.equal(range.guided.has(end), !active);
+      assert(!range.guidedPreview.has(end));
+      const [a, b] = reverse ? ['exit', 'lower'] : ['lower', 'exit'];
+      assert.equal(api.range(a, reverse, options).guidedPreview.has(b), !active);
+    }
+  }
+  for (const end of ['upper', 'exit']) {
+    const route = inspect('lower', end);
+    assert.equal(route.waypoints, undefined);
+    assert.deepEqual(route.blockedBy, {flag, claim, active: true, after: false, from: 'lower', to: 'upper'});
+  }
+  assert.equal(inspect('lower', 'side').blockedBy, undefined);
+  assert.deepEqual([...opened], [flag]);
+  opened.clear();
+  assert.deepEqual(inspect('lower', 'upper'), before);
+  assert.throws(() => make([{...rule, flag: 'unknown'}]), /direction switch/);
+  assert.throws(() => make([{...rule, after: rule.before}]), /switch requirement/);
+  assert.throws(() => make([{...rule, before: [['side', 'upper']]}]), /switch requirement/);
+  directions.push(['lower', 'side', 'Go around.', []], ['side', 'upper', 'Take the stairs.', []]);
+  const alternate = make().inspect('lower', 'upper', 100, undefined, new Set([flag]));
+  assert.deepEqual(alternate.waypoints.map(point => point.id), ['lower', 'side', 'upper']);
+  assert.equal(alternate.blockedBy, undefined);
+});
+
 test('a place-only gap keeps both sides of a locked crossing visible without displacing an open guide', () => {
   const version = {snapshotId: 'test', rulesVersion: 'guide'};
   const flag = 'flag:1045520800';

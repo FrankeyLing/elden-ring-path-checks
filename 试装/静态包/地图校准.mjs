@@ -190,6 +190,11 @@ const passageMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.72': {
+    ...passageMeasurements,
+    catalog: '703e5c08844b0cd0c06c0627f6805f8931a660482c7d5550ab0f68cb9c3c4063',
+    registry: '92a8b3254eabfe8af422643df48cfa1e3631ed096fc21b072a31e17b81692011',
+  },
   '1.0.0-alpha.71': {
     ...passageMeasurements,
     registry: '442e6ece1686360aa26b46c7804ee6bce1b9ce8788308932ed0c41c68ff2079d',

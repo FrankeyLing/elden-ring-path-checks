@@ -742,35 +742,47 @@ const passageSurvey = {
   },
 };
 
+const caveSurvey = {
+  ...passageSurvey,
+  tool: '1.0.0-alpha.70',
+  directions: 185, approaches: 233, joins: 52,
+  complete: '885c272644d17e5afc636727317fae06ec88aece475043a1d6071cfb90af2650',
+  fragments: [
+    ...passageSurvey.fragments,
+    ['walk-1bdd8d6ef3970e', {
+      from: 'grace_limgrave_weeping_peninsula_earthbore_cave',
+      sha256: '0b9ea04835b55d178c9548e2278e39ee06465aa26db49b4e05a5f313a9e56aa5',
+      proof: 'f19ca343baeaf95bf17906e0b4af517dc57e909728b7436915d2e340114072f5',
+    }],
+    ['walk-54d83b6c07b462', {
+      from: 'grace_mountaintops_main_spiritcallers_cave',
+      sha256: 'aba656e36c80442bfc772ac8ba4b2f97c2985fcee7962f143193f8505015c48c',
+      proof: 'f3bec628f26ffa896f6bff8e1c09abe483195a30635e93c393addd0c45e27f69',
+    }],
+    ['walk-e587f41178511a', {
+      from: 'grace_freezing_lake',
+      sha256: '92a36d315be596dc3c41eb825df9ca7ad49de2dc740176847f9861024a86a4e0',
+      proof: '127c8aec56811916b9e530609278029c9031cc3a7695aa43f7947e835f81825a',
+    }],
+  ],
+  verify(book) {
+    passageSurvey.verify(book);
+    checkCaveRoutes(book.waypoints.directions);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.71': {
-    ...passageSurvey,
-    tool: '1.0.0-alpha.70',
-    directions: 185, approaches: 233, joins: 52,
-    complete: '885c272644d17e5afc636727317fae06ec88aece475043a1d6071cfb90af2650',
-    fragments: [
-      ...passageSurvey.fragments,
-      ['walk-1bdd8d6ef3970e', {
-        from: 'grace_limgrave_weeping_peninsula_earthbore_cave',
-        sha256: '0b9ea04835b55d178c9548e2278e39ee06465aa26db49b4e05a5f313a9e56aa5',
-        proof: 'f19ca343baeaf95bf17906e0b4af517dc57e909728b7436915d2e340114072f5',
-      }],
-      ['walk-54d83b6c07b462', {
-        from: 'grace_mountaintops_main_spiritcallers_cave',
-        sha256: 'aba656e36c80442bfc772ac8ba4b2f97c2985fcee7962f143193f8505015c48c',
-        proof: 'f3bec628f26ffa896f6bff8e1c09abe483195a30635e93c393addd0c45e27f69',
-      }],
-      ['walk-e587f41178511a', {
-        from: 'grace_freezing_lake',
-        sha256: '92a36d315be596dc3c41eb825df9ca7ad49de2dc740176847f9861024a86a4e0',
-        proof: '127c8aec56811916b9e530609278029c9031cc3a7695aa43f7947e835f81825a',
-      }],
-    ],
+  '1.0.0-alpha.72': {
+    ...caveSurvey,
+    tool: '1.0.0-alpha.71',
+    directions: 186, approaches: 235, joins: 54,
+    complete: '8f25b0e83b11a4d1195dd1f06973e8b3de9fef197f87750488fc8203ca5d9ab8',
     verify(book) {
-      passageSurvey.verify(book);
-      checkCaveRoutes(book.waypoints.directions);
+      caveSurvey.verify(book);
+      checkStorehouseSwitch(book.waypoints, book.catalog);
     },
   },
+  '1.0.0-alpha.71': caveSurvey,
   '1.0.0-alpha.70': passageSurvey,
   '1.0.0-alpha.69': cliffSurvey,
   '1.0.0-alpha.68': terminalSurvey,
@@ -2888,10 +2900,70 @@ function checkTerminalBearings({pairs, waypoints}) {
   }
 }
 
-// Check direction-specific landings separately from the legacy place-name graph.
-// 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
-// Verify the actual approach at the junction before checking the direction text.
-// 先核对岔路的接线位置，再检查文字中的坡向。
+// The Pearldrake Talisman +3 pickup confirms the lever for the current journey.
+// 本周目领取珍珠龙徽护符＋３后，巨人标本已经升起，原来上四楼的走法就会失效。
+export function checkStorehouseSwitch({directions, switches}, catalog) {
+  const store = 'grace_shadow_keep_storehouse_';
+  const first = store + 'first_floor', fourth = store + 'fourth_floor', seventh = store + 'seventh_floor';
+  const chamber = 'grace_shadow_keep_specimen_storehouse_dark_chamber_entrance';
+  assert.deepEqual(switches, [{
+    flag: 'flag:21010500', claim: 'src-131a63b54a85895557ed:site-243f48fb2619951508b1',
+    before: [[first, fourth]], after: [[fourth, first], [seventh, chamber]],
+  }], 'Storehouse lever');
+  function leg(from, to, condition, movement) {
+    const row = directions.find(([a, b]) => a === from && b === to);
+    assert(row?.[4]?.before && row[4].after, to);
+    assert.equal(row[3].length, 1, to);
+    assert.match(row[3][0], condition, to);
+    assert.match(row[2], movement, to);
+    return row[4];
+  }
+  const up = leg(first, fourth, /机关尚未拉动/, /双脚.*头部.*十字记号/);
+  const down = leg(fourth, first, /先拉动.*六楼.*机关/, /四楼.*双脚.*跳下.*头部.*三楼.*珍珠龙徽护符＋３/);
+  const exit = leg(seventh, chamber, /六楼.*机关.*升起标本/, /七楼.*六楼.*拉杆.*横梁.*西侧出口.*暗室门前/);
+  const stop = trail => [trail.routeId, trail.part, trail.point];
+  assert.deepEqual(stop(down.before), ['walk-6c92573f9eaa8f', 0, 2]);
+  assert.deepEqual(stop(down.after), ['walk-ed236f9b81d3c3', 0, 34]);
+  assert(down.before.join && down.after.join);
+  assert.deepEqual(up.before, down.after);
+  assert.deepEqual(up.after, down.before);
+  const pickups = catalog.sources.filter(source => source.items.includes('accessory_pearldrake_talisman_3'));
+  assert.equal(pickups.length, 1, 'Pearldrake Talisman +3');
+  assert.deepEqual(pickups[0].sites.map(({claimId, name, access}) => [claimId, name, access.origin, access.routeId]),
+    [[switches[0].claim, '保藏库三楼 · 巨人标本的胡须旁', first, down.after.routeId]], 'Storehouse pickup route');
+  assert.deepEqual(stop(exit.before), ['walk-7d2c15ee1ed06a', 0, 14]);
+  assert.deepEqual(stop(exit.after), ['walk-cb498371d07cc6', 0, 13]);
+}
+
+// Restore only the reviewed label for the comparison against the original catalog.
+// 核对新地名后，只把该处的名称复原，再与原始目录逐项比较。
+function originalStorehouseLabel(catalog) {
+  const index = catalog.sources.findIndex(row => row.sourceId === 'src-131a63b54a85895557ed');
+  const source = catalog.sources[index];
+  assert.equal(source?.sites[0].siteId, 'site-243f48fb2619951508b1');
+  const site = {...source.sites[0], name: '「保藏库（七楼）」东侧'};
+  return {...catalog, sources: catalog.sources.with(index, {...source, sites: source.sites.with(0, site)})};
+}
+
+// Only replace the two reviewed sentences. Every other byte must match the archived guide.
+// 只替换已核准的机关条件和拾取提示，其余内容必须与存档逐字节一致。
+export function revisedStorehouseGuide(bytes) {
+  const text = Buffer.from(bytes).toString('utf8');
+  const pickup = JSON.parse(text).guides['walk-2b323a86b6'];
+  assert.equal(pickup.entity, 'accessory_pearldrake_talisman_3');
+  assert.equal(pickup.routeId, 'walk-ed236f9b81d3c3');
+  const {guide} = pickup;
+  assert.equal(guide.gate, '先确认已经使用拉杆移动保藏库雕像。');
+  assert.equal(guide.summary, '终点在保藏库栏杆旁的雕像。' + guide.gate);
+  const revised = {...guide,
+    gate: '须先拉动保藏库六楼的升降机关，让巨人标本的头部转到三楼走廊旁。',
+    summary: '从三楼走廊西侧的拐角向南走约 4 米，在巨人标本的胡须上拾取护符。',
+  };
+  const original = JSON.stringify(pickup);
+  assert(text.includes(original));
+  return Buffer.from(text.replace(original, JSON.stringify({...pickup, guide: revised})));
+}
+
 // Verify each side independently, including passages without an approved return.
 // 分别核对两端的实线，防止把单向指引误用在返程。
 function checkCaveRoutes(directions) {
@@ -2916,6 +2988,8 @@ function checkCaveRoutes(directions) {
   assert.match(leg(coast + 'earthbore_cave', coast + 'south_of_the_lookout_tower').text, /跳上中层岩台.*跳上入口通道/);
 }
 
+// Verify the actual approach at the junction before checking the direction text.
+// 先核对岔路的接线位置，再检查文字中的坡向。
 function checkPassageExits(directions) {
   const camp = 'grace_altus_plateau_mt_gelmir_';
   const exit = (a, b) => directions.find(([from, to]) => from === a && to === b);
@@ -2932,6 +3006,8 @@ function checkPassageExits(directions) {
   assert.match(access.join(''), /王城尚未化灰.*井底一侧/);
 }
 
+// Check direction-specific landings separately from the legacy place-name graph.
+// 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
 function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}}) {
   const bearing = (a, b) => directions.find(([from, to]) => from === a && to === b);
   const stop = trail => [trail.routeId, trail.part, trail.point];
@@ -2988,11 +3064,11 @@ function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}})
   }
 }
 
-async function checkWalkBook({edition, passages, fragments}, baseline) {
+async function checkWalkBook({edition, passages, fragments}, baseline, catalog) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
-  survey?.verify?.({pairs: walks.pairs, restrictions, waypoints});
+  survey?.verify?.({pairs: walks.pairs, restrictions, waypoints, catalog});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
   if (hasMixedRoutes(edition.version.programVersion, 57)) {
     const book = {...walks, restrictions, waypoints};
@@ -3112,11 +3188,16 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     annotations.terrain = terrain.counts;
   }
   checkUniqueKeys(Object.keys(manifest.resources), keys, 'resource');
-  const graces = await checkWalkBook(candidate, old);
+  let current = table && await edition.registry('catalog');
+  const graces = await checkWalkBook(candidate, old, current);
+  if (hasMixedRoutes(manifest.programVersion, 72)) current = originalStorehouseLabel(current);
   for (const key of keys) {
     if (key === 'catalog' && table) continue;
     if (['catalog', 'featured'].includes(key) || key.startsWith('maps/')) {
-      assert.equal(Buffer.compare(await edition.resource(key), await old.resource(key)), 0, key);
+      const archived = await old.resource(key);
+      const expected = key === 'featured' && hasMixedRoutes(manifest.programVersion, 72)
+        ? revisedStorehouseGuide(archived) : archived;
+      assert.equal(Buffer.compare(await edition.resource(key), expected), 0, key);
     }
   }
   const catalog = await old.registry('catalog');
@@ -3128,7 +3209,6 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   if (grants) assert.deepEqual(sharedGrants, scenes
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
-  let current = table && await edition.registry('catalog');
   const stops = new Map();
   const stationary = survey?.stationary;
   if (stationary) {
