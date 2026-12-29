@@ -990,9 +990,81 @@ function plazaThreshold(sign, cue) {
 const tunnel = 'grace-727db5c6726f79', promenade = 'grace-8d486782b5cedb';
 const groundJoin = /两块地面.*通行/;
 
+function entranceLift(index, up) {
+  const landing = up ? /停稳.*上层.*井口外.*拉杆无法操作.*另一端开启/ : /停稳.*下层.*井口外.*拉杆无法操作.*另一端开启/;
+  return {[index]: ['乘坐升降机', landing]};
+}
+
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  // A field seam may change tile names without changing the height datum.
+  // 野外接缝两侧的地块名可能不同，计算整条路线高差时只扣除实测的坐标偏移。
+  ['grace-b4e567047b1812', {floors: ['m60', 'm18_00_00_00', 'm18_00_00_00'], continuousRelief: true, lifts: entranceLift(1, false), steps: [
+    ['stone_steps', [14759, 207, -26595], /石门.*向东南短跳约 3 米/, undefined, [-11027, -16, -9242]],
+    ['event_lift', [68570, -584048, -57808], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+  ]}],
+  ['grace-6172c361fa8049', {floors: ['m18_00_00_00', 'm18_00_00_00', 'm60'], continuousRelief: true, lifts: entranceLift(0, true), steps: [
+    ['event_lift', [-68570, 584048, 57808], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+    ['stone_steps', [-14759, -207, 26595], /石门.*向西北短跳约 3 米/, undefined, [11027, 16, 9242]],
+  ]}],
+  ['grace-bd3b55530cbdb8', {floors: ['m60', 'm32_00_00_00', 'm32_00_00_00'], continuousRelief: true, lifts: entranceLift(1, false), steps: [
+    ['map_edge', [-267, 253, -900], /进入摩恩坑道/, undefined, [-11136, 0, -8576]],
+    ['event_lift', [61664, -360719, -89443], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+  ]}],
+  ['grace-c293dc6a352c3e', {floors: ['m32_00_00_00', 'm32_00_00_00', 'm60_43_33_00', 'm60'], continuousRelief: true, lifts: entranceLift(0, true), steps: [
+    ['event_lift', [-61664, 360719, 89443], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+    ['map_edge', [267, -253, 900], /走出摩恩坑道/, undefined, [11136, 0, 8576]],
+    ['map_edge', [0, 0, 0], /沿亮线继续走/],
+  ]}],
+  ['grace-48ecf920d48e4f', {floors: ['m60', 'm60', 'm31_02_00_00'], continuousRelief: true, steps: [
+    ['native_transfer', [18394, -81236, 19886], /单向下落约 8\.1 米/],
+    ['map_edge', [-861, -149, -246], /进入灵庙原野洞窟/, undefined, [-10880, 0, -8576]],
+  ]}],
+  ['grace-c76fdddfd2612e', {floors: ['m31_02_00_00', 'm60_42_33_00', 'm60', 'm60'], continuousRelief: true, steps: [
+    ['map_edge', [861, 149, 246], /走出灵庙原野洞窟/, undefined, [10880, 0, 8576]],
+    ['native_transfer', [18007, -52119, 6788], /单向下落约 5\.2 米/],
+    ['map_edge', [0, 0, 0], /沿亮线继续走/],
+  ]}],
+  ['grace-c709e3780f7a54', {floors: ['m60', 'm60', 'm31_17_00_00', 'm31_17_00_00'], continuousRelief: true, steps: [
+    ['stone_steps', [-34000, -2552, 8000], /河岸.*西略偏北跳约 3\.5 米/],
+    ['map_edge', [-41250, -8171, 0], /向西走进洞口.*门槛/, undefined, [-11136, 0, -10112]],
+    ['stone_steps', [-12375, -10676, -1625], /台阶边缘.*向西迈出/],
+  ]}],
+  ['grace-87c3b75f7a4fa5', {floors: ['m60', 'm60', 'm32_01_00_00', 'm32_01_00_00'], continuousRelief: true, lifts: entranceLift(2, false), steps: [
+    ['map_edge', [-5405, -5, 7768], /浅水区往西北/],
+    ['map_edge', [-2000, -834, 29000], /坑道口往北走进通道/, undefined, [-10880, 0, -9600]],
+    ['event_lift', [-101519, -360629, 37706], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+  ]}],
+  ['grace-28770a9921c371', {floors: ['m32_01_00_00', 'm32_01_00_00', 'm60', 'm60'], continuousRelief: true, lifts: entranceLift(0, true), steps: [
+    ['event_lift', [101519, 360629, -37706], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+    ['map_edge', [2000, 834, -29000], /向南走出坑道/, undefined, [10880, 0, 9600]],
+    ['map_edge', [-10468, 0, -3373], /浅水区向西南/],
+  ]}],
+  ['grace-2b7ac195880a84', {floor: 'm60', continuousRelief: true, steps: [
+    ['stone_steps', [0, -129704, 36000], /崖边向北跳/],
+    ['stone_steps', [28000, -95004, -32000], /第一块大墓碑向东南跳/],
+    ['stone_steps', [-8000, -99093, 35000], /小墓碑向北跳/],
+    ['stone_steps', [20000, -99970, -35000], /北侧大墓碑向东南跳/],
+    ['stone_steps', [-26462, -88836, 24455], /东南小墓碑向西北跳/],
+    ['stone_steps', [-30000, -157897, 15000], /西北大墓碑向西北跳/],
+  ]}],
+  ['grace-343190af295670', {floor: 'm60', continuousRelief: true, lifts: entranceLift(0, true), steps: [
+    ['event_lift', [63313, 179066, 22816], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+    ['stone_steps', [17000, 16, 7000], /上层拉杆.*东北向前跳/],
+  ]}],
+  ['grace-ab59dca6afdfa0', {floor: 'm60', continuousRelief: true, lifts: entranceLift(1, false), steps: [
+    ['stone_steps', [-17000, -16, -7000], /楼梯底部.*西南跳/],
+    ['event_lift', [-63313, -179066, -22816], /升降机.*平台.*拉杆/, /平台不在本层.*拉杆/],
+  ]}],
+  ['grace-0ba474605cce82', {floor: 'm10_00_00_00', reversible: [2, 3, 4], continuousRelief: true, steps: [
+    ['map_edge', [-322, -9, -240], /穿过正门南侧的窄门/],
+    ['stone_steps', [-21301, 9223, 426], /坡顶朝西.*向前跳/],
+    ['native_transfer', [9168, -8830, -15490], /两块地面之间.*检查脚下/],
+    ['native_transfer', [-2544, 9840, -13379], /两块地面之间.*检查脚下/],
+    ['native_transfer', [-6900, 14881, -12464], /两块地面之间.*检查脚下/],
+    ['stone_steps', [-26000, -59778, -27000], /向西南看.*向前跳/],
+  ]}],
   // Check each descent in its surveyed direction, including the independent lift action.
   // 逐一核对每处跳落的方向，并单独检查升降机动作。
   ['grace-494730aab532fa', {floor: 'm12_03_00_00', singleLanding: true, steps: [
@@ -1683,7 +1755,10 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     assert(Math.abs(start[1] - end[1] - (link.offsetY ?? 0) - link.rise) < .0001, label);
     // The survey pins every coordinate through the route digest. Also check where the overlay rejoins the ground.
     // 复核表用整条路线的摘要锁定每个坐标。这里再核对落脚点与下一段地面的衔接。
-    if (hasFootholds(toolVersion) && gap.reason === 'stone_steps') {
+    // A jump through a doorway can change frames. Never draw a line between unrelated coordinates.
+    // 越过门槛时可能切换坐标系。此时只标出两侧的落脚点，不能直接连线。
+    const shifted = approval.offsets?.[i]?.some(value => value !== 0);
+    if (hasFootholds(toolVersion) && gap.reason === 'stone_steps' && !shifted) {
       assert.deepEqual(parts[i].frame, parts[i + 1].frame, label);
       assert.deepEqual(gap.footholds.at(-1), start, label);
       if (id === 'grace-302197a04d1c68') {

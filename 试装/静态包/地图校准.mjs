@@ -146,8 +146,9 @@ const measurements = {
       {room: 'm32_01_00_00', field: 'm60', shift: [10880, 0, 9600], span: [2000, 834, -29000]},
       {room: 'm31_02_00_00', field: 'm60', shift: [10880, 0, 8576], span: [861, 149, 246]},
       {room: 'm32_00_00_00', field: 'm60', shift: [11136, 0, 8576], span: [267, -253, 900]},
-      {room: 'm31_17_00_00', field: 'm60', shift: [11136, 0, 10112], span: [41250, 8171, 0]}],
-    shifts: [117, '594dae4bb8ea5682c1237527221ce3ae6b54d95bf77bad73100c7b81a6abeb98'],
+      {room: 'm31_17_00_00', field: 'm60', shift: [11136, 0, 10112], span: [41250, 8171, 0]},
+      {room: 'm18_00_00_00', field: 'm60', shift: [11027, 16, 9242], span: [-14759, -207, 26595]}],
+    shifts: [119, '7b990751c646f58406d1739ef444e951674d5f2d3388caf40c3422aba5d25b82'],
     traces: [363, '121ed760761a9908dc4be537beb414d403f1d59cdc9bd8ba7adce4aac9cb043a'],
     passages: [363, 'f2fc712c7b975edc9cb5f025148c5a423b7b8b5d8adb288dc59a739d74fab012'],
   },
@@ -494,7 +495,7 @@ export async function measuredPassages(edition, originals, previous) {
     const spans = [];
     const offsets = proof.links.map(({kind, offsetY = 0}, index) => {
       const a = frame(floors[index]), b = frame(floors[index + 1]);
-      if (kind !== 'map_edge' || a === b) return null;
+      if (a === b || !['map_edge', 'stone_steps'].includes(kind)) return null;
       const end = walk.parts[index].points.at(-1), start = walk.parts[index + 1].points[0];
       // A measured threshold separates the two landings. Pin its signed span in tenths of a millimetre.
       // 门槛两侧的站位有间距。按万分之一米核对每个方向的有符号位移。
