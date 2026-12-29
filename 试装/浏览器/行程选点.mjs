@@ -195,8 +195,10 @@ export async function verifyCastle(open, url, report, capture) {
     assert.match(await from(hill).innerText(), /分段走法/);
     if (returnWalk) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
-      assert.equal(await action('origin').count(), 183);
-      assert.match(await panel.getByRole('status').textContent(), /全程步行 2 处 · 分段走法 181 处，其中 50 处需确认条件/);
+      const [guided, pending] = hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
+      assert.equal(await action('origin').count(), 2 + guided);
+      const summary = '全程步行 2 处 · 分段走法 ' + guided + ' 处，其中 ' + pending + ' 处需确认条件';
+      assert((await panel.getByRole('status').textContent()).includes(summary), summary);
     }
     assert.equal(new URL(page.url()).searchParams.get('destination'), destination);
     assert.equal(await action('served').getAttribute('aria-pressed'), 'false');
@@ -204,18 +206,22 @@ export async function verifyCastle(open, url, report, capture) {
   report.cases.push('castle-origins');
   const version = await page.locator('html').getAttribute('data-program');
   await page.close();
-  if (hasMixedRoutes(version, 64)) await verifyGuidedPreview(open, url, report);
+  if (hasMixedRoutes(version, 64)) await verifyGuidedPreview(open, url, report, version);
 }
 
 // A gated lift can replace a written section without erasing the rest of a mixed trip.
 // 升降机换成带开门条件的实线后，起点和终点列表仍应保留余下的分段走法。
-async function verifyGuidedPreview(open, url, report) {
+async function verifyGuidedPreview(open, url, report, version) {
+  const tutorial = hasMixedRoutes(version, 65);
   const page = await open({width: 390, height: 844});
   const grave = 'grace_limgrave_stranded_graveyard_stranded_graveyard';
   const fork = 'grace_altus_highway_junction';
   const panel = page.locator('#page');
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
+    const outgoing = tutorial ? [120, 91, 211] : [119, 87, 206];
+    const incoming = tutorial ? [40, 141, 50] : [40, 140, 49];
+    const [solid, guided, pending] = reverse ? incoming : outgoing;
     const query = reverse ? {destination: fork} : {from: grave};
     const action = reverse ? 'origin' : 'end';
     const id = reverse ? grave : fork;
@@ -224,14 +230,14 @@ async function verifyGuidedPreview(open, url, report) {
     await panel.locator('[data-action="served"]').click();
     await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
     assert.equal(await row.count(), 0);
-    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), reverse ? 40 : 119);
+    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), solid);
     if (reverse) await panel.locator('[data-action="overland"]').click();
-    else await panel.locator('.guide-alternative').filter({hasText: '查看分段走法 · 87 处'}).click();
+    else await panel.locator('.guide-alternative').filter({hasText: '查看分段走法 · ' + guided + ' 处'}).click();
     await panel.locator('[data-action="overland"][aria-pressed="true"]').waitFor();
     assert.equal(await row.locator('.distance').innerText(), '分段走法 · 需确认通行条件');
-    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), reverse ? 180 : 206);
-    assert.match(await status.textContent(), reverse ? /全程步行 40 处 · 分段走法 140 处，其中 49 处需确认条件/
-      : /全程步行 119 处 · 分段走法 87 处，其中 206 处需确认条件/);
+    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), solid + guided);
+    const summary = '全程步行 ' + solid + ' 处 · 分段走法 ' + guided + ' 处，其中 ' + pending + ' 处需确认条件';
+    assert((await status.textContent()).includes(summary), summary);
     await row.click();
     const guide = panel.locator('.waypoints');
     await guide.waitFor();
