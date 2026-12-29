@@ -512,7 +512,11 @@ export async function checkOverviews(open, url, version, webDigest) {
           }
         }
       } else if (trip.outward === null) {
-        await panel.locator('.callout.warn').filter({hasText: /尚未收录通往|暂未收录从/}).first().waitFor();
+        if (hasMixedRoutes(version, 62) && trip.to === upper) {
+          await panel.locator('.callout').filter({hasText: /两把石剑钥匙.*升降机.*桂奥尔龙墓/}).waitFor();
+        } else {
+          await panel.locator('.callout.warn').filter({hasText: /尚未收录通往|暂未收录从/}).first().waitFor();
+        }
         assert.equal(await panel.locator('.waypoints,[data-action="travel-walk"]').count(), 0);
       } else if (trip.gate) {
         await panel.locator('[data-action="seal"][data-id="' + trip.gate + '"]').waitFor();
