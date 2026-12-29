@@ -76,19 +76,37 @@ const entranceMeasurements = {
   passages: [275, '3acd752c57d6043b42e85bc77068068a4f2624756338fdfd0194f92b5dc13ec8'],
 };
 
+const mineMeasurements = {
+  ...entranceMeasurements,
+  registry: '05de36c8ae43999b799cf5595f6925f5ef0c03bdf4e8a26f4dbcc194ebed8045',
+  sills: [...entranceMeasurements.sills,
+    {room: 'm31_06_00_00', field: 'm60', shift: [8832, 0, 11648], span: [-1101, -857, 0]},
+    {room: 'm32_05_00_00', field: 'm60', shift: [10624, 0, 13440], span: [-132, -197, 222]},
+    {room: 'm32_11_00_00', field: 'm60', shift: [12160, 0, 14208], span: [-61, -55, -267]},
+    {room: 'm41_00_00_00', field: 'm61', shift: [11648, 0, 11392], span: [311, 92, 46]}],
+  shifts: [97, '52cb1d45b026c54422d3fd5dd64dfd1d8899ff4ed146f45f328410bbc1c5d5d7'],
+  traces: [283, '713ecc3502050a84f4f81d9b90a408a47e45fc6ca0ffc59fa569e888269a6c08'],
+  passages: [283, 'e1d386aa5b54ce53e590ddb0c32f1466f334ac4ec3fd69206551161d8db130fa'],
+};
+
 const measurements = {
-  '1.0.0-alpha.60': {
-    ...entranceMeasurements,
-    registry: '05de36c8ae43999b799cf5595f6925f5ef0c03bdf4e8a26f4dbcc194ebed8045',
-    sills: [...entranceMeasurements.sills,
-      {room: 'm31_06_00_00', field: 'm60', shift: [8832, 0, 11648], span: [-1101, -857, 0]},
-      {room: 'm32_05_00_00', field: 'm60', shift: [10624, 0, 13440], span: [-132, -197, 222]},
-      {room: 'm32_11_00_00', field: 'm60', shift: [12160, 0, 14208], span: [-61, -55, -267]},
-      {room: 'm41_00_00_00', field: 'm61', shift: [11648, 0, 11392], span: [311, 92, 46]}],
-    shifts: [97, '52cb1d45b026c54422d3fd5dd64dfd1d8899ff4ed146f45f328410bbc1c5d5d7'],
-    traces: [283, '713ecc3502050a84f4f81d9b90a408a47e45fc6ca0ffc59fa569e888269a6c08'],
-    passages: [283, 'e1d386aa5b54ce53e590ddb0c32f1466f334ac4ec3fd69206551161d8db130fa'],
+  '1.0.0-alpha.61': {
+    ...mineMeasurements,
+    registry: 'c173769456c855742a5b3545218f77580332f2a7d089747eba2ba7a620df27a9',
+    crags: [...mineMeasurements.crags, ['grace-18813a21979a7f', 8]],
+    jumps: new Set([...mineMeasurements.jumps, 'grace-18813a21979a7f', 'grace-a05bf539342577']),
+    sills: [...mineMeasurements.sills,
+      {room: 'm30_09_00_00', field: 'm60', shift: [9600, 0, 13696], span: [-140, -2, 206]},
+      {room: 'm30_10_00_00', field: 'm60', shift: [11648, 0, 13184], span: [263, -1, 72]},
+      {room: 'm30_13_00_00', field: 'm60', shift: [11648, 0, 13440], span: [617, -135, 15]},
+      {room: 'm30_20_00_00', field: 'm60', shift: [12672, 0, 13952], span: [42, -3, 664]},
+      {room: 'm31_05_00_00', field: 'm60', shift: [9600, 0, 10624], span: [-63, -147, -221]},
+      {room: 'm31_07_00_00', field: 'm60', shift: [9600, 0, 13696], span: [283, 326, -955]}],
+    shifts: [106, 'aeac5607021144f7572debd62182f0389a52ca45432efd409cfc2756e9f07efd'],
+    traces: [334, '0b0135da054dd39eabd4add56c9ab1c50409957ed90b4a039855e1abf8caccf5'],
+    passages: [334, '82fd84d88fad0c11ba6859e0cd68f8f27bc9e5369c9ef6830102d42c23aee36c'],
   },
+  '1.0.0-alpha.60': mineMeasurements,
   '1.0.0-alpha.59': entranceMeasurements,
   '1.0.0-alpha.58': {
     ...battlefieldMeasurements,

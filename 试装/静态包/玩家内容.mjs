@@ -416,17 +416,29 @@ const valleySurvey = {
   ],
 };
 
+const mineSurvey = {
+  ...valleySurvey,
+  tool: '1.0.0-alpha.59',
+  edges: 115, directions: 138, approaches: 137, landmarks: 10,
+  notices: [100, 'b371d541d6a2139781383659d64f379233d0592a4a7e58700656e767a7a9d8e5'],
+  complete: '52fd9e986be1a1dcc90316ba97bd8098c080c5905f1c89f1133dffee3bb2891e',
+  references: '9050ed27b093b518e327c1b0160995a87aaf4d28ad0a556e3fb083284a0f7f56',
+  restrictions: 'a31efa717ee6ede72c6cf1be0b8afaab0d4069024cad16f82f944aca3866e88a',
+  fragments: valleySurvey.fragments.filter(([id]) => id !== 'walk-cd9805216a0650'),
+};
+
 const surveys = {
-  '1.0.0-alpha.60': {
-    ...valleySurvey,
-    tool: '1.0.0-alpha.59',
-    edges: 115, directions: 138, approaches: 137, landmarks: 10,
-    notices: [100, 'b371d541d6a2139781383659d64f379233d0592a4a7e58700656e767a7a9d8e5'],
-    complete: '52fd9e986be1a1dcc90316ba97bd8098c080c5905f1c89f1133dffee3bb2891e',
-    references: '9050ed27b093b518e327c1b0160995a87aaf4d28ad0a556e3fb083284a0f7f56',
-    restrictions: 'a31efa717ee6ede72c6cf1be0b8afaab0d4069024cad16f82f944aca3866e88a',
-    fragments: valleySurvey.fragments.filter(([id]) => id !== 'walk-cd9805216a0650'),
+  '1.0.0-alpha.61': {
+    ...mineSurvey,
+    tool: '1.0.0-alpha.60',
+    edges: 113, directions: 136, approaches: 133,
+    notices: [119, '296053dc9182e528681c991d4615e0603d3eca6c0e85078ddc620c2cf5bd502b'],
+    complete: '988cff8851a2b15e539572d6bda1234fda710401537310333f8538246761c5b1',
+    references: 'f972489b51e4477d7bb76d624a9c6574d60d636b7c38527dc4e1a01ad2adcf55',
+    restrictions: 'b25866ddb17be29dafb03d797c1260b0160a23a0cf55603c15483351b7e2dc68',
+    fragments: mineSurvey.fragments.filter(([id]) => id !== 'walk-3aad52ec98fb1f'),
   },
+  '1.0.0-alpha.60': mineSurvey,
   '1.0.0-alpha.59': valleySurvey,
   '1.0.0-alpha.58': {
     ...battlefieldSurvey,
@@ -882,6 +894,89 @@ const groundJoin = /两块地面.*通行/;
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  // Measure the academy lift in the frame of the landing the player leaves.
+  // 学院正门升降机跨越两张地图，按出发层的坐标系核对位移。
+  ['grace-63f44e44ad10a7', {floors: ['m60', 'm14_00_00_00'],
+    lifts: {0: ['乘学院正门升降机到上层', /上层.*井口外/]},
+    steps: [['event_lift', [-122343, 390032, -79762], /约 7 米.*拉杆/, null, [-8975.942, -310.577, -11842.278]]]}],
+  ['grace-d02c3a33626260', {floors: ['m14_00_00_00', 'm60'],
+    lifts: {0: ['乘学院正门升降机到下层', /下层.*井口外/]},
+    steps: [['event_lift', [122343, -390032, 79762], /约 7 米.*拉杆/, null, [8975.942, 310.577, 11842.278]]]}],
+  ['grace-e81c74045dbe6b', {floor: 'm14_00_00_00', steps: [
+    ['map_edge', [-73, 0, -55], /西南.*交界处/],
+    ['encounter_gate', [20122, 354, 1855], /红狼.*战场入口/],
+  ]}],
+  ['grace-01c1c72df0fda6', {floor: 'm14_00_00_00', steps: [
+    ['encounter_gate', [-20122, -354, -1855], /红狼.*战场入口/],
+    ['map_edge', [73, 0, 55], /东北.*交界处/],
+  ]}],
+  ['grace-f2fbfedd2fb5d4', {floor: 'm14_00_00_00',
+    lifts: {1: ['乘大书库升降机到上层', /上层.*井口外/]}, steps: [
+      ['encounter_gate', [6336, 50, 21169], /红狼.*战场边界/],
+      ['event_lift', [-65955, 240000, 67865], /约 5 米.*拉杆/],
+      ['encounter_gate', [-25545, -36, 9715], /大书库.*大门/],
+    ]}],
+  ['grace-8de99d321d4613', {floor: 'm14_00_00_00',
+    lifts: {1: ['乘大书库升降机到下层', /下层.*井口外/]}, steps: [
+      ['encounter_gate', [25545, 36, -9715], /大书库.*门槛/],
+      ['event_lift', [65955, -240000, -67865], /约 6 米.*拉杆/],
+      ['encounter_gate', [-6336, -50, -21169], /红狼.*战场边界/],
+    ]}],
+  ['grace-63aa66b6b81838', {floor: 'm10_00_00_00',
+    lifts: {1: ['乘城墙塔升降机到上层', /上层.*井口外/]}, steps: [
+      ['map_edge', [-512, -50, -495], /西南.*交界处/],
+      ['event_lift', [-119476, 310350, -18855], /约 6 米.*拉杆/],
+    ]}],
+  ['grace-77f76efbb4e931', {floor: 'm10_00_00_00',
+    lifts: {0: ['乘城墙塔升降机到下层', /停稳.*下层.*井口外/]}, steps: [
+      ['event_lift', [119476, -310350, 18855], /下层解锁.*拉杆召回平台/, /拉杆.*首次使用.*从下层启动/],
+      ['map_edge', [512, 50, 495], /东北.*交界处/],
+    ]}],
+  // Only the final ledge by the shack can be crossed both ways.
+  // 湖旁结晶洞窟内有五次单向下落，只有破屋旁的最后一道岩沿可以往返。
+  ['grace-18813a21979a7f', {floors: [...Array(8).fill('m31_05_00_00'), 'm60', 'm60'], reversible: [8], steps: [
+    ['native_transfer', [3969, -127100, 7666], /向下的单向衔接.*安全落点/, /向下约 12\.7 米.*岩台/],
+    ['native_transfer', [9206, -116448, 703], /向下的单向衔接.*安全落点/, /向下约 11\.6 米.*岩台/],
+    ['native_transfer', [19989, -75430, 22405], /向下的单向衔接.*安全落点/, /向下约 7\.5 米.*岩台/],
+    ['native_transfer', [-16510, -104561, -22680], /向下的单向衔接.*安全落点/, /向下约 10\.5 米.*岩台/],
+    ['native_transfer', [-17534, -93782, -11364], /向下的单向衔接.*安全落点/, /向下约 9\.4 米.*岩台/],
+    ['encounter_gate', [-530, -268, -3589], /猎犬骑士.*战场入口/, /击败猎犬骑士.*两侧的雾门/],
+    ['encounter_gate', [-1828, -78, -5369], /猎犬骑士.*战场边界/, /击败猎犬骑士.*两侧的雾门/],
+    ['map_edge', [-63, -147, -221], /走出湖旁结晶洞窟/, null, [9600, 0, 10624]],
+    ['native_transfer', [12288, -7103, 4616], /两块地面之间的衔接处/, /朝东跨过岩沿.*0\.7 米.*小径/],
+  ]}],
+  // The two Auriza entrances meet the valley in different map frames.
+  // 亚雷萨两座墓地的入口各有一套坐标，出入谷地时须分别换算。
+  ['grace-2fb7fde994e8d3', {floors: ['m30_13_00_00', 'm60', 'm30_10_00_00', 'm30_10_00_00'],
+    lifts: {2: ['乘升降机下到墓室', /停稳.*下层.*井口外/]}, steps: [
+      ['map_edge', [617, -135, 15], /亚雷萨副墓地.*已开启的墓门/, null, [11648, 0, 13440]],
+      ['map_edge', [-263, 1, -72], /门外推开.*亚雷萨英雄墓地/, null, [-11648, 0, -13184]],
+      ['event_lift', [69140, -1124004, -104240], /约 5 米.*拉杆/],
+    ]}],
+  ['grace-d38f8732361193', {floors: ['m30_10_00_00', 'm30_10_00_00', 'm60', 'm30_13_00_00'],
+    lifts: {0: ['乘升降机上到墓门', /停稳.*上层.*井口外/]}, steps: [
+      ['event_lift', [-69140, 1124004, 104240], /约 8 米.*拉杆/],
+      ['map_edge', [263, -1, 72], /亚雷萨英雄墓地.*已开启的墓门/, null, [11648, 0, 13184]],
+      ['map_edge', [-617, 135, -15], /门外推开.*亚雷萨副墓地/, null, [-11648, 0, -13440]],
+    ]}],
+  ['grace-ab9d6b79453d0c', {floors: ['m60', 'm30_09_00_00', 'm30_09_00_00'],
+    lifts: {1: ['乘升降机下到墓室', /下层.*井口外/]}, steps: [
+      ['map_edge', [140, 2, -206], /推开墓门/, null, [-9600, 0, -13696]],
+      ['event_lift', [-25894, -1281064, 6657], /约 6 米.*拉杆/],
+    ]}],
+  ['grace-fc0be459fe93a6', {floors: ['m30_09_00_00', 'm30_09_00_00', 'm60'],
+    lifts: {0: ['乘升降机上到入口', /上层.*井口外/]}, steps: [
+      ['event_lift', [25894, 1281064, -6657], /约 7 米.*拉杆/],
+      ['map_edge', [-140, -2, 206], /往西.*墓门/, null, [9600, 0, 13696]],
+    ]}],
+  // The shaft is a one-way drop. The last threshold uses the victory flag for both abductors.
+  // 陷坑只能向下通过，战场入口须核对两台掳人少女人偶的共同胜利标记。
+  ['grace-a05bf539342577', {floor: 'm16_00_00_00', steps: [
+    ['native_transfer', [-11508, -43839, -31477], /南偏西.*低约四米四.*斜坡/],
+    ['stone_steps', [21434, -140712, 3961], /地板会塌陷.*直落.*洞口西侧/],
+    ['stone_steps', [175236, -4114, -132060], /转向东南.*短跳约两米/],
+    ['encounter_gate', [3500, -552, -23400], /击败两台掳人少女人偶.*雾墙消失.*石门/],
+  ]}],
   // Subtract the chapel origin before measuring the threshold in the basin frame.
   // 先扣除教堂场景的原点偏移，再按浅水区坐标核对门槛两端。
   ['grace-25f5074b715623', {floors: ['m21_00_00_00', 'm61'], steps: [
@@ -1467,14 +1562,43 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         assert(span < .3, label);
       } else if (gap.mechanism?.kind === 'towerPlatform') {
         assert.match(gap.detail, /踏板.*平台.*开关/, label);
-        assert.equal(Math.abs(link.rise), 288.8092, label);
-        assert(Math.abs(span - 18.421) < .001, label);
+        // Check each platform against its own surveyed pressure plates.
+        // 按本塔实测的踏板位置核对两层的间距和高差。
+        if (floor === 'm34_12_00_00') {
+          assert.equal(approval.floors[i + 1], floor, label);
+          assert.equal(Math.abs(link.rise), 288.9057, label);
+          assert(Math.abs(span - 18.7043) < .001, label);
+        } else if (floor === 'm34_14_00_00') {
+          assert.equal(approval.floors[i + 1], floor, label);
+          assert.equal(Math.abs(link.rise), 288.8151, label);
+          assert(Math.abs(span - 18.7043) < .001, label);
+        } else {
+          assert.equal(Math.abs(link.rise), 288.8092, label);
+          assert(Math.abs(span - 18.421) < .001, label);
+        }
       } else if (gap.mechanism?.kind === 'towerLift') {
         // The East Altus tower lift crosses two map frames.
         // 东亚坛神授塔升降机跨两张地图，按登记的高差和基准差核对。
         assert.match(gap.detail, /拉杆.*踏板/, label);
         assert.equal(Math.abs(link.rise), 111.9799, label);
         assert.equal(Math.abs(link.offsetY), 1085.5, label);
+      } else if (gap.mechanism?.kind === 'divineBridge') {
+        // The bridge lift is available from below before unlocking its upper call lever.
+        // 神授桥首次上行必须从下层出发。
+        assert.equal(floor, 'm11_00_00_00', label);
+        assert.equal(approval.floors[i + 1], floor, label);
+        assert.equal(link.rise, 55.7662, label);
+        assert(Math.abs(span - 22) < .0001, label);
+        assert.match(gap.detail, /跳上去.*扳动拉杆.*上层石廊/, label);
+      } else if (gap.mechanism?.kind === 'lift' && ['m11_05_00_00', 'm35_00_00_00'].includes(floor)) {
+        // Both directions stop in front of the levers. No walking line crosses the shaft.
+        // 上下行都在拉杆前停步，步行线不穿越井筒。
+        const ash = floor === 'm11_05_00_00';
+        assert.equal(approval.floors[i + 1], floor, label);
+        const distance = link.rise > 0 ? 4 : (ash ? 7 : 5);
+        assert.equal(gap.detail, '升降机离这里约 ' + distance + ' 米。平台不在本层时，请先拉动旁边的拉杆。', label);
+        assert.equal(Math.abs(link.rise), ash ? 22.487 : 25.1341, label);
+        assert(Math.abs(span - (ash ? 10.7864 : 9.1143)) < .0001, label);
       } else if (gap.mechanism?.kind === 'lift' && ['m32_05_00_00', 'm32_11_00_00'].includes(floor)) {
         // Both mines use separate call levers at the upper and lower landings.
         // 两座坑道分别核对上下层拉杆之间的落差和水平距离。
@@ -1507,8 +1631,18 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
       assert.match(gap.detail, link.kind === 'switch_door' ? /门/ : /战场|雾墙/, label);
       if (mechanism === 'doubleDoor') {
         assert.equal(link.kind, 'switch_door', label);
-        assert.equal(gap.mechanism.flag, 34118540, label);
-        assert.match(gap.detail, /利耶尼亚神授塔.*双扇石门/, label);
+        if (floor === 'm34_12_00_00') {
+          assert.equal(approval.floors[i + 1], floor, label);
+          assert.equal(gap.mechanism.flag, 34128540, label);
+          assert.match(gap.detail, /西亚坛神授塔.*双扇石门/, label);
+        } else if (floor === 'm34_14_00_00') {
+          assert.equal(approval.floors[i + 1], floor, label);
+          assert.equal(gap.mechanism.flag, 34148570, label);
+          assert.match(gap.detail, /东亚坛神授塔.*双扇石门/, label);
+        } else {
+          assert.equal(gap.mechanism.flag, 34118540, label);
+          assert.match(gap.detail, /利耶尼亚神授塔.*双扇石门/, label);
+        }
         assert(Math.abs(span - 7.5) < .001, label);
       } else if (link.kind === 'encounter_gate' && receipt.gaps.some(g => g.mechanism?.kind === 'dynasty')) {
         assert.match(gap.detail, /蒙格/, label);
@@ -1519,6 +1653,9 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         if (gap.detail.includes('城主大厅')) {
           assert.match(gap.detail, /雾墙已消失/, label);
           assert(Math.abs(span - 3.0167) < .001, label);
+        } else if (gap.detail.includes('贝勒')) {
+          assert.match(gap.detail, /贝勒.*雾墙已消失/, label);
+          assert(Math.abs(span - Math.hypot(1.1732, 1.7385)) < .0001, label);
         } else if (gap.detail.includes('罗蕾塔')) assert(Math.abs(span - 2.0968) < .001, label);
         else {
           assert.match(gap.detail, /穿过没有雾墙的门洞/, label);

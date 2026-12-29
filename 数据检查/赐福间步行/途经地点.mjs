@@ -32,6 +32,11 @@ export function laterGates(version) {
     'redmane:plaza-entry-clear', 'flag:1051360800', 'flag:34120800');
   if (hasMixedRoutes(version, 59)) added.push('flag:34140850', 'flag:1039540800');
   if (hasMixedRoutes(version, 60)) added.push('flag:1034450570');
+  if (hasMixedRoutes(version, 61)) added.push(
+    'flag:10000514', 'flag:1037540570', 'flag:1044360800', 'flag:11000501', 'flag:11050800', 'flag:11050850',
+    'flag:14000562', 'flag:14000800', 'flag:14000850', 'flag:15000800', 'flag:16000800',
+    'flag:16000860', 'flag:16008542', 'flag:16008544', 'flag:2054390800', 'flag:28000800',
+    'flag:28008541', 'flag:31050800', 'flag:34128540', 'flag:34148570', 'gelmir:entrance-lift-used');
   return added;
 }
 
@@ -516,26 +521,76 @@ function checkSeals(graph, book, world, budget, version) {
   if (hasMixedRoutes(version, 41))
     cases.push(['flag:1045520500', '王城入口', 'grace_avenue_balcony',
       'grace_leyndell_royal_capital_main_lower_capital_church']);
-  for (const [flag, label, a, b, oneWay, preceding = []] of cases) {
+  if (hasMixedRoutes(version, 61)) {
+    const tower = 'grace_mountaintops_of_the_giants_forbidden_lands_divine_tower_of_east_altus';
+    const west = 'grace_divine_tower_west_altus';
+    const manor = 'grace_volcano_manor_main_', midra = 'grace_scadu_altus_midra_s_manse_';
+    const peak = 'grace_gravesite_plain_jagged_peak_';
+    const royal = 'grace_leyndell_royal_capital_main_', ash = 'grace_leyndell_capital_of_ash';
+    const preAsh = bridgeGates[2], blackBlade = 'flag:13000800';
+    const library = ['flag:14000800', 'flag:14000850'];
+    assert.match(labels.get('flag:11000501'), /蒙葛特/);
+    assert.match(labels.get('flag:11050800'), /葛孚雷/);
+    assert.match(labels.get('flag:11050850'), /基甸/);
+    assert.match(labels.get('flag:14000562'), /近路门/);
+    assert.match(labels.get('flag:14000800'), /蕾娜菈/);
+    assert.match(labels.get('flag:16008542'), /囚犯教堂/);
+    for (const start of ['grace_limgrave_main_agheel_lake_south', 'grace_limgrave_main_seaside_ruins', 'grace_mistwood_outskirts']) {
+      cases.push(['flag:1044360800', '南瓜头', start, 'grace_limgrave_main_waypoint_ruins_cellar']);
+    }
+    cases.push(
+      [preAsh, '王城尚未化灰', 'grace_elden_throne', 'grace_queens_bedchamber', false, ['flag:11000501']],
+      [preAsh, '王城尚未化灰', royal + 'fortified_manor_first_floor', royal + 'divine_bridge', true],
+      [blackBlade, '玛利喀斯', 'grace_ashen_elden_throne', 'grace_ashen_queens_bedchamber', false, ['flag:11050800']],
+      [blackBlade, '玛利喀斯', ash, 'grace_ashen_erdtree_sanctuary', false, ['flag:11050850']],
+      [blackBlade, '玛利喀斯', ash, 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart'],
+      ['flag:14000850', '红狼', 'grace_schoolhouse_classroom', 'grace_debate_parlor'],
+      ['flag:15000800', '玛莲妮亚', 'grace_elphael_haligtree_roots', 'grace_malenia_post_boss'],
+      ['flag:13000850', '神皮双人组', 'grace_crumbling_farum_azula_main_dragon_temple', 'grace_dragon_temple_altar'],
+      ['flag:34128540', '西亚坛神授塔', west + '_gate', west],
+      ['flag:34148570', '东亚坛神授塔', tower + '_gate', tower],
+      ['flag:16000800', '拉卡德', manor + 'audience_pathway', manor + 'rykard_lord_of_blasphemy'],
+      ['flag:16000860', '掳人少女人偶', manor + 'subterranean_inquisition_chamber', manor + 'abductor_virgin', true],
+      ['flag:31050800', '猎犬骑士', 'grace_liurnia_of_the_lakes_main_lakeside_crystal_cave',
+        'grace_liurnia_of_the_lakes_main_slumbering_wolfs_shack', true],
+      ['flag:2054390800', '贝勒', peak + 'jagged_peak_summit', peak + 'rest_of_the_dread_dragon'],
+      ['flag:28000800', '米德拉', midra + 'discussion_chamber', midra + 'second_floor_chamber'],
+      ['flag:28008541', '捷径门', midra + 'manse_hall', midra + 'midra_s_library'],
+      // A final list overrides the outward gates on the return. An empty list means a free return.
+      // 末尾的条件列表单独约束回程，空列表表示回程可以直接步行。
+      ['flag:16008544', '迎宾厅', 'grace_prison_town_church', manor + 'guest_hall', false, [], ['flag:16008542']],
+      ['flag:14000850', '红狼', 'grace_debate_parlor', 'grace_raya_lucaria_grand_library', false,
+        ['flag:14000562', 'flag:14000800'], library],
+      ['flag:1037540570', '沸滚河洞窟', 'grace_altus_plateau_mt_gelmir_seethewater_river',
+        'grace_altus_plateau_main_seethewater_cave', false, [], []],
+      ['gelmir:entrance-lift-used', '升降机', 'grace_altus_plateau_main_gelmir_hero_s_grave',
+        'grace_altus_plateau_mt_gelmir_first_mt_gelmir_campsite', false, [], []],
+      ['flag:10000514', '升降机', 'grace_stormveil_rampart_tower', 'grace_stormveil_secluded_cell', false, [], []],
+    );
+  }
+  for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
     const required = [...preceding, flag];
-    const directions = [[a, b]];
+    const directions = [[a, b, required]];
     if (oneWay) {
       assert.equal(book.pairs[b]?.[a], undefined, flag);
       assert(!directed.has(b + '>' + a), flag);
-    } else directions.push([b, a]);
-    for (const [from, to] of directions) {
-      const id = book.pairs[from][to];
-      assert.deepEqual(book.restrictions.gates[id], required, id);
-      for (const missing of required) {
+    } else directions.push([b, a, back ?? required]);
+    for (const [from, to, gates] of directions) {
+      const id = book.pairs[from]?.[to];
+      assert(id && directed.has(from + '>' + to), from + ' → ' + to);
+      assert.deepEqual(book.restrictions.gates[id] ?? [], gates, id);
+      for (const missing of gates) {
         const others = new Set(all);
         others.delete(missing);
         const locked = graph.inspect(from, to, budget, world, others);
         assert.equal(locked.state, 'locked', id);
         assert.deepEqual(locked.gates, [missing], id);
       }
-      const open = graph.inspect(from, to, budget, world, new Set(required));
+      const open = graph.inspect(from, to, budget, world, new Set(gates));
       assert.equal(open.state, 'available', id);
+      assert.deepEqual(open.gates, gates, id);
+      assert.equal(open.meters, book.routes[id][2], id);
       assert.deepEqual(open.legs.map(leg => leg.id), [id], id);
     }
   }
