@@ -362,6 +362,51 @@ async function verifyExitChoices(page, url, report, version) {
   assert.match(await guide.locator('.directions').innerText(), /上升约 35 米.*门槛处的落脚点尚未核实/s);
   assert.match(await guide.innerText(), /墓门已开启，入口升降机已启用/);
   report.cases.push('forest-origins', 'scorpion-exit');
+
+  if (hasMixedRoutes(version, 83)) await verifyRhia({page, url, panel, row, guide, filter, report});
+}
+
+async function verifyRhia({page, url, panel, row, guide, filter, report}) {
+  const coast = 'grace_gravesite_plain_cerulean_coast_';
+  const rhia = coast + 'finger_ruins_of_rhia', cross = coast + 'cerulean_coast_cross', shore = coast + 'cerulean_coast';
+  const steps = panel.locator('.row[data-action="step"]');
+  async function start(from, to, meters, count) {
+    const walk = row('destination', to);
+    await walk.waitFor();
+    const query = new URL(page.url()).searchParams;
+    assert.equal(query.get('from'), from);
+    assert.equal(query.get('destination'), to);
+    assert.equal(await walk.innerText(), '步行到这里 · ' + meters + ' 米');
+    assert.equal(await guide.count(), 0);
+    await walk.click();
+    await steps.first().waitFor();
+    assert.equal(await steps.count(), count);
+    assert((await panel.innerText()).includes(meters + ' 米 · ' + count + ' 步'));
+  }
+  // Select each walk in the full walking list and swap from the open guide.
+  // 在全程步行列表选定终点后打开攻略，交换起终点，核对反向动作和里程。
+  for (const [end, meters, count, back, backCount] of [[cross, 901, 40, 907, 32], [shore, 1623, 71, 1629, 61]]) {
+    await page.goto(url + '?page=graces&from=' + rhia);
+    await filter('served', 'end', 2);
+    assert.match(await panel.getByRole('status').innerText(), /可步行 2 处/);
+    const choice = row('end', end);
+    assert.equal(await choice.locator('.distance').innerText(), '步行 ' + meters + ' 米');
+    await choice.click();
+    await start(rhia, end, meters, count);
+    assert.match(await steps.nth(24).innerText(), /跳上低岩台.*西偏北.*高约 0\.8 米/s);
+    assert.match(await steps.nth(25).innerText(), /西南.*约 2 米/s);
+    assert.match(await steps.nth(26).innerText(), /从南端跳上岩沿.*南偏西.*高约 1 米/s);
+    assert.match(await steps.nth(27).innerText(), /在岩沿上站稳.*原地向右转/s);
+    assert.match(await steps.nth(28).innerText(), /从右侧绕过凸石/);
+    await page.locator('#swap').click();
+    await start(end, rhia, back, backCount);
+    const drop = steps.filter({hasText: '向东北跳到下层岩台'});
+    assert.match(await drop.innerText(), /向东北跳到下层岩台.*助跑.*起跳/s);
+    assert.equal(await steps.filter({hasText: '跳上低岩台'}).count(), 0);
+    await page.locator('#swap').click();
+    await start(rhia, end, meters, count);
+  }
+  report.cases.push('rhia-climb', 'rhia-coast-return');
 }
 
 // Stop at the measured entrance. The portal must not add a line to the far side.

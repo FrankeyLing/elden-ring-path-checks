@@ -10,7 +10,9 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.81` uses authoring tools `1.0.0-alpha.80`. The reader checks 407 walking passages and 213 written directions. It verifies 281 references to measured tracks, including 119 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+Program `1.0.0-alpha.83` uses authoring tools `1.0.0-alpha.81`. The reader checks 408 walking passages and 212 written directions. It verifies 279 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+
+The return from the Finger Ruins of Rhia to Cerulean Coast Cross covers 901 metres in 40 steps, with a 61-metre elevation range. The reader checks each jump, the pause on the upper ledge and the path around the right side of the rock. The guide must label the landings as terrain estimates. The old written direction and its map link must be absent. Both pickup routes retain their original starting points and distances. The 907-metre outward route has its own record.
 
 The return from the Church of Dragon Communion to Coastal Cave covers 483 metres in 28 steps. The reader checks both arena gates, the warning against using the return portal and the intermediate landings on both sets of rock steps. Leaving the Cave of the Forlorn requires the seal to be open and multiplayer to have ended. The 478-metre route has 20 steps. The reader checks the two jumps up the ice ledges and uses one vertical reference across each cave entrance. The full elevation ranges are 56 metres for Coastal Cave and 18 metres for the Cave of the Forlorn.
 
@@ -24,7 +26,9 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.81` 配套使用制作工具 `1.0.0-alpha.80`。完整回读会核对 407 个实线路段、213 个方向的文字指引和 281 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 119 处允许转向取物的接点。
+程序包 `1.0.0-alpha.83` 配套使用制作工具 `1.0.0-alpha.81`。完整回读会核对 408 个实线路段、212 个方向的文字指引和 279 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 118 处允许转向取物的接点。
+
+从利亚指头遗迹返回青蓝海岸的十字记号全长 901 米，共 40 步，全程高差约 61 米。检查器会核对两次跳跃的起落点、上层岩沿的原地转向和凸石右侧的绕行路线。手册须注明起落点按地形推算，尚未实走。旧文字指引和对应的地图连线须一并移除。原先借用的两条取物路线要保留各自的起点和距离。全长 907 米的去程有独立的路线记录。
 
 从龙飨教堂返回海岸洞窟的路线全长 483 米，共 28 步。检查器会核对亚人首领战场的两道门、经过返回点时避免传送的提示，以及两处岩阶的中间落脚点。玩家从安身洞窟返回化圣雪原（深处）前，须先用两把石剑钥匙解除洞口封印，并结束多人联机。这段路全长 478 米，共 20 步。检查器会依次核对冰洞内两次跳跃的落点。
 

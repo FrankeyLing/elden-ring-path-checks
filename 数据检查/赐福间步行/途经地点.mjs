@@ -760,7 +760,9 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   }
   const oneWay = new Set();
   if (hasRestoredGraces(programVersion)) {
-    oneWay.add('grace-a66cc8430dc676');
+    // The return from Rhia now uses a separate climb instead of the uphill landmark.
+    // 利亚指头遗迹的返程单独登记了上行轨迹，旧版保留上坡路标。
+    if (!hasMixedRoutes(programVersion, 83)) oneWay.add('grace-a66cc8430dc676');
     // The northbound route to Forest-Spanning Greatbridge now has its own surveyed ascent.
     // 从三叉口北上穿林大桥已有独立的上行轨迹。
     oneWay.add(mixed ? 'grace-ce4a6d0b8fb7e4' : 'grace-cb178fb2005e3e');

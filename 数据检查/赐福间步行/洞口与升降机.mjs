@@ -3,6 +3,7 @@ import * as journey from '@elden-ring-path/program/journey';
 import {classify} from './行程分类.mjs';
 import {hasMixedRoutes} from '../../试装/版本.mjs';
 import {checkReturns} from './洞窟返程.mjs';
+import {checkRhia} from './海岸岩台.mjs';
 
 const coast = 'grace_limgrave_main_coastal_cave';
 const church = 'grace_church_elleh', gate = 'grace_gatefront';
@@ -120,6 +121,9 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
   }
 
   const guide = (from, to) => trip(from, to, 'guided').waypoints[0];
+  if (hasMixedRoutes(edition.version.programVersion, 83)) {
+    await checkRhia({edition, book, trip, readTraces});
+  }
   if (hasMixedRoutes(edition.version.programVersion, 81)) {
     await checkReturns({edition, book, trip, fulfilled, readTraces});
   }

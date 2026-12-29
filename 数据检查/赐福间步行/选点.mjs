@@ -5,6 +5,7 @@ import {journeyAudit} from './行程分类.mjs';
 import {boundaryCounts, recordBoundary} from './跨区.mjs';
 import {openTrial} from '../../辅助/试装.mjs';
 import {hasMixedRoutes} from '../../试装/版本.mjs';
+import {rhia, cross, shore} from './海岸岩台.mjs';
 
 const [pack, pin, output] = process.argv.slice(2);
 assert(pack && pin && output, 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -109,7 +110,8 @@ for (const [layer, group] of groups) {
 if (hasMixedRoutes(edition.version.programVersion, 81)) {
   const fulfilled = new Set(Object.values(book.restrictions.gates).flat());
   const open = {...query, facts: {...facts, fulfilled}};
-  const surface = groups.get('M00');
+  const returnWalk = hasMixedRoutes(edition.version.programVersion, 83);
+  const fromRhia = returnWalk ? 2 : 0, toCoast = returnWalk ? 5 : 4;
   for (const [id, reverse, ready, unlocked, solid, overland] of [
     ['grace_limgrave_main_church_of_dragon_communion', false, 0, 119, 120, 243],
     ['grace_limgrave_main_coastal_cave', true, 52, 116, 117, 226],
@@ -119,10 +121,14 @@ if (hasMixedRoutes(edition.version.programVersion, 81)) {
     ['grace_altus_plateau_main_shaded_castle_inner_gate', true, 1, 2, 2, 225],
     ['grace_altus_plateau_main_shaded_castle_ramparts', true, 1, 2, 2, 225],
     ['grace_altus_highway_junction', true, 21, 44, 44, 225],
+    // The climb opens two destinations without changing the wider set of overland journeys.
+    // 从岩台上行后可以步行到两处赐福。不用传送就能到达的地点总数不变。
+    [rhia, false, fromRhia, fromRhia, fromRhia, 9], [rhia, true, 5, 5, 5, 67],
+    [cross, true, toCoast, toCoast, toCoast, 67], [shore, true, toCoast, toCoast, toCoast, 67],
   ]) {
     const entry = entries.find(g => g.id === id);
     assert.deepEqual(reverse ? entry.incoming : entry.outgoing, {ready, solid, overland}, id);
-    assert.deepEqual(choices(id, reverse, surface, open).counts, {ready: unlocked, solid, overland}, id);
+    assert.deepEqual(choices(id, reverse, groups.get(entry.layer), open).counts, {ready: unlocked, solid, overland}, id);
   }
 }
 

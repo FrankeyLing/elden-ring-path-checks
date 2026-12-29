@@ -3,7 +3,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
-  checkCaveReturns, checkForlornExit, checkIslandReturn,
+  checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
@@ -1279,6 +1279,8 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.79', '1.0.0-alpha.78', '1.0.0-alpha.77'],
     ['1.0.0-alpha.80', '1.0.0-alpha.79', '1.0.0-alpha.78'],
     ['1.0.0-alpha.81', '1.0.0-alpha.80', '1.0.0-alpha.79'],
+    ['1.0.0-alpha.82', '1.0.0-alpha.80', '1.0.0-alpha.79'],
+    ['1.0.0-alpha.83', '1.0.0-alpha.81', '1.0.0-alpha.80'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
@@ -1511,15 +1513,51 @@ test('Both caves require independent return approvals / 两座洞窟各按来回
   }
 });
 
+test('The climb from Rhia replaces the written link and preserves both pickups / 利亚返程替换文字指引并保留两条取物路线', () => {
+  const from = 'grace_gravesite_plain_cerulean_coast_finger_ruins_of_rhia';
+  const to = 'grace_gravesite_plain_cerulean_coast_cerulean_coast_cross';
+  const back = 'grace-0295ad94e541f4', out = 'grace-a66cc8430dc676';
+  const book = {
+    pairs: {[from]: {[to]: back}, [to]: {[from]: out}},
+    waypoints: {directions: [], edges: []},
+    restrictions: {returns: {}, gates: {}},
+    notices: {[back]: '从海滩上坡后要连续两次跳上岩台。每次落地都请先站稳。起落点按地形推算，尚未实走。'},
+    catalog: {sources: [
+      {sites: [{siteId: 'site-463d42bbcdb3ba5f78b6',
+        access: {origin: from, level: 'recorded', routeId: 'walk-291e5ac3901375', meters: 1105}}]},
+      {sites: [{siteId: 'site-8a395217f2d9bfe2cbde',
+        access: {origin: to, level: 'walk', routeId: 'walk-86039c8637b7a4', meters: 247}}]},
+    ]},
+  };
+  checkRhiaReturn(book);
+  for (const change of [
+    b => { b.pairs[to][from] = back; },
+    b => { b.restrictions.returns[back] = 901; },
+    b => { b.restrictions.gates[back] = ['session:solo-play']; },
+    b => { b.notices[back] = b.notices[back].replace('尚未实走', '已经实走'); },
+    b => { b.waypoints.edges.push([from, to]); },
+    b => { b.waypoints.directions.push([from, to]); },
+    b => { b.waypoints.directions.push([to, from, '', [], {after: {routeId: 'walk-86039c8637b7a4'}}]); },
+    b => { b.catalog.sources.shift(); },
+    b => { b.catalog.sources[1].sites[0].access.origin = from; },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkRhiaReturn(copy), assert.AssertionError);
+  }
+});
+
 // Use the measured step endpoints, omitting the intervening terrain and unrelated guide text.
 // 保留每次跨越的起落点，省去中间的地面轨迹和无关指引。
-function caveReturn(id, length, count, actions) {
+function returnWalk(id, length, count, actions) {
   const steps = Array.from({length: count}, () => []), parts = [{}], gaps = [];
   for (const [i, [index, kind, rise, start, end, detail, warning, middle]] of actions.entries()) {
     const link = {kind, rise, forward: true, reverse: false, meters: 0};
     const check = (row, text = detail, point = end) => checkPassageStep(id, i, row, text, start, point);
     check(link);
     assert.throws(() => check({...link, reverse: true}));
+    assert.throws(() => check({...link, meters: 1}));
+    assert.throws(() => check(link, '骑马' + detail));
     assert.throws(() => check(link, '原路返回'));
     assert.throws(() => check(link, detail, [end[0] + .01, ...end.slice(1)]));
     steps[index] = [i, 1, 0, '', detail, '', warning, '衔接'];
@@ -1530,7 +1568,7 @@ function caveReturn(id, length, count, actions) {
 }
 
 test('The island return avoids the warp and stops before the climb / 从海岛返回时绕过传送点，在岩阶下方站稳', () => {
-  const walk = caveReturn('grace-94cabe8eefedbe', 483, 28, [
+  const walk = returnWalk('grace-94cabe8eefedbe', 483, 28, [
     [6, 'map_edge', -.0122, [10637.9385, 1.8351, 9122.8827], [13.9545, 1.8229, -221.1865],
       '从海岛北侧进洞，向下走。', '联机雾墙挡路时结束多人联机。'],
     [11, 'stone_steps', -2.1982, [-5.1252, -21.6497, -181.6435], [-4.2, -23.8479, -177.2],
@@ -1557,8 +1595,48 @@ test('The island return avoids the warp and stops before the climb / 从海岛�
   }
 });
 
+test('Rhia requires two jumps, a pause and a bend to the right / 从利亚返回时须跳两次，站稳后从凸石右侧绕行', () => {
+  const walk = returnWalk('grace-0295ad94e541f4', 901, 40, [
+    [24, 'stone_steps', .8006, [12456.6999, 34.6684, 9658.2962], [12453.7525, 35.469, 9659.0843],
+      '面朝西偏北，向前跳约 3 米，落到高约 0.8 米的低岩台上。'],
+    [26, 'stone_steps', 1.0824, [12452.1407, 35.9896, 9658.029], [12451.8825, 37.072, 9656.9468],
+      '转向南偏西，向前跳约 1 米，落到高约 1 米的岩沿上。', '正西面的石壁更高。请退到岩沿南端再跳。'],
+    [28, 'stone_steps', 3.4171, [12451.8825, 37.072, 9656.9468], [12441.0537, 40.4891, 9657.3856],
+      '往西上坡约 6 米，遇到凸石就向右转，往西北走约 5 米。'],
+  ]);
+  const {parts, guide: {steps}, receipt: {gaps}} = walk;
+  parts[0].points = [[12700.0104, -.3004, 9729.4896]];
+  parts[2].points.push([...parts[2].points[0]]);
+  parts[3].points.push([12452.165, 61.075, 9506.769]);
+  steps[24][5] = '落地站稳后，沿岩台向西南走约 2 米。';
+  steps[27] = [2, 0, 5, '在岩沿上站稳', '落地后原地向右转，面朝西。'];
+  steps[28][5] = '向西再走约 2 米，左转往南绕过凸石，接上通往十字记号的实线。';
+  for (const i of [0, 1]) gaps[i].footholds = [[...parts[i + 1].points[0]]];
+  gaps[2].footholds = [
+    [12451.77, 37.1116, 9656.78], [12446, 38.4615, 9656.99], [12442, 40.6187, 9659.5],
+    [12440.2, 41.2191, 9659.6], [12440.2, 40.7195, 9657.45], [12441.0537, 40.4891, 9657.3856],
+  ];
+  checkRhiaSteps(walk);
+  for (const change of [
+    w => { w.guide.length = 907; },
+    w => { w.guide.steps[24][5] = '落地后直接起跳。'; },
+    w => { w.guide.steps[26][6] = '向正西跳。'; },
+    w => { w.guide.steps[27][4] = '原地向左转。'; },
+    w => { w.guide.steps[28][5] = '直接向西走。'; },
+    w => { w.parts[2].points[1][1] += .01; },
+    w => { w.parts[0].points[0][1] = 0; },
+    w => { w.receipt.gaps[0].footholds[0][2] += .01; },
+    w => { w.receipt.gaps[1].footholds = []; },
+    w => { w.receipt.gaps[2].footholds.splice(0, 5); },
+  ]) {
+    const copy = structuredClone(walk);
+    change(copy);
+    assert.throws(() => checkRhiaSteps(copy), assert.AssertionError);
+  }
+});
+
 test('The ice ledge precedes the sealed doorway / 安身洞窟的两跳须先落在冰洞岩台再到洞口', () => {
-  const walk = caveReturn('grace-b169304db833e3', 478, 20, [
+  const walk = returnWalk('grace-b169304db833e3', 478, 20, [
     [2, 'stone_steps', 2.0755, [-47.848, 1249.1584, 56.846], [-49.0757, 1251.2339, 52.9075],
       '朝西南跳约 2.6 米，落在西侧凸出的岩台。站稳后向南偏东跳约 2 米到上层通道。',
       '第一跳落地后先站稳，再转向洞口。', [-49.61, 1249.9502768862626, 54.915]],

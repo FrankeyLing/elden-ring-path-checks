@@ -1012,7 +1012,20 @@ const caveReturnSurvey = {
   },
 };
 
+const rhiaSurvey = {
+  ...caveReturnSurvey, tool: '1.0.0-alpha.81',
+  edges: 103, directions: 212, approaches: 279, joins: 118, turns: 72,
+  complete: '61cd6445e6ac6ed05bfc62ef2bd68c8cc5054101b096670b1f5e87ca337749b1',
+  references: 'b8e2b3dbb2d9ab71825a8336830e5aa176b5268914fc949875b79d517a8f9bc9',
+  notices: [163, '99d48a51f910034f6727313e47b7cfe87abf9a72aeae81896035bbfc72af6c7b'],
+  verify(book) {
+    caveReturnSurvey.verify({...book, rhiaReturn: true});
+    checkRhiaReturn(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.83': rhiaSurvey,
   '1.0.0-alpha.82': caveReturnSurvey,
   '1.0.0-alpha.81': caveReturnSurvey,
   '1.0.0-alpha.80': returnSurvey,
@@ -1537,7 +1550,17 @@ const beachExit = {
     ['map_edge', [-244, 15, -488], /朝南偏西走出洞口.*西部海滩/, null, [10624, 0, 9344]],
   ],
 };
+const rhiaId = 'grace-0295ad94e541f4';
+const rhia = 'grace_gravesite_plain_cerulean_coast_finger_ruins_of_rhia';
+const coastCross = 'grace_gravesite_plain_cerulean_coast_cerulean_coast_cross';
 const movements = new Map([
+  [rhiaId, {
+    floor: 'm61', continuousRelief: true, verifyGuide: checkRhiaSteps, steps: [
+      ['stone_steps', [-29474, 8006, 7881], /西偏北.*跳约 3 米.*高约 0\.8 米.*低岩台/],
+      ['stone_steps', [-2582, 10824, -10822], /南偏西.*跳约 1 米.*高约 1 米.*岩沿/],
+      ['stone_steps', [-108288, 34171, 4388], /西上坡约 6 米.*凸石.*右转.*西北走约 5 米/],
+    ],
+  }],
   ['grace-94cabe8eefedbe', {
     floors: ['m60', ...Array(5).fill('m31_15_00_00')], sill: 0, encounter: 'coastalFog',
     continuousRelief: true, verifyGuide: checkIslandReturn, steps: [
@@ -2329,7 +2352,7 @@ export function checkBank(sign, link, detail, end, start) {
 
 // A return may cross the same doorway yet use different ledges on either side of it.
 // 返程穿过同一处门槛时，玩家可能要在不同的岩台上起跳或落脚。
-function checkCaveSteps({id, guide, receipt}, length, count, transfers) {
+function checkTransferSteps({id, guide, receipt}, length, count, transfers) {
   assert.deepEqual([guide.length, guide.steps.length], [length, count], id);
   const indices = guide.steps.flatMap((step, i) => step.at(-1) === '衔接' ? [i] : []);
   assert.deepEqual(indices, transfers, id);
@@ -2344,7 +2367,7 @@ function checkRockStep({id, parts, receipt}, index, middle) {
 
 export function checkIslandReturn(walk) {
   const {id} = walk;
-  const [door, down, enter, leave, climb] = checkCaveSteps(walk, 483, 28, [6, 11, 14, 18, 20]);
+  const [door, down, enter, leave, climb] = checkTransferSteps(walk, 483, 28, [6, 11, 14, 18, 20]);
   assert.match(door[6], /联机雾墙.*结束多人联机/, id);
   checkRockStep(walk, 1, [-5.975, -23.1238, -179.4]);
   assert.match(down[6], /洞顶较低.*分两次.*撞到洞顶/, id);
@@ -2359,10 +2382,30 @@ export function checkIslandReturn(walk) {
 
 export function checkForlornExit(walk) {
   const {id} = walk;
-  const [jump, door] = checkCaveSteps(walk, 478, 20, [2, 4]);
+  const [jump, door] = checkTransferSteps(walk, 478, 20, [2, 4]);
   checkRockStep(walk, 0, [-49.61, 1249.9502768862626, 54.915]);
   assert.match(jump[6], /第一跳落地后.*站稳.*再转向洞口/, id);
   assert.match(door[6], /联机雾墙.*结束多人联机/, id);
+}
+
+// The second landing is a turn in place. The next transfer follows a bend around the rock.
+// 第二跳落地后要原地转身，再沿岩石右侧的折线绕行。
+export function checkRhiaSteps(walk) {
+  const {id, parts, receipt: {gaps}} = walk;
+  const [first, second, turn] = checkTransferSteps(walk, 901, 40, [24, 26, 28]);
+  assert.match(first[5], /站稳.*西南走约 2 米/, id);
+  assert.match(second[6], /正西面.*石壁更高.*南端再跳/, id);
+  const [stop, next] = stationarySteps(walk, 2, id);
+  assert.match(stop[4], /原地向右转.*面朝西/, id);
+  assert.equal(next, turn, id);
+  assert.match(turn[5], /向西再走约 2 米.*左转往南.*接上.*十字记号/, id);
+  for (const i of [0, 1]) assert.deepEqual(gaps[i].footholds, [parts[i + 1].points[0]], id);
+  assert.deepEqual(gaps[2].footholds, [
+    [12451.77, 37.1116, 9656.78], [12446, 38.4615, 9656.99], [12442, 40.6187, 9659.5],
+    [12440.2, 41.2191, 9659.6], [12440.2, 40.7195, 9657.45], parts[3].points[0],
+  ], id);
+  const heights = parts.flatMap(part => part.points.map(point => point[1]));
+  assert.deepEqual([Math.min(...heights), Math.max(...heights)], [-0.3004, 61.075], id);
 }
 
 export function checkHighroadExit({id, guide, receipt}, approval) {
@@ -3254,6 +3297,26 @@ export function checkCaveReturns(book) {
   }
 }
 
+// Only the written link retires. Both approach tracks still lead to pickups.
+// 新实线替换旧文字路标后，两条取物路线各自保留原起点和距离。
+export function checkRhiaReturn(book) {
+  checkGuardedPassage(book, rhia, coastCross, rhiaId, undefined, /连续两次跳上岩台.*落地.*先站稳.*尚未实走/);
+  const inward = 'grace-a66cc8430dc676';
+  assert.equal(book.pairs[coastCross]?.[rhia], inward, inward);
+  assert.equal(book.restrictions.gates[inward], undefined, inward);
+  assert.equal(book.restrictions.returns[inward], undefined, inward);
+  const sites = book.catalog.sources.flatMap(source => source.sites);
+  for (const [siteId, routeId, origin, meters, level] of [
+    ['site-463d42bbcdb3ba5f78b6', 'walk-291e5ac3901375', rhia, 1105, 'recorded'],
+    ['site-8a395217f2d9bfe2cbde', 'walk-86039c8637b7a4', coastCross, 247, 'walk'],
+  ]) {
+    const access = sites.find(site => site.siteId === siteId)?.access;
+    assert.deepEqual(access, {level, origin, routeId, meters}, siteId);
+    assert(!book.waypoints.directions.some(([, , , , trail]) =>
+      trail?.before?.routeId === routeId || trail?.after?.routeId === routeId), routeId);
+  }
+}
+
 // The festival blocks the same doorway independently of the two bosses.
 // 即使已经击败两位首领，祭典开场也会单独封住这道门。
 export function checkRedmanePassages(book) {
@@ -3723,7 +3786,8 @@ function checkPassageExits(directions) {
 
 // Check direction-specific landings separately from the legacy place-name graph.
 // 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
-function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}, gelmirDescent = 'walk-d6ac6e134dcb20'}) {
+function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions},
+  gelmirDescent = 'walk-d6ac6e134dcb20', rhiaReturn = false}) {
   const bearing = (a, b) => directions.find(([from, to]) => from === a && to === b);
   const stop = trail => [trail.routeId, trail.part, trail.point];
   const town = 'grace_land_of_the_tower_belurat_tower_settlement_';
@@ -3761,12 +3825,13 @@ function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}, 
   assert.deepEqual(restrictions.gates[descent], ['session:solo-play']);
   assert(!pairs[bower]?.[bridge] && !bearing(bower, bridge) && !bearing(bridge, bower), descent);
 
-  const coast = 'grace_gravesite_plain_cerulean_coast_';
-  const ledge = bearing(coast + 'finger_ruins_of_rhia', coast + 'cerulean_coast_cross');
-  assert.match(ledge[2], /朝南跳上.*低岩沿.*往西上坡/);
-  assert.deepEqual(stop(ledge[4].before), ['walk-291e5ac3901375', 0, 74]);
-  assert.deepEqual(stop(ledge[4].after), ['walk-86039c8637b7a4', 0, 30]);
-  assert.equal(ledge[4].after.join, true);
+  if (!rhiaReturn) {
+    const ledge = bearing(rhia, coastCross);
+    assert.match(ledge[2], /朝南跳上.*低岩沿.*往西上坡/);
+    assert.deepEqual(stop(ledge[4].before), ['walk-291e5ac3901375', 0, 74]);
+    assert.deepEqual(stop(ledge[4].after), ['walk-86039c8637b7a4', 0, 30]);
+    assert.equal(ledge[4].after.join, true);
+  }
 
   for (const [from, to, requirement] of [
     ['grace_crumbling_beast_grave', 'grace_crumbling_beast_grave_depths', /只能下跳/],
