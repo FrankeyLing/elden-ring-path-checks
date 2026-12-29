@@ -1,0 +1,46 @@
+# 制作工具的复验
+
+从检查仓根目录运行测试时，请指定一份工具仓源码。下例假定程序仓和工具仓与检查仓并排存放，目录名分别为 `program` 和 `tools`。测试进程在工具仓根目录启动，临时输入由各个用例自行创建。
+
+## 依赖和执行命令
+
+目录编译需要 Node.js 22.18 或更新版本。请在检查仓和工具仓分别安装同一版本的 `@elden-ring-path/program`。测试从检查仓读取程序包，编译命令从工具仓读取程序包。下例使用本地保存的程序安装包。
+
+```powershell
+$package = (Resolve-Path ./elden-ring-path-program-1.0.0-alpha.68.tgz).Path
+npm install --prefix . --offline --ignore-scripts --no-save --package-lock=false --no-fund --no-audit $package
+npm install --prefix ../tools --offline --ignore-scripts --no-save --package-lock=false --no-fund --no-audit $package
+```
+
+请在 Python 3.12 或更新版本的虚拟环境中安装地形计算依赖。下例使用 Windows 上的虚拟环境，并用 `ELDEN_PROGRAM` 指定程序仓。如果环境已经安装了与工具仓匹配的 `elden-ring-path-runtime`，可以省略设置程序仓的命令。
+
+```powershell
+$env:PYTHON = (Resolve-Path .venv/Scripts/python.exe).Path
+& $env:PYTHON -m pip install numpy==2.3.3 orjson==3.11.3 shapely==2.1.2
+$env:ELDEN_PROGRAM = (Resolve-Path ../program).Path
+node 工具测试/运行.mjs ../tools
+```
+
+同一入口也可以通过 `npm run test:tools -- ../tools` 调用。运行时，检查程序会从工具仓和其中的 `authoring` 目录加载制作模块。任一组失败时，命令就会返回非零退出码。
+
+## 用例位置
+
+| 目录 | 核对内容 |
+|---|---|
+| [目录](目录/) | 物品归类、奖励名称、赐福说明、领取关系和目录绑定 |
+| [事件](事件/) | 同号事件的作用范围、指令参数和连续发奖 |
+| [取物](取物/) | 通行端点、取法筛选与宝箱奖励 |
+| [地图](地图/) | 赐福通行资格、地图定位与玩家指引 |
+| [地形](地形/) | 落脚点、等高线和地形分包 |
+| [路线](路线/) | 洞口、楼层、方向、取物轨迹和返程条件 |
+| [发布](发布/) | 多版本地图的共用文件与发布清单 |
+
+## 冻结事件快照
+
+复验 2026 年 8 月的真实事件记录需要原始脚本、参数、地图和名称表。请按工具仓的 `events/README.md` 准备同一批材料，并将下列路径变量设为绝对路径。`$output` 指向待核对的事件导出目录，其中应有 `boss-remembrance-pairs.json`。
+
+```powershell
+node 工具测试/运行.mjs ../tools --snapshot --files $files --definitions $definitions --params $params --maps $maps --entities $entities --names $names --legacy $legacy --output $output
+```
+
+这条命令只核对冻结快照。日常复验会使用合成事件运行[读取器用例](事件/test_reader.py)。

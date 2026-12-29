@@ -46,7 +46,7 @@ def read(root, name):
     return path.read_bytes()
 
 
-def inspect(root):
+def inspect(root, role):
     head = git(root, "rev-parse", "HEAD").strip()
     names = files(root)
     graph = Project(names)
@@ -54,6 +54,8 @@ def inspect(root):
     # Only source and dependency declarations are opened. The data repository can contain private material.
     # 只打开源码和依赖声明，数据仓中的私有资料只计文件数。
     for name in names:
+        if role in {"program", "tools"} and local_test(name):
+            flags.append((name, 1, "test-outside-checks"))
         path = Path(name)
         config = name == RECIPE or path.name in {"pyproject.toml", "requirements.txt", "package.json"}
         if not config and path.suffix not in CODE:
@@ -114,8 +116,11 @@ def crosses_root(path, ref):
 
 
 def local_test(path):
-    return (any(part in {"test", "tests"} for part in path.split("/")[:-1]) or
-            posixpath.basename(path).startswith(("test_", "test-")) or ".test." in path)
+    *parents, name = path.lower().split("/")
+    return (any(part in {"test", "tests", "__tests__", "spec", "specs"} for part in parents)
+            or name.startswith(("test_", "test-"))
+            or name.endswith("_test.py")
+            or any(marker in name for marker in (".test.", ".spec.", ".cases.")))
 
 
 def classify(role, edge, index):
@@ -285,7 +290,7 @@ def audit(roots, out, old=None, walk_checks=None):
     out.mkdir(parents=True, exist_ok=False)
     versions, graphs, packages, issues = {}, {}, {}, []
     for role, root in roots.items():
-        versions[role], graphs[role], packages[role], flags = inspect(root)
+        versions[role], graphs[role], packages[role], flags = inspect(root, role)
         issues.extend((role, name, kind, line) for name, line, kind in flags)
     index = owners(graphs, packages)
     issues.extend(package_issues(packages))

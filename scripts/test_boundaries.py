@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 import unittest
 
-from check_repositories import RECIPE, classify, duplicate_bodies, package_issues, walk_coverage
+from check_repositories import RECIPE, classify, duplicate_bodies, local_test, package_issues, walk_coverage
 from dependency_scan import Project
 
 
@@ -18,6 +18,14 @@ class Boundaries(unittest.TestCase):
         result = self.classify_source("program", "server.py", "import data_maintenance.activation",
                                       {"data_maintenance.activation": {"tools"}})
         self.assertIn(("block", "reversed-dependency", "tools"), result)
+
+    def test_standalone_cases_are_reserved_for_checks(self):
+        for path in ("tests/session/browser.mjs", "core/test/release.mjs", "player/views/graces.test.mjs",
+                     "catalog/test_binding.py", "src/entry.spec.js", "src/index.cases.mjs", "src/TESTS/demo.txt"):
+            with self.subTest(path=path):
+                self.assertTrue(local_test(path))
+        for path in ("player/views/graces.js", "core/journey/index.ts", "authoring/latest.py"):
+            self.assertFalse(local_test(path))
 
     def test_tests_use_public_modules(self):
         result = self.classify_source("checks", "journey.mjs",

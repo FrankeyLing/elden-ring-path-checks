@@ -1,0 +1,17 @@
+# 程序测试
+
+请在程序仓的 `core` 目录运行 `npm ci --ignore-scripts`，并按[检查仓说明](../README.md#最小场景)安装依赖。运行测试需要 Node.js 22.18 或更新版本、Python 3.12 和 Microsoft Edge。可以通过环境变量 `PYTHON` 和 `BROWSER_EXE` 指定解释器和浏览器的可执行文件。
+
+在检查仓根目录运行下列命令。请将 `../elden-ring-path` 换成待测程序仓的路径。
+
+```sh
+npm run test:program -- ../elden-ring-path
+```
+
+运行程序会先编译指定目录里的核心模块，再依次执行[核心用例](core)、[页面用例](player)、[本机服务检查](runtime)和[浏览器会话检查](session/browser.mjs)。用例会直接读取本次构建的模块。浏览器会话检查使用临时页面，在本机模拟资源请求失败、重试和取消。
+
+如果已有发行包，可以在命令末尾加上包含 `manifest.json` 和 `objects` 的目录。这样就会接着核验[取物地点之间的路线](player/CONNECTIONS.md)。
+
+```sh
+npm run test:program -- ../elden-ring-path ./edition
+```

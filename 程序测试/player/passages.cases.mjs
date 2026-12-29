@@ -1,0 +1,192 @@
+import {source as program} from '../../源码.mjs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+const {gateFor} = await import(program('core/dist/journey/index.js'));
+const {entranceFor, passagePrompt, routeGrant} = await import(program('player/platform/passages.js'));
+const {previewReasons} = await import(program('player/platform/sharing.js'));
+const {gateStatus} = await import(program('player/platform/onward.js'));
+const {cycle} = await import(program('player/platform/cycle.js'));
+
+test('a broken landing cannot be unlocked permanently / 井底的石板不能永久解锁', async () => {
+  const id = 'frenzied-flame:floor-intact';
+  const bottom = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_frenzied_flame_proscription';
+  const boot = () => cycle({items: [], names: [], graces: [{id: bottom, name: '癫火封印'}],
+    claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  const first = await boot();
+  const before = first.store.state.view;
+  assert.match(passagePrompt({id: 'flag:35000504'}).reminder, /蒙葛特/);
+  assert.match(passagePrompt({id}).reminder, /停在井沿/);
+  assert.deepEqual(first.opened(), []);
+  assert.equal((await first.change('mechanism', id)).status, 'temporary');
+  assert.deepEqual(first.opened(), [id]);
+  assert.equal(first.value('mechanism', id), true);
+  assert.equal(first.store.state.view, before);
+  assert.deepEqual((await boot()).opened(), []);
+  await first.change('mechanism', id);
+  assert.deepEqual(first.opened(), []);
+  first.store.save = async () => ({status: 'saved'});
+  await first.change('mechanism', id);
+  await first.change('grace', bottom, true);
+  assert.equal(first.value('mechanism', id), false);
+  await first.change('mechanism', id);
+  await first.markGraces([bottom], 'select');
+  assert.deepEqual(first.opened(), []);
+});
+
+test('a shared solo check expires at each landing / 到达任一通道的终点后都要重新确认联机状态', async () => {
+  const id = 'session:solo-play';
+  const graces = [
+    {id: 'grace_farum_dragon_temple_lift', name: '龙教堂（升降机前）'},
+    {id: 'grace_mountaintops_main_cave_of_forlorn', name: '安身洞窟'},
+    {id: 'grace_volcano_manor_main_subterranean_inquisition_chamber', name: '地底拷问所'},
+  ];
+  const view = await cycle({items: [], names: [], graces, claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  view.store.save = async () => ({status: 'saved'});
+  assert.doesNotMatch(passagePrompt({id}).reminder, /跳下|拷问所/);
+  for (const landing of graces) {
+    await view.change('mechanism', id);
+    assert.deepEqual(view.opened(), [id]);
+    await view.markGraces([landing.id], 'select');
+    assert.deepEqual(view.opened(), []);
+  }
+});
+
+test('direct links isolate temporary checks / 直达链接切换行程后要重新确认临时条件', async () => {
+  const id = 'session:solo-play';
+  const view = await cycle({items: [], names: [], graces: [], claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  for (const [from, to] of [
+    [{routeId: 'descent'}, {routeId: 'lift'}],
+    [{routeId: 'lift'}, {}],
+    [{depart: 'altar', destination: 'lift'}, {depart: 'roof', destination: 'lift'}],
+  ]) {
+    view.selectTrip(from);
+    await view.change('mechanism', id);
+    view.selectTrip({...from, section: 2});
+    assert.deepEqual(view.opened(), [id]);
+    view.selectTrip(to);
+    assert.deepEqual(view.opened(), []);
+  }
+});
+
+test('entrance confirmations describe the actual obstacle / 逐处提示开门或解封', () => {
+  for (const [id, hint] of [
+    ['flag:18000542', /教学坑一侧.*双扇门/],
+    ['flag:18000850', /击败教学首领.*雾门/],
+    ['flag:1042368540', /升降机上方的石门/],
+    ['flag:13000570', /龙教堂升降机.*两把石剑钥匙/],
+    ['flag:1050560570', /安身洞窟.*两把石剑钥匙/],
+  ]) {
+    const closed = passagePrompt({id, open: false});
+    const open = passagePrompt({id, open: true});
+    assert.match(closed.text, hint);
+    assert.match(open.action, /撤销/);
+    assert.equal(closed.text, open.reminder);
+  }
+});
+
+test('a descent warning follows its leg through confirmation / 跳落风险在确认前后都跟随对应路段', () => {
+  const id = 'session:solo-play';
+  const path = [{id: 'before'}, {id: 'down', conditions: [id]}];
+  const notices = {before: '无关', down: '请确认落脚处'};
+  for (const open of [false, true]) {
+    const [gate] = gateStatus([id, id], new Set(open ? [id] : []), path, notices);
+    assert.equal(gate.warning, notices.down);
+    assert.equal(gate.open, open);
+  }
+  const ride = entranceFor('grace_scadu_altus_main_behind_the_fort_of_reprimand');
+  assert.match(ride.title, /骑灵马/);
+  assert.equal(ride.start, 'grace_castle_front');
+});
+
+test('temporary passage checks follow a trip without entering cycle history', async () => {
+  const id = 'session:solo-play';
+  const trip = {origin: 'church', destination: 'prison'};
+  const view = await cycle({items: [], names: [], graces: [], claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  view.selectTrip(trip);
+  await view.change('mechanism', id);
+  view.selectTrip({...trip, page: 'march', section: 3});
+  assert.deepEqual(view.opened(), [id]);
+  assert.deepEqual(view.marked('mechanism'), []);
+  assert.match(passagePrompt({id}).reminder, /先结束多人联机/);
+  assert.match(passagePrompt({id: 'flag:16008546'}).action, /迎宾厅内侧/);
+  view.selectTrip({origin: trip.destination, destination: trip.origin});
+  assert.deepEqual(view.opened(), []);
+  view.selectTrip(trip);
+  assert.equal(view.value('mechanism', id), false);
+  await view.change('mechanism', id);
+  view.selectTrip({});
+  assert.deepEqual(view.opened(), []);
+});
+
+test('lift confirmations distinguish a first descent from a lower landing switch', () => {
+  for (const [id, action] of [['gelmir:entrance-lift-used', /从入口乘梯下行/], ['flag:10000514', /从下层启动/], ['flag:39200514', /从下层启动/]]) {
+    const closed = passagePrompt({id, label: '升降机', open: false});
+    assert.match(closed.action, action);
+    assert.equal(closed.reminder, closed.text);
+    assert.match(passagePrompt({id, label: '升降机', open: true}).action, /撤销/);
+  }
+  assert.match(passagePrompt({id: 'leyndell:pre-ash'}).action, /尚未化灰/);
+});
+
+test('the manor door and the church fog require distinct confirmations', () => {
+  for (const [id, label] of [['flag:16008540', '正门'], ['flag:16000850', '神皮贵族']]) {
+    const closed = passagePrompt({id});
+    assert(closed.action.includes(label));
+    assert.equal(closed.text, closed.reminder);
+    const open = passagePrompt({id, open: true});
+    assert.match(open.action, /撤销/);
+    assert.equal(open.reminder, closed.reminder);
+  }
+});
+
+test('special entrances retain their cost and access after the capital changes', () => {
+  assert.match(entranceFor('grace_deep_siofra_well').text, /两把石剑钥匙/);
+  const tower = entranceFor('grace_caelid_greyoll_s_dragonbarrow_isolated_divine_tower');
+  assert.match(tower.text, /灰城.*归还塔.*神授桥/);
+});
+
+test('the Limgrave tower points to the bridge grace and explains the warp and door', () => {
+  const tower = entranceFor('grace_limgrave_stormhill_divine_tower_of_limgrave');
+  assert.equal(tower.start, 'grace_limgrave_stormhill_limgrave_tower_bridge');
+  assert.match(tower.text, /葛瑞克的大卢恩.*断桥.*传送门.*塔外.*推开塔门.*升降机上行/);
+  assert.equal(entranceFor(tower.start), undefined);
+});
+
+test('opening Wyndham Ruins does not clear the Catacombs seal on a shared route', () => {
+  const gaps = [
+    {mechanism: {kind: 'wyndhamStatue', flag: 30070570, stoneswordKeys: 1}},
+    {mechanism: {kind: 'wyndhamSeal', flag: 30070570}},
+  ];
+  const opened = new Set(['flag:1038520570']);
+  const reasons = () => previewReasons({state: 'ready'}, [{trace: {receipt: {gaps}}}], opened);
+  assert.deepEqual(reasons(), ['请核对威达姆地下墓地雕像封印是否已打开。']);
+  opened.add('flag:30070570');
+  assert.deepEqual(reasons(), []);
+});
+
+test('a gate cost must not hide a key pickup or a second kind of key', () => {
+  const {key} = gateFor({mechanism: {kind: 'stonesword_seal', flag: 18000570, stoneswordKeys: 2}});
+  const portal = {itemId: 'item_imbued_sword_key'};
+  const cost = '若入口尚未开启，需要两把石剑钥匙。';
+  const pickup = '拾取一把石剑钥匙。';
+  const hint = '请用一把魔石剑钥匙。';
+  const needs = [key, portal];
+  const detail = {
+    grant: {notice: cost + '避开战车。', equipment: needs, action: cost + pickup,
+      requirements: [cost, hint], details: {needs}},
+    reward: {action: pickup, needs},
+  };
+  const {grant, reward} = routeGrant(detail, [key]);
+  assert.equal(grant.notice, '避开战车。');
+  assert.deepEqual(grant.requirements, [hint]);
+  assert.equal(grant.action, pickup);
+  assert.equal(reward.action, pickup);
+  assert.deepEqual(grant.equipment, [portal]);
+  assert.deepEqual(grant.details.needs, [portal]);
+  assert.deepEqual(reward.needs, [portal]);
+  assert.equal(routeGrant(detail, []).grant.action, cost + pickup);
+});

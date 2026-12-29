@@ -1,0 +1,93 @@
+import {source as program} from '../../源码.mjs';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+const {pickupSpan, readLeg, readTrack} = await import(program('core/dist/journey/index.js'));
+
+async function sample({crossing, canDepart = true, reverse = true} = {}) {
+  const points = [[0, 0, 0], [3, 0, 0], [6, 0, 0], [10, 3, 0], [14, 3, 0]];
+  const trace = {id: 'walk', origin: 'grace', parts: [{points}], receipt: {gaps: []},
+    guide: {levels: ['庭院'], labels: ['赐福', '隐藏墙', '钥匙', '花朵'], steps: [
+      [0, 0, 0, '从赐福向东', '去采花。', '', ''],
+      [0, 1, 0, '检查岩壁', '敲击岩壁。', '', '', '隐藏墙'],
+      [0, 2, 0, '用仓库钥匙开门', '面朝东。', '', '', '用钥匙开门'],
+      [0, 4, 0, '采花', '摘下花朵。', '', ''],
+    ]}, retrace: {labels: ['出发', '门', '赐福'], steps: [
+      [0, 0, 0, '返程向西', '沿路返回。', '', ''],
+      [0, 2, 0, '向西', '沿路继续。', '', ''],
+      [0, 4, 0, '抵达赐福', '核对名称。', '', ''],
+    ]}};
+  const links = [];
+  if (crossing) {
+    const kind = crossing.kind;
+    trace.receipt.crossMap = true;
+    trace.receipt.gaps.push({reason: kind, detail: '向东过界。'});
+    trace.parts[0].frame = {layer: 'M00', point: [500, 300]};
+    trace.parts.push({points: [[2, 107, 0], [2, 107, 3]], frame: {layer: 'M01', point: [512, 300]}});
+    trace.guide.steps.splice(3, 1, [0, 4, 0, '向东换层', '看清落脚点。', '', '', '衔接'],
+      [1, 0, 0, '向北', '沿路走。', '', ''], [1, 1, 0, '采花', '摘下花朵。', '', '']);
+    trace.guide.labels.splice(3, 1, '换层', '向北', '花朵');
+    links.push({forward: true, reverse: true, meters: 0, rise: 4, offsetY: 100, ...crossing});
+    delete trace.retrace;
+  }
+  const parts = trace.parts.map(({points}, i) => ({floor: 'f' + i, anchors: points.map(() => null), reverse}));
+  const edition = {route: async () => trace, connection: async () => ({routeId: trace.id, canDepart, parts, links})};
+  return {edition, trace, track: await readTrack(edition, trace.id, trace.origin)};
+}
+
+test('whole spans share the original guide and return instructions without changing the track', async () => {
+  const {edition, trace, track} = await sample();
+  const before = structuredClone(trace);
+  assert.equal(pickupSpan(track, 0, 4).guide, trace.guide);
+  const back = pickupSpan(track, 4, 0);
+  assert.deepEqual(back.guide, (await readLeg(edition, trace.id, trace.origin, 'site', true)).guide);
+  assert.match(back.guide.steps[1][4], /敲一下墙面/);
+  assert.deepEqual(trace, before);
+});
+
+test('a fork excludes unused endpoints and marks obstacles on the near side of each edge', async () => {
+  const {track} = await sample();
+  const out = pickupSpan(track, 1, 3), back = pickupSpan(track, 3, 1);
+  assert.equal(out.guide.length, 8);
+  assert.equal(back.guide.relief, 3);
+  assert.deepEqual(back.parts[0].points, out.parts[0].points.toReversed());
+  assert.deepEqual(out.guide.labels, ['隐藏墙', '用钥匙开门', '本段终点']);
+  assert.deepEqual(back.guide.labels, ['用钥匙开门', '隐藏墙', '本段终点']);
+  assert.match(back.guide.steps[0][4], /仓库钥匙/);
+  assert.doesNotMatch(JSON.stringify(back.guide), /赐福|采花|朝东/);
+  assert.doesNotMatch(JSON.stringify(pickupSpan(track, 0, 1).guide), /隐藏墙|钥匙|采花/);
+  assert.match(pickupSpan(track, 4, 3).guide.steps[0][3], /向西/);
+});
+
+test('map boundaries keep both frames, reverse height offsets and never repeat outward directions', async () => {
+  const {track, trace} = await sample({crossing: {kind: 'map_edge'}});
+  const back = pickupSpan(track, 6, 0);
+  assert.deepEqual(back.parts.map(p => p.frame), trace.parts.map(p => p.frame).reverse());
+  assert.deepEqual(back.guide.steps.filter(s => s[7] === '衔接').map(s => s.slice(0, 2)), [[0, 1]]);
+  assert.equal(back.links[0].rise, -4);
+  assert.equal(back.links[0].offsetY, -100);
+  assert.equal(back.guide.relief, 7);
+  assert.doesNotMatch(JSON.stringify(back.receipt), /向东/);
+  const crossing = pickupSpan(track, 4, 5);
+  assert.equal(crossing.guide.length, 0);
+  assert.deepEqual(crossing.guide.steps.map(s => s[1]), [0, 0]);
+  assert.equal(crossing.guide.steps[0][3], '向东换层');
+  assert.equal(pickupSpan(track, 5, 6).receipt.gaps.length, 0);
+});
+
+test('reject forbidden approaches only when the selected span actually crosses them', async () => {
+  for (const kind of ['native_transfer', 'ladder']) {
+    const {track} = await sample({crossing: {kind, reverse: false}});
+    assert.throws(() => pickupSpan(track, 5, 4), /pickup return/);
+    assert.equal(pickupSpan(track, 6, 5).parts.length, 1);
+    assert.equal(pickupSpan(track, 3, 5).links[0].kind, kind);
+    track.evidence.links[0].reverse = true;
+    assert.throws(() => pickupSpan(track, 6, 0), /pickup return crossing/);
+  }
+  const {track} = await sample({canDepart: false});
+  assert.throws(() => pickupSpan(track, 4, 0), /departure/);
+  assert.throws(() => pickupSpan(track, -1, 4), /span/);
+  assert.throws(() => pickupSpan(track, 0, 1.5), /span/);
+  assert.throws(() => pickupSpan(track, 0, 5), /span/);
+  const oneWay = await sample({reverse: false});
+  assert.throws(() => pickupSpan(oneWay.track, 3, 2), /pickup return/);
+});
