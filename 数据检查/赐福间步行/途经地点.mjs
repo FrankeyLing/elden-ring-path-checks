@@ -612,6 +612,16 @@ function checkSeals(graph, book, world, budget, version) {
     cases.push(['flag:39200800', '马卡尔', 'grace_altus_plateau_main_abandoned_coffin',
       'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar', false, ['flag:39200514'], []]);
   }
+  if (hasMixedRoutes(version, 67)) {
+    // The same staircase belongs to two distinct encounters before and after the ashfall.
+    // 王城化灰前后，楼梯两侧的战场各有封锁条件。
+    cases.push(
+      ['session:solo-play', '联机雾墙', 'grace_erdtree_sanctuary', 'grace_queens_bedchamber',
+        false, ['flag:11000850', 'leyndell:pre-ash']],
+      ['session:solo-play', '联机雾墙', 'grace_ashen_erdtree_sanctuary', 'grace_ashen_queens_bedchamber',
+        false, ['flag:11050850', 'flag:13000800']],
+    );
+  }
   for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
     const required = [...preceding, flag];

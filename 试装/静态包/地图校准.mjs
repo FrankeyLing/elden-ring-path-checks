@@ -162,13 +162,21 @@ const snowfieldMeasurements = {
   passages: [368, 'a263337f22e33f334710d2d187effa56b988123ec31894c97e41095a8515a6b8'],
 };
 
+const makarMeasurements = {
+  ...snowfieldMeasurements,
+  registry: 'fe1ace792680611976157222ebfab2bc6ca3c49af2dd9a651d39ff417b4e6e22',
+  traces: [369, 'b3cd8516d3327e0a1c8843143938258f59f2444737852c7543069781ada2c175'],
+  passages: [369, '29030ee2996d9ec22098b64ce7cc2fc91907439e48b37f910ef41554e641d45e'],
+};
+
 const measurements = {
-  '1.0.0-alpha.66': {
-    ...snowfieldMeasurements,
-    registry: 'fe1ace792680611976157222ebfab2bc6ca3c49af2dd9a651d39ff417b4e6e22',
-    traces: [369, 'b3cd8516d3327e0a1c8843143938258f59f2444737852c7543069781ada2c175'],
-    passages: [369, '29030ee2996d9ec22098b64ce7cc2fc91907439e48b37f910ef41554e641d45e'],
+  '1.0.0-alpha.67': {
+    ...makarMeasurements,
+    registry: '60242c63d8229e6dbedfc8692c0b80cc48fc02ffa9d7c6e4fbc7c188094b1f7f',
+    traces: [373, '545d9ed1ae5dc759bd9679dfea91141937be3ad220b8b2d6d77d36a4fee11746'],
+    passages: [373, 'add2770482a3dd8bdc2bb2d7b7cdd116989570ac22bba863488a1c4c466062ad'],
   },
+  '1.0.0-alpha.66': makarMeasurements,
   '1.0.0-alpha.65': snowfieldMeasurements,
   '1.0.0-alpha.64': graveMeasurements,
   '1.0.0-alpha.63': descentMeasurements,

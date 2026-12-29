@@ -71,19 +71,34 @@ export async function verifyDoor(open, url, report, capture) {
     await view(before);
     // Editions 75 and 76 use the same route data. Check the installed map capability.
     // 第 75 和第 76 版共用路线数据，按本次载入的地图功能检查入口。
-    const combined = await page.evaluate(async () => 'doorwayView' in await import('./player/map/passages.js'));
+    const {combined, continuous} = await page.evaluate(async () => {
+      const map = await import('./player/map/passages.js');
+      return {combined: 'doorwayView' in map, continuous: 'crossesDoorway' in map};
+    });
     const joined = combined ? page.locator('.erm-map[data-doorways]') : null;
     if (joined) {
       await joined.waitFor();
       await capture(page, entering ? 'wyndham-approach' : 'wyndham-exit');
     }
     const initial = page.url(), position = await camera();
+    // A hidden canvas can flash the world map between two valid screenshots.
+    // 即使切换前后的截图都正常，中间短暂隐藏画布也会让世界底图闪现。
+    const monitor = continuous && await page.locator('.erm-etching').evaluateHandle(canvas => {
+      let hidden = canvas.hidden;
+      const observer = new MutationObserver(() => { hidden ||= canvas.hidden; });
+      observer.observe(canvas, {attributes: true, attributeFilter: ['hidden']});
+      return () => { observer.disconnect(); return hidden || !canvas.isConnected; };
+    });
     for (const style of [after, before, after]) {
       await door.click();
       await view(style);
       await joined?.waitFor();
       assert.equal(page.url(), initial);
       assert.equal(await camera(), position);
+    }
+    if (monitor) {
+      assert.equal(await monitor.evaluate(stopped => stopped()), false, 'Hidden doorway preview');
+      await monitor.dispose();
     }
     if (entering) await capture(page, 'wyndham-preview');
     await page.getByRole('button', {name: '下一步', exact: true}).click();
