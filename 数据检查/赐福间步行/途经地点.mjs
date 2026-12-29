@@ -37,6 +37,7 @@ export function laterGates(version) {
     'flag:14000562', 'flag:14000800', 'flag:14000850', 'flag:15000800', 'flag:16000800',
     'flag:16000860', 'flag:16008542', 'flag:16008544', 'flag:2054390800', 'flag:28000800',
     'flag:28008541', 'flag:31050800', 'flag:34128540', 'flag:34148570', 'gelmir:entrance-lift-used');
+  if (hasMixedRoutes(version, 62)) added.push('flag:16008540');
   return added;
 }
 
@@ -567,6 +568,10 @@ function checkSeals(graph, book, world, budget, version) {
         'grace_altus_plateau_mt_gelmir_first_mt_gelmir_campsite', false, [], []],
       ['flag:10000514', '升降机', 'grace_stormveil_rampart_tower', 'grace_stormveil_secluded_cell', false, [], []],
     );
+  }
+  if (hasMixedRoutes(version, 62)) {
+    cases.push(['flag:16008540', '火山官邸的正门', 'grace_volcano_manor_entrance',
+      'grace_altus_plateau_mt_gelmir_road_of_iniquity']);
   }
   for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
