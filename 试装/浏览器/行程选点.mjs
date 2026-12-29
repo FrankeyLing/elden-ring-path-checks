@@ -198,7 +198,10 @@ export async function verifyCastle(open, url, report, capture) {
     assert.match(await from(hill).innerText(), /分段走法/);
     if (returnWalk) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
-      const [guided, pending] = hasMixedRoutes(version, 69) ? [191, 58]
+      // The two capital starts checked below are counted separately.
+      // 下方单独核对王城的两个起点，汇总时再把它们计入分段走法和待确认条件。
+      const [guided, pending] = hasMixedRoutes(version, 70) ? [205, 71]
+        : hasMixedRoutes(version, 69) ? [191, 58]
         : hasMixedRoutes(version, 68) ? [184, 51]
         : hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
       if (hasMixedRoutes(version, 68)) {
@@ -237,9 +240,11 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 69) ? [120, 101, 221]
+    const outgoing = hasMixedRoutes(version, 70) ? [120, 110, 230]
+      : hasMixedRoutes(version, 69) ? [120, 101, 221]
       : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 69) ? [43, 149, 59]
+    const incoming = hasMixedRoutes(version, 70) ? [43, 166, 73]
+      : hasMixedRoutes(version, 69) ? [43, 149, 59]
       : hasMixedRoutes(version, 68) ? [42, 143, 52]
       : hasMixedRoutes(version, 67) ? [42, 141, 52] : tutorial ? [40, 141, 50] : [40, 140, 49];
     const [solid, guided, pending] = reverse ? incoming : outgoing;

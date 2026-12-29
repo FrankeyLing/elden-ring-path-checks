@@ -176,14 +176,20 @@ const capitalMeasurements = {
   passages: [373, 'add2770482a3dd8bdc2bb2d7b7cdd116989570ac22bba863488a1c4c466062ad'],
 };
 
+const cliffMeasurements = {
+  ...capitalMeasurements,
+  registry: '54eeec39bfe0442c4dcca74e8f0fad22951f66dbfef2a76182392a50a4709cef',
+  jumps: new Set([...capitalMeasurements.jumps, 'grace-0efce11e69aef0']),
+  traces: [375, 'bcb10cae967c871dbc42d41f9718d4f2e435a96038c0369c58a5872717ad54fd'],
+  passages: [375, 'fae90118dcf99dc1f4ae711f1a9ee2b5bc4917c5615bd82283fd22f71c09e017'],
+};
+
 const measurements = {
-  '1.0.0-alpha.69': {
-    ...capitalMeasurements,
-    registry: '54eeec39bfe0442c4dcca74e8f0fad22951f66dbfef2a76182392a50a4709cef',
-    jumps: new Set([...capitalMeasurements.jumps, 'grace-0efce11e69aef0']),
-    traces: [375, 'bcb10cae967c871dbc42d41f9718d4f2e435a96038c0369c58a5872717ad54fd'],
-    passages: [375, 'fae90118dcf99dc1f4ae711f1a9ee2b5bc4917c5615bd82283fd22f71c09e017'],
+  '1.0.0-alpha.70': {
+    ...cliffMeasurements,
+    registry: 'c9025d7b5caef56118c801569cfd909aeb5fe9e9ec156416fbb164ae15c37f28',
   },
+  '1.0.0-alpha.69': cliffMeasurements,
   '1.0.0-alpha.68': {
     ...capitalMeasurements,
     registry: '8f717535b47ee24c11117b4123af21f610e6c74e4c4c343522ce5e8a763a1962',

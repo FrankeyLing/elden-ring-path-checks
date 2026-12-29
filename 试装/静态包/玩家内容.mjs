@@ -676,38 +676,73 @@ const terminalSurvey = {
   complete: '170d3afbb1915ca91d1579b8ab5682c926a45917539b07d62cc6b296c2bc95ba',
 };
 
+const cliffSurvey = {
+  ...terminalSurvey,
+  tool: '1.0.0-alpha.68',
+  edges: 104, directions: 175, approaches: 213, joins: 50, turns: 49,
+  notices: [155, 'f86e44ffe254cc13cf777cd176bdf64e7e5ce86f7f2920204c720b1d9d083d93'],
+  restrictions: '4d92c2af8962bed0cb3bff1c596a8c7b193abefe2689f6209583579ece1ddfa1',
+  complete: '4cadcb79680550d650904b55681e8bb902020663cd90aa8df59fff492e63df21',
+  references: '27e9d0f5bfe80ae465b0083f085888e9de0e25c5ebf90350a65d3445438fc3ae',
+  fragments: [
+    ...terminalSurvey.fragments,
+    ['walk-6f6907fde3f80b', {
+      from: 'grace_mountaintops_main_consecrated_snowfield_catacombs',
+      sha256: 'ec611bb6770eea825624b728ac18f857515ffb89af3ca913094ff80e91aa2c03',
+      proof: '0e61ad12ba09e3e7b8b73b5822fc0300c4aa1dd18de099b65b8e13894d74fade',
+    }],
+    ['walk-aa776c8a29f583', {
+      from: 'grace_scadu_altus_abyssal_woods_divided_falls',
+      sha256: '6e8673edc2c352d5f396a9d9a98784fbd0286c6cfefb03360b7b9ed5f3c9a6b7',
+      proof: 'ca431395867b28877bf8e5901ca85eb84164f86dac57ad793b0cfee625957375',
+    }],
+    ['walk-bd676a88fb2399', {
+      from: 'grace_rauh_ancient_ruins_base',
+      sha256: '24c0fe21f33f23b617656f482e4896c733d609a668e35da32a0b0c2f944cfe02',
+      proof: '0bb1980a1c12f2d069d52e7288591c1835c45fd8faeee5e5c27e94012c64fdcf',
+    }],
+  ],
+  verify(book) {
+    terminalSurvey.verify(book);
+    checkCliffRoutes(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.69': {
-    ...terminalSurvey,
-    tool: '1.0.0-alpha.68',
-    edges: 104, directions: 175, approaches: 213, joins: 50, turns: 49,
-    notices: [155, 'f86e44ffe254cc13cf777cd176bdf64e7e5ce86f7f2920204c720b1d9d083d93'],
-    restrictions: '4d92c2af8962bed0cb3bff1c596a8c7b193abefe2689f6209583579ece1ddfa1',
-    complete: '4cadcb79680550d650904b55681e8bb902020663cd90aa8df59fff492e63df21',
-    references: '27e9d0f5bfe80ae465b0083f085888e9de0e25c5ebf90350a65d3445438fc3ae',
+  '1.0.0-alpha.70': {
+    ...cliffSurvey,
+    tool: '1.0.0-alpha.69',
+    directions: 180, approaches: 223, turns: 52,
+    complete: '8e459e91d941fb18133ac142f2e7b7559d14e4af3895982c85dbe27df3843d4e',
     fragments: [
-      ...terminalSurvey.fragments,
-      ['walk-6f6907fde3f80b', {
-        from: 'grace_mountaintops_main_consecrated_snowfield_catacombs',
-        sha256: 'ec611bb6770eea825624b728ac18f857515ffb89af3ca913094ff80e91aa2c03',
-        proof: '0e61ad12ba09e3e7b8b73b5822fc0300c4aa1dd18de099b65b8e13894d74fade',
+      ...cliffSurvey.fragments,
+      ['walk-5bf9b34465d47c', {
+        from: 'grace_altus_plateau_mt_gelmir_seethewater_river',
+        sha256: 'cccda47079c53a0e85ff83b8146dbc3d65b557db1f36cdb13d701319b3010070',
+        proof: '215b11b8e0658a163b216c22257ad13c666fc50fee74953eb427c382de3ecb3c',
       }],
-      ['walk-aa776c8a29f583', {
-        from: 'grace_scadu_altus_abyssal_woods_divided_falls',
-        sha256: '6e8673edc2c352d5f396a9d9a98784fbd0286c6cfefb03360b7b9ed5f3c9a6b7',
-        proof: 'ca431395867b28877bf8e5901ca85eb84164f86dac57ad793b0cfee625957375',
+      ['walk-73017f098d6728', {
+        from: 'grace_volcano_manor_main_abductor_virgin',
+        sha256: 'ddd89d0002ca123f7729fd4c3e4018e50da9c1d18766f0aac7363802fe3b593b',
+        proof: '51660d954a75bb8fb706ed7662452c0b39ce9c0eb0893f9fa2add0fb17b9c4d2',
       }],
-      ['walk-bd676a88fb2399', {
-        from: 'grace_rauh_ancient_ruins_base',
-        sha256: '24c0fe21f33f23b617656f482e4896c733d609a668e35da32a0b0c2f944cfe02',
-        proof: '0bb1980a1c12f2d069d52e7288591c1835c45fd8faeee5e5c27e94012c64fdcf',
+      ['walk-7b442483fc35a3', {
+        from: 'grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite',
+        sha256: '57f38bd26b356775c2740101a3d7b2087ce95993b333211c9a570d2137ba2d84',
+        proof: '7f5a311d970883d1ba45cd2073704ca654274c2fa230bb44648e2b9674f57d69',
+      }],
+      ['walk-a10c45ab4623b4', {
+        from: 'grace_altus_plateau_mt_gelmir_bridge_of_iniquity',
+        sha256: '15a596efc44749cca04394b828b62d7d5d4b44338393a8040d690243092a4cf6',
+        proof: 'a0aac98e091b981d0d8bfd81e809358b0c101b2aa35ddb3f70c87512ed14e86d',
       }],
     ],
     verify(book) {
-      terminalSurvey.verify(book);
-      checkCliffRoutes(book);
+      cliffSurvey.verify(book);
+      checkPassageExits(book.waypoints.directions);
     },
   },
+  '1.0.0-alpha.69': cliffSurvey,
   '1.0.0-alpha.68': terminalSurvey,
   '1.0.0-alpha.67': capitalSurvey,
   '1.0.0-alpha.66': makarSurvey,
@@ -2825,6 +2860,24 @@ function checkTerminalBearings({pairs, waypoints}) {
 
 // Check direction-specific landings separately from the legacy place-name graph.
 // 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
+// Verify the actual approach at the junction before checking the direction text.
+// 先核对岔路的接线位置，再检查文字中的坡向。
+function checkPassageExits(directions) {
+  const camp = 'grace_altus_plateau_mt_gelmir_';
+  const exit = (a, b) => directions.find(([from, to]) => from === a && to === b);
+  const [, , climb, warnings, steps] = exit(camp + 'ninth_mt_gelmir_campsite', camp + 'road_of_iniquity');
+  assert.equal(steps.after.routeId, 'walk-1ae14da4b88f8c');
+  assert.deepEqual([steps.after.part, steps.after.point], [1, 47]);
+  assert.match(climb, /往西北.*上坡.*转向南下坡/);
+  assert.match(warnings.join(''), /无法原路跳回/);
+  const [, , ride, gates] = exit('grace_mountaintops_of_the_giants_hidden_path_to_the_haligtree', 'grace_grand_lift_of_rold');
+  assert.match(ride, /高举秘密符节.*下层.*22 米/);
+  assert.match(gates.join(''), /左右两半.*双扇门已打开/);
+  const [, , sewer, access] = exit('grace_avenue_balcony', 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside');
+  assert.match(sewer, /顺梯下井.*铁门.*木门.*顺长梯/);
+  assert.match(access.join(''), /王城尚未化灰.*井底一侧/);
+}
+
 function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}}) {
   const bearing = (a, b) => directions.find(([from, to]) => from === a && to === b);
   const stop = trail => [trail.routeId, trail.part, trail.point];
