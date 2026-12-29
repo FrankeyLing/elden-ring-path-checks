@@ -882,7 +882,28 @@ const arenaSurvey = {
   ],
 };
 
+// The well now uses the same two pickup stops in both directions. Retire only their old substitutes.
+// 方井往返共用两段取物轨迹，因此移除原来接到井口两侧的局部轨迹。
+const retiredWellTrails = new Set(['walk-16ff235ef3ddc0', 'walk-e5bfe59f8bbca9']);
+const descentSurvey = {
+  ...arenaSurvey, tool: '1.0.0-alpha.75',
+  directions: 198, approaches: 256, turns: 59,
+  complete: '448ba8a18f4287ac998922584e36848d9eb91d082015f113a19b7d61e57e03d0',
+  restrictions: '305426ad46c8c511dff3f7a0352157ccc24a48e8c3b5ee1d11e49f77c7ffcda0',
+  notices: [157, '4b65cdca826e2e107a39b5af1dd9d7fa88c02b6671b2435aea32fc47535a4aae'],
+  fragments: [...arenaSurvey.fragments.filter(([id]) => !retiredWellTrails.has(id)), ['walk-2db61f4ea578a4', {
+    from: 'grace_caelid_greyoll_s_dragonbarrow_divine_tower_of_caelid_basement',
+    sha256: 'b44edf85eb82edaaf492a1f8bb945b8dfb2aa1b9c4b054a33c7cf1033849a58a',
+    proof: '4d841bd74acb41d906ff6d199d84606e15454b83d473eae8d26f93b7f5661e7e',
+  }]],
+  verify(book) {
+    arenaSurvey.verify(book);
+    checkDescentBearings(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.76': descentSurvey,
   '1.0.0-alpha.75': arenaSurvey,
   '1.0.0-alpha.74': mountainSurvey,
   '1.0.0-alpha.73': landingSurvey,
@@ -1296,6 +1317,19 @@ function checkTowerProjection(current, original, tiles, toolVersion, label) {
   checkUniqueKeys(original.levers.map(row => row.entity), towerLevers.keys(), label);
   for (const {entity, point} of original.levers) assert.deepEqual(point, towerLevers.get(entity), label);
   assert.deepEqual(current, towerControl(ascend), label);
+}
+
+const bridgeUp = 'grace-07fb9b42146e01', bridgeDown = 'grace-7ebd6971690435';
+
+// The upper lever unlocks only after the first ascent from the manor.
+// 玩家从城寨乘梯上行一次后，才能在神授桥拉杆呼梯。
+export function checkDivineBridgePassages(book) {
+  const manor = 'grace_leyndell_royal_capital_main_fortified_manor_first_floor';
+  const bridge = 'grace_leyndell_royal_capital_main_divine_bridge';
+  checkGuardedPassage(book, manor, bridge, bridgeUp, ['leyndell:pre-ash'],
+    /王城化灰前.*大厅.*双扇门.*下层.*第一次上行前.*无法呼梯/);
+  checkGuardedPassage(book, bridge, manor, bridgeDown, ['flag:11000546', 'flag:11000600', 'leyndell:pre-ash'],
+    /王城化灰前.*大厅.*双扇门.*乘升降台.*归还塔.*无法呼梯/);
 }
 
 // The east bridge joins two lifts. Directions refer to the departure side of each ride.
@@ -2399,13 +2433,29 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         assert.equal(Math.abs(link.rise), 111.9799, label);
         assert.equal(Math.abs(link.offsetY), 1085.5, label);
       } else if (gap.mechanism?.kind === 'divineBridge') {
-        // The bridge lift is available from below before unlocking its upper call lever.
-        // 神授桥首次上行必须从下层出发。
-        assert.equal(floor, 'm11_00_00_00', label);
-        assert.equal(approval.floors[i + 1], floor, label);
-        assert.equal(link.rise, 55.7662, label);
+        // Each direction has its own boarding point and instructions for the same platform.
+        // 同一座升降台上下行共用两处落脚点。按方向核对登梯位置、站位和离梯提示。
+        const down = id === bridgeDown;
+        assert(down || id === bridgeUp, label);
+        assert.deepEqual(approval.floors, ['m11_00_00_00', 'm11_00_00_00'], label);
+        assert.deepEqual(approval.links, [
+          {kind: 'event_lift', forward: true, reverse: false, meters: 0, rise: down ? -55.7662 : 55.7662},
+        ], label);
+        assert.deepEqual(down ? [start, end] : [end, start],
+          [[-353.0462, -34.0077, -252.3971], [-372.0988, 21.7585, -263.3971]], label);
         assert(Math.abs(span - 22) < .0001, label);
-        assert.match(gap.detail, /跳上去.*扳动拉杆.*上层石廊/, label);
+        const [, , , title, cue, exit, recall] = walk.guide.steps.find(step => step.at(-1) === '衔接');
+        assert.equal(cue, gap.detail, label);
+        assert.equal(title, down ? '搭升降机回城寨一楼' : '搭升降机去神授桥', label);
+        if (down) {
+          assert.match(cue, /东北.*停稳.*跳上去.*左侧.*拉杆背后.*西南.*扳动拉杆.*降到底.*东北.*下层石廊/, label);
+          assert.match(exit, /城寨大厅.*两道门/, label);
+          assert.match(recall, /上层.*呼梯.*无法使用.*城寨一楼.*上来/, label);
+        } else {
+          assert.match(cue, /西南.*停稳.*跳上去.*扳动拉杆.*升到顶.*西南.*上层石廊/, label);
+          assert.match(exit, /上层石廊.*上坡.*神授桥/, label);
+          assert.match(recall, /拉杆.*下层/, label);
+        }
       } else if (gap.mechanism?.kind === 'lift' && ['m11_05_00_00', 'm35_00_00_00'].includes(floor)) {
         // Both directions stop in front of the levers. No walking line crosses the shaft.
         // 上下行都在拉杆前停步，步行线不穿越井筒。
@@ -3037,26 +3087,50 @@ export function checkMerchantReturn(end, reverse, merchantDepartures) {
 
 // A guided crossing must preserve the gap, travel requirements and both measured sides.
 // 逐向核对文字段、通行条件和两端的实线，防止跨过裂谷或雾墙生成步行捷径。
-export function checkMountainBearings({pairs, waypoints: {edges, directions}}) {
-  function bearing(from, to, requirement, cue, approach, landing) {
-    assert(!pairs[from]?.[to] && !pairs[to]?.[from], to);
-    assert(!directions.some(([a, b]) => a === to && b === from), to);
-    assert(!edges.some(([a, b]) => a === to && b === from || a === from && b === to), to);
-    const rows = directions.filter(([a, b]) => a === from && b === to);
-    assert.equal(rows.length, 1, to);
-    const [, , text, conditions, trails] = rows[0];
-    assert.deepEqual(conditions, [requirement], to);
-    assert.match(text, cue, to);
-    const stop = trail => [trail?.routeId, trail?.part, trail?.point];
-    assert.deepEqual(stop(trails?.before), approach, from);
-    assert.deepEqual(stop(trails?.after), landing, to);
-  }
-  bearing('grace_giants_gravepost', 'grace_mountaintops_main_giant_conquering_hero_s_grave',
+function checkBearing({pairs, waypoints}, from, to, conditions, cue, approach, landing) {
+  assert(!pairs[from]?.[to], to);
+  const rows = waypoints.directions.filter(([a, b]) => a === from && b === to);
+  assert.equal(rows.length, 1, to);
+  const [, , text, warnings, trails] = rows[0];
+  assert.deepEqual(warnings, conditions, to);
+  assert.match(text, cue, to);
+  const stop = trail => [trail?.routeId, trail?.part, trail?.point];
+  assert.deepEqual(stop(trails?.before), approach, from);
+  assert.deepEqual(stop(trails?.after), landing, to);
+}
+
+function checkOneWayBearing(book, from, to, requirement, cue, approach, landing) {
+  const {pairs, waypoints: {edges, directions}} = book;
+  assert(!pairs[to]?.[from], to);
+  assert(!directions.some(([a, b]) => a === to && b === from), to);
+  assert(!edges.some(([a, b]) => a === to && b === from || a === from && b === to), to);
+  checkBearing(book, from, to, [requirement], cue, approach, landing);
+}
+
+export function checkMountainBearings(book) {
+  checkOneWayBearing(book, 'grace_giants_gravepost', 'grace_mountaintops_main_giant_conquering_hero_s_grave',
     '能召唤灵马托雷特并使用二段跳。', /单向落差.*裂谷东岸.*西岸.*灵马.*二段跳.*推开大门.*联机雾墙.*升降机下行.*向西走/,
     ['walk-027e86bc40e26d', 3, 13], ['walk-7df4a13fa6c612', 0, 7]);
-  bearing('grace_foot_of_forge', 'grace_forge_of_giants',
+  checkOneWayBearing(book, 'grace_foot_of_forge', 'grace_forge_of_giants',
     '已击败火焰巨人，战场入口的雾墙已解除。', /北侧锁链.*南偏东.*跳上.*东南侧.*火焰巨人.*东北.*锁链.*左转.*往北/,
     ['walk-df8b7339c5e80d', 0, 36], ['walk-b58fd2f77c53bb', 0, 34]);
+}
+
+// The return through the well requires two open doors. Neither collapsing beam allows a return.
+// 从方井返回小塔前，玩家须先打开两道石门。神授塔的两处裂梁塌落后都无法原路返回。
+export function checkDescentBearings(book) {
+  const tower = 'grace_rauh_viaduct_minor_tower', ruins = 'grace_rauh_ancient_ruins_east';
+  const ledge = ['walk-a9b93e7a563031', 1, 31], statue = ['walk-0cbae0108cb9fd', 0, 61];
+  const mount = '要能在遗迹内召唤灵马托雷特并使用灵魂气流。';
+  checkBearing(book, tower, ruins, [mount],
+    /推开第一道石门.*推开.*第二道石门.*方形井口.*灵马.*灵魂气流.*落到下层.*雕像.*左转/, ledge, statue);
+  checkBearing(book, ruins, tower, [mount, '请先从高架桥的小塔一侧打开遗迹里的两道双扇石门。'],
+    /雕像.*东南.*灵马.*第一股灵魂气流.*起跳.*方形井口.*东南.*石台.*两道已打开的石门/, statue, ledge);
+  const caelid = 'grace_caelid_greyoll_s_dragonbarrow_divine_tower_of_caelid_';
+  checkOneWayBearing(book, caelid + 'center', caelid + 'basement',
+    '跳向裂梁前请先确认梁还在原位。两处裂梁都会坍塌，落下后无法原路返回。',
+    /第一根裂梁.*第一座升降笼上行.*卢恩弯弧.*窄沿.*第二根裂梁.*第二座升降笼.*斜跳进笼.*踏板下行.*东北斜跳.*地底赐福/,
+    ['walk-f48b86fe046aa8', 10, 16], ['walk-2db61f4ea578a4', 0, 6]);
 }
 
 // Check the approach and the landing in travel order. Only the landing gets a new junction.
@@ -3259,6 +3333,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
     checkRedmanePassages(book);
     checkArenaDescents(book);
     if (hasMixedRoutes(edition.version.programVersion, 59)) checkAltusEncounters(book);
+    if (hasMixedRoutes(edition.version.programVersion, 76)) checkDivineBridgePassages(book);
   }
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
   assert(isDeepStrictEqual(walks, expected), 'grace-walks');

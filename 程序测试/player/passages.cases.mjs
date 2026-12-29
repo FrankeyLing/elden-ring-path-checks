@@ -112,6 +112,7 @@ test('direct links isolate temporary checks / 直达链接切换行程后要重�
 test('entrance confirmations describe the actual obstacle / 逐处提示开门或解封', () => {
   for (const [id, hint] of [
     ['flag:18000542', /教学坑一侧.*双扇门/],
+    ['flag:11000546', /城寨一楼.*大厅.*庭院.*双扇门/],
     ['flag:18000850', /击败教学首领.*雾门/],
     ['flag:1042368540', /升降机上方的石门/],
     ['flag:13000570', /龙教堂升降机.*两把石剑钥匙/],
@@ -161,13 +162,40 @@ test('temporary passage checks follow a trip without entering cycle history', as
 });
 
 test('lift confirmations distinguish a first descent from a lower landing switch', () => {
-  for (const [id, action] of [['gelmir:entrance-lift-used', /从入口乘梯下行/], ['flag:10000514', /从下层启动/], ['flag:39200514', /从下层启动/]]) {
+  for (const [id, action] of [['gelmir:entrance-lift-used', /从入口乘梯下行/], ['flag:10000514', /从下层启动/],
+    ['flag:39200514', /从下层启动/], ['flag:11000600', /从下层启动/]]) {
     const closed = passagePrompt({id, label: '升降机', open: false});
     assert.match(closed.action, action);
     assert.equal(closed.reminder, closed.text);
     assert.match(passagePrompt({id, label: '升降机', open: true}).action, /撤销/);
   }
   assert.match(passagePrompt({id: 'leyndell:pre-ash'}).action, /尚未化灰/);
+});
+
+test('the Divine Bridge grace leaves the courtyard door and lift unconfirmed / 点亮神授桥不会确认开门或启动升降机', async () => {
+  const bridge = 'grace_leyndell_royal_capital_main_divine_bridge';
+  const ash = 'grace_leyndell_royal_capital_leyndell_ashen_capital_divine_bridge';
+  const preAsh = 'leyndell:pre-ash', door = 'flag:11000546', lift = 'flag:11000600';
+  const graces = [bridge, ash].map(id => ({id, name: '神授桥'}));
+  const view = await cycle({items: [], names: [], graces, claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  view.store.save = ({after}) => { view.store.state.view = after; };
+  assert.match(entranceFor(ash).text, /灰城.*升降机.*停用.*归还塔/);
+  assert.equal(entranceFor(bridge), undefined);
+  assert.match(passagePrompt({id: door}).action, /大厅一侧开门/);
+  assert.match(passagePrompt({id: lift}).reminder, /归还塔.*传送.*无法呼梯.*城寨一楼.*停稳/);
+  await view.change('grace', bridge, true);
+  assert.deepEqual(view.opened(), []);
+  for (const id of [preAsh, door, lift]) await view.change('mechanism', id, true);
+  view.selectTrip({depart: bridge, destination: 'grace_leyndell_royal_capital_main_fortified_manor_first_floor'});
+  const required = [preAsh, door, lift];
+  assert.deepEqual(new Set(view.marked('mechanism')), new Set(required));
+  for (const id of required) {
+    await view.change('mechanism', id, false);
+    const gates = gateStatus(required, new Set(view.opened()));
+    assert.deepEqual(gates.filter(gate => !gate.open).map(gate => gate.id), [id]);
+    await view.change('mechanism', id, true);
+  }
 });
 
 test('the manor door and the church fog require distinct confirmations', () => {

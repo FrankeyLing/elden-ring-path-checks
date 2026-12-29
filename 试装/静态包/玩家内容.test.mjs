@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
+  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountainBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
@@ -40,6 +40,52 @@ test('战场直达指引必须保留原落脚点和击杀条件，机关切换�
   for (const [a, b] of rows)
     assert.throws(() => checkTurns(rows, graces, [{before: [[a, b]], after: []}]), /Adjacent bearings/);
   assert.equal(approvedApproaches({programVersion: '1.0.0-alpha.75'}).size, 91);
+});
+
+test('方井改用取物轨迹后只移除原来两段局部轨迹，并新增神授塔下站轨迹', () => {
+  const previous = approvedApproaches({programVersion: '1.0.0-alpha.75'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.76'});
+  for (const id of ['walk-16ff235ef3ddc0', 'walk-e5bfe59f8bbca9']) {
+    assert(previous.delete(id));
+    assert(!current.has(id));
+  }
+  const basement = current.get('walk-2db61f4ea578a4');
+  assert.equal(basement?.from, 'grace_caelid_greyoll_s_dragonbarrow_divine_tower_of_caelid_basement');
+  assert.equal(current.size, 90);
+  current.delete('walk-2db61f4ea578a4');
+  assert.deepEqual(current, previous);
+});
+
+test('方井往返共用落脚点，盖利德神授塔的单向塌板不能生成返程', () => {
+  const tower = 'grace_rauh_viaduct_minor_tower', ruins = 'grace_rauh_ancient_ruins_east';
+  const caelid = 'grace_caelid_greyoll_s_dragonbarrow_divine_tower_of_caelid_';
+  const mount = '要能在遗迹内召唤灵马托雷特并使用灵魂气流。';
+  const stop = (routeId, part, point) => ({routeId, part, point});
+  const ledge = stop('walk-a9b93e7a563031', 1, 31), statue = stop('walk-0cbae0108cb9fd', 0, 61);
+  const directions = [
+    [tower, ruins, '推开第一道石门，再推开第二道石门，从方形井口骑灵马借灵魂气流落到下层，在雕像旁左转。',
+      [mount], {before: ledge, after: statue}],
+    [ruins, tower, '从雕像旁向东南骑灵马，在第一股灵魂气流里起跳，升到方形井口往东南落上石台，穿过两道已打开的石门。',
+      [mount, '请先从高架桥的小塔一侧打开遗迹里的两道双扇石门。'], {before: statue, after: ledge}],
+    [caelid + 'center', caelid + 'basement',
+      '从第一根裂梁落下，乘第一座升降笼上行。沿卢恩弯弧旁的窄沿落到第二根裂梁。等第二座升降笼停稳后斜跳进笼，踩踏板下行，向东北斜跳到地底赐福旁。',
+      ['跳向裂梁前请先确认梁还在原位。两处裂梁都会坍塌，落下后无法原路返回。'],
+      {before: stop('walk-f48b86fe046aa8', 10, 16), after: stop('walk-2db61f4ea578a4', 0, 6)}],
+  ];
+  const book = {pairs: {}, waypoints: {edges: [[tower, ruins], [ruins, tower]], directions}};
+  checkDescentBearings(book);
+  for (const change of [
+    rows => rows[0][4].before.routeId = 'walk-16ff235ef3ddc0',
+    rows => rows[1][4].before.point--,
+    rows => rows[1][3].pop(),
+    rows => rows[2][2] = rows[2][2].replace('第二根裂梁', '楼梯'),
+    rows => rows[2][4].before.part--,
+    rows => rows.push([caelid + 'basement', caelid + 'center']),
+  ]) {
+    const copy = structuredClone(book);
+    change(copy.waypoints.directions);
+    assert.throws(() => checkDescentBearings(copy), assert.AssertionError);
+  }
 });
 
 test('巨人山顶两段指引必须保留二段跳和战场解封条件，不能直接生成返程', () => {
@@ -853,6 +899,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
     ['1.0.0-alpha.74', '1.0.0-alpha.73', '1.0.0-alpha.72'],
     ['1.0.0-alpha.73', '1.0.0-alpha.72', '1.0.0-alpha.71'],
@@ -1153,6 +1200,72 @@ test('火山官邸门内外按同一高度基准比较整条山道，不能只�
     reject((w, s) => s.links[sill].offsetY *= -1);
     reject(w => w.parts[1].points[sill][0] += .01);
     reject(w => w.guide.steps[2 * sill + 1][4] = '向东走');
+  }
+});
+
+test('神授桥上行可以首次开启升降台，下行必须已开大厅门和桥上拉杆', () => {
+  const manor = 'grace_leyndell_royal_capital_main_fortified_manor_first_floor';
+  const bridge = 'grace_leyndell_royal_capital_main_divine_bridge';
+  const up = 'grace-07fb9b42146e01', down = 'grace-7ebd6971690435';
+  const book = {
+    pairs: {[manor]: {[bridge]: up}, [bridge]: {[manor]: down}},
+    restrictions: {gates: {[up]: ['leyndell:pre-ash'], [down]: ['flag:11000546', 'flag:11000600', 'leyndell:pre-ash']}, returns: {}},
+    waypoints: {directions: [], edges: []},
+    notices: {
+      [up]: '王城化灰前从大厅推开双扇门，从下层乘梯。第一次上行前无法呼梯。',
+      [down]: '王城化灰前打开大厅双扇门并乘升降台上行。只从归还塔传送会无法呼梯。',
+    },
+  };
+  checkDivineBridgePassages(book);
+  for (const change of [
+    ...[0, 1, 2].map(i => b => b.restrictions.gates[down].splice(i, 1)),
+    b => b.restrictions.gates[up].push('flag:11000600'),
+    b => b.restrictions.returns[down] = up,
+    b => b.notices[down] = b.notices[up],
+    b => b.pairs[bridge][manor] = up,
+    b => b.waypoints.directions.push([bridge, manor]),
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkDivineBridgePassages(copy));
+  }
+});
+
+test('神授桥升降台的登梯侧、落脚点和呼梯提示必须与乘梯方向一致', () => {
+  const low = [-353.0462, -34.0077, -252.3971], high = [-372.0988, 21.7585, -263.3971];
+  const tile = 'm11_00_00_00', frame = {layer: 'M00', point: [0, 0]};
+  const frames = new Map([[tile, [{position: [0, 0, 0], pixel: [0, 0], panel: 'M00'}]]]);
+  for (const [id, end, start, rise, title, detail, exit, recall] of [
+    ['grace-07fb9b42146e01', low, high, 55.7662, '搭升降机去神授桥',
+      '朝西南等平台停稳后跳上去，扳动拉杆。升到顶后向西南跳到上层石廊。',
+      '沿上层石廊走上坡到神授桥。', '拉动拉杆把平台叫到下层。'],
+    ['grace-7ebd6971690435', high, low, -55.7662, '搭升降机回城寨一楼',
+      '朝东北等平台停稳后跳上去，从左侧绕到拉杆背后，朝西南扳动拉杆。降到底后向东北跳到下层石廊。',
+      '前往城寨大厅，穿过两道门。', '在上层呼梯，若无法使用，请先从城寨一楼乘梯上来。'],
+  ]) {
+    const shift = ([x, y, z], n) => [x + n, y, z];
+    const grace = ([x, , z]) => [null, null, null, ['M00', x, -z]];
+    const graces = {a: grace(shift(end, -1)), b: grace(shift(start, 1))};
+    const approval = {from: 'a', to: 'b', meters: 2, relief: 0, floors: [tile, tile],
+      parts: [[tile, 2, 2], [tile, 2, 2]], links: [{kind: 'event_lift', forward: true, reverse: false, meters: 0, rise}]};
+    const walk = {id, origin: 'a', parts: [
+      {frame, points: [shift(end, -1), end]}, {frame, points: [start, shift(start, 1)]}],
+      receipt: {crossMap: true, gaps: [{reason: 'event_lift', mechanism: {kind: 'divineBridge'}, detail}]},
+      guide: {length: 2, relief: 0, labels: Array(4),
+        steps: [[0, 0], [0, 1, 0, title, detail, exit, recall, '衔接'], [1, 0], [1, 1]]}};
+    checkPassageTrace(walk, approval, {frames, graces});
+    for (const change of [
+      w => w.id = rise > 0 ? 'grace-7ebd6971690435' : 'grace-07fb9b42146e01',
+      w => w.parts.forEach(p => p.points.forEach(q => q[2] += .1)),
+      w => w.guide.steps[1][4] = w.receipt.gaps[0].detail = detail.replace(/上层石廊|下层石廊/, '平台'),
+      w => w.guide.steps[1][6] = '直接呼梯。',
+      (_, a) => a.links[0].reverse = true,
+      (_, a) => a.floors[1] = 'm11_05_00_00',
+    ]) {
+      const [w, a] = structuredClone([walk, approval]);
+      change(w, a);
+      assert.throws(() => checkPassageTrace(w, a, {frames, graces}));
+    }
   }
 });
 

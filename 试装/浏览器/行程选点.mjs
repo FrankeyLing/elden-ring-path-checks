@@ -201,7 +201,8 @@ export async function verifyCastle(open, url, report, capture) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
       // The two capital starts checked below are counted separately.
       // 下方单独核对王城的两个起点，汇总时再把它们计入分段走法和待确认条件。
-      const [guided, pending] = hasMixedRoutes(version, 75) ? [209, 74]
+      const [guided, pending] = hasMixedRoutes(version, 76) ? [210, 75]
+        : hasMixedRoutes(version, 75) ? [209, 74]
         : hasMixedRoutes(version, 71) ? [208, 73]
         : hasMixedRoutes(version, 70) ? [205, 71]
         : hasMixedRoutes(version, 69) ? [191, 58]
@@ -243,13 +244,15 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 75) ? [120, 117, 237]
+    const outgoing = hasMixedRoutes(version, 76) ? [120, 118, 238]
+      : hasMixedRoutes(version, 75) ? [120, 117, 237]
       : hasMixedRoutes(version, 74) ? [120, 115, 235]
       : hasMixedRoutes(version, 71) ? [120, 113, 233]
       : hasMixedRoutes(version, 70) ? [120, 110, 230]
       : hasMixedRoutes(version, 69) ? [120, 101, 221]
       : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 75) ? [43, 170, 76]
+    const incoming = hasMixedRoutes(version, 76) ? [44, 170, 77]
+      : hasMixedRoutes(version, 75) ? [43, 170, 76]
       : hasMixedRoutes(version, 71) ? [43, 169, 75]
       : hasMixedRoutes(version, 70) ? [43, 166, 73]
       : hasMixedRoutes(version, 69) ? [43, 149, 59]
@@ -445,6 +448,25 @@ export async function verifyDescent(open, url, report) {
     await lever.click();
     await panel.locator('[data-action="destination"]').waitFor();
     report.cases.push('makar-lift-return');
+  }
+  if (hasMixedRoutes(version, 76)) {
+    const upper = 'grace_leyndell_royal_capital_main_divine_bridge';
+    const lower = 'grace_leyndell_royal_capital_main_fortified_manor_first_floor';
+    await page.goto(url + '?page=explore&from=' + upper + '&destination=' + lower);
+    const walk = panel.locator('[data-action="destination"][data-id="' + lower + '"]');
+    await seal('flag:11000600').waitFor();
+    assert.equal(await panel.locator('[data-action="seal"]').count(), 3);
+    const text = await panel.innerText();
+    assert.match(text, /城寨一楼的大厅.*通往庭院的双扇门/);
+    assert.match(text, /归还塔.*无法呼梯.*城寨一楼.*停稳/);
+    assert.match(text, /王城化灰前可走/);
+    for (const id of ['flag:11000546', 'flag:11000600', 'leyndell:pre-ash']) {
+      assert.equal(await walk.count(), 0);
+      await seal(id).click();
+      await seal(id).waitFor({state: 'detached'});
+    }
+    assert.equal(await walk.innerText(), '步行到这里 · 260 米');
+    report.cases.push('divine-bridge-descent');
   }
   await page.close();
 }

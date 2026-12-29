@@ -27,6 +27,9 @@ test('mechanism names follow the same registry as progress records', () => {
   assert.match(labels.get('flag:35000504'), /蒙葛特封印/);
   assert.match(labels.get('frenzied-flame:floor-intact'), /首次塌陷前/);
   assert.match(labels.get('flag:11000501'), /化灰前.*蒙葛特.*拒绝的刺.*赐福/);
+  assert.match(labels.get('leyndell:pre-ash'), /王城尚未化灰/);
+  assert.match(labels.get('flag:11000546'), /城寨一楼.*庭院.*双扇门.*大厅/);
+  assert.match(labels.get('flag:11000600'), /神授桥升降机.*城寨一楼.*停稳/);
   assert.match(labels.get('flag:11050800'), /灰城.*葛孚雷/);
   assert.match(labels.get('flag:11050850'), /灰城.*基甸/);
 });
