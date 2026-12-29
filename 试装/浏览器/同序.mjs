@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {graceSchema, hasWaypoints, hasRestoredGraces} from '../版本.mjs';
+import {graceSchema, hasMixedRoutes, hasWaypoints, hasRestoredGraces} from '../版本.mjs';
 import {checkConnections} from './途经地点.mjs';
 import {downloadProgress} from './周目文件.mjs';
 
@@ -46,7 +46,7 @@ async function graceLabels(page, version) {
     assert.equal(row.disabled, row.pinDisabled, row.id);
   }
   const same = rows.filter(row => repeated.has(row.name));
-  assert.equal(same.length, 356);
+  assert.equal(same.length, hasMixedRoutes(version, 62) ? 358 : 356);
   assert.equal(new Set(same.map(row => row.mark)).size, same.length);
   for (const row of same) {
     assert.match(row.text, / · (地表|地下|幽影之地) · /u, row.id);

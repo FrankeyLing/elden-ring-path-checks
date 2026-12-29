@@ -156,24 +156,32 @@ export async function verifyCastle(open, url, report, capture) {
     await page.goto(url + '?page=graces&destination=' + destination);
     await action('served').click();
     await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    const version = await page.locator('html').getAttribute('data-program');
+    const direct = destination === gate && hasMixedRoutes(version, 62);
     if (destination === gate) {
       await from(hall).waitFor();
-      const version = await page.locator('html').getAttribute('data-program');
-      if (hasMixedRoutes(version, 62)) {
+      if (direct) {
         assert.match(await from(wall).innerText(), /步行 259 米/);
       }
       assert.match(await from(hall).innerText(), hasMixedRoutes(version, 60) ? /直达需确认.*艾隆梅尔/ : /需确认/);
       assert.doesNotMatch(await panel.getByRole('status').innerText(), /可步行 0 处/);
       await capture(page, 'castle-origins');
-      // The alternative sits above the first grace. Refreshing the list must keep focus on the same checkbox.
-      // 分段走法按钮排在首行赐福之前。点亮后刷新列表，焦点应留在原来的复选框上。
+      // Preserve focus when a progress update reorders the available origins.
+      // 点亮赐福并刷新起点列表后，焦点应留在原来的复选框上。
       const mark = panel.locator('[data-action="lit"][data-id="' + hall + '"]');
       await mark.click();
       await panel.locator('[data-action="lit"][aria-checked="true"][data-id="' + hall + '"]').waitFor();
       assert(await mark.evaluate(el => el === document.activeElement), 'castle origin lost focus');
     }
-    await panel.getByRole('button', {name: /^查看分段走法 · [0-9]+ 处/}).click();
+    // Only the list without a ready walk offers the additional shortcut.
+    // 当所有起点都无法直接步行时，列表才会额外提供分段走法按钮。
+    const shortcut = panel.getByRole('button', {name: /^查看分段走法 · [0-9]+ 处/});
+    if (direct) {
+      assert.equal(await shortcut.count(), 0);
+      await panel.getByRole('button', {name: '不用传送', exact: true}).click();
+    } else await shortcut.click();
     await from(hill).waitFor();
+    assert.match(await from(hill).innerText(), /分段走法/);
     assert.equal(new URL(page.url()).searchParams.get('destination'), destination);
     assert.equal(await action('served').getAttribute('aria-pressed'), 'false');
   }

@@ -764,7 +764,7 @@ function checkLanding(part, point, grace, label) {
   assert(Math.hypot(u - x - point[0], v - y + point[2]) <= .3, label);
 }
 
-function checkSpans(walk, approval, frames) {
+function checkSpans(walk, approval, frames, movement) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
   const crossing = approval.crossMap ?? (approval.parts.length > 1);
@@ -804,8 +804,14 @@ function checkSpans(walk, approval, frames) {
   assert.equal(guide.length, meters, id);
   // Local segments share a vertical datum even when a tile seam splits their instructions.
   // 同一场景内的分段共用高度基准，跨越地块接缝时也按整条路线计算高差。
-  if (!crossing) {
-    const heights = parts.flatMap(part => part.points.map(point => point[1]));
+  if (!crossing || movement?.continuousRelief) {
+    // Subtract the surveyed map offsets to express every landing in the origin's vertical frame.
+    // 把各段高度换算到起点的坐标系。每次过门只扣除复核表中两张地图的基准差。
+    let offsetY = 0;
+    const heights = parts.flatMap((part, i) => {
+      if (i && movement?.continuousRelief) offsetY += movement.steps[i - 1][4]?.[1] ?? 0;
+      return part.points.map(point => point[1] - offsetY);
+    });
     relief = Math.max(...heights) - Math.min(...heights);
   }
   assert.equal(Math.round(relief), approval.relief, id);
@@ -916,13 +922,24 @@ const groundJoin = /两块地面.*通行/;
 const movements = new Map([
   // Fixed ladders alternate with one-way jumps from the outer wall and the damaged parapet.
   // 从城墙到内门，玩家依次经过三架固定梯子，途中有两处只能向下跳的缺口。
-  ['grace-3dd26440e1a362', {floor: 'm60', steps: [
+  ['grace-3dd26440e1a362', {floor: 'm60', continuousRelief: true, steps: [
     ['ladder', [-7072, -59634, -7072], /梯顶.*攀爬提示.*向下约 5\.96 米/, /梯顶.*攀爬提示.*向下约 5\.96 米/],
     ['native_transfer', [20085, -15184, -10662], /东南.*助跑约两米.*跳约两米/, /东南.*助跑约两米.*跳约两米/],
     ['ladder', [4226, 158820, 9063], /梯底.*攀爬提示.*向上约 15\.88 米/, /梯底.*攀爬提示.*向上约 15\.88 米/],
     ['native_transfer', [9498, -88148, 40282], /断墙.*北偏东.*助跑约两米.*跳约四米/, /断墙.*北偏东.*助跑约两米.*跳约四米/],
     ['ladder', [-10508, 74743, -14], /梯底.*攀爬提示.*向上约 7\.47 米/, /梯底.*攀爬提示.*向上约 7\.47 米/],
-  ]}],  // The Guest Hall ladder and cage descend and ascend respectively before the cleared church.
+  ]}],
+  // The mountain road crosses a tile seam before the threshold of the manor.
+  // 从移送罪人之路进官邸时先经过山道接缝，再跨过正门门槛。
+  ['grace-9c49d6f7ac5441', {floors: ['m60', 'm60', 'm16_00_00_00'], continuousRelief: true, steps: [
+    ['map_edge', [-79, -108, -1], /山道向西走.*转向北上坡/, /山道向西走.*转向北上坡/],
+    ['map_edge', [0, 109, 0], /台阶向东南走.*已经开启的官邸正门/, /台阶向东南走.*已经开启的官邸正门/, [-9355.902, -978.952, -13805.859]],
+  ]}],
+  ['grace-c5ff430b03dda8', {floors: ['m16_00_00_00', 'm60', 'm60'], continuousRelief: true, steps: [
+    ['map_edge', [0, -109, 0], /出门后向北走.*山道往西北上坡/, /出门后向北走.*山道往西北上坡/, [9355.902, 978.952, 13805.859]],
+    ['map_edge', [79, 108, 1], /山道转向南.*向东下坡.*移送罪人之路/, /山道转向南.*向东下坡.*移送罪人之路/],
+  ]}],
+  // The Guest Hall ladder and cage descend and ascend respectively before the cleared church.
   // 从迎宾厅沿长梯下到熔岩边，再乘升降笼上行，经已解除封锁的正门进入教堂。
   ['grace-17dbe7f600e98d', {floor: 'm16_00_00_00', guestCage: true, steps: [
     ['ladder', [3817, -103767, -9243], /梯顶.*攀爬提示.*梯子向下约 10[.]38 米/, /露台.*攀爬提示.*梯子向下约 10 米/],
@@ -980,6 +997,22 @@ const movements = new Map([
     ['map_edge', [-63, -147, -221], /走出湖旁结晶洞窟/, null, [9600, 0, 10624]],
     ['native_transfer', [12288, -7103, 4616], /两块地面之间的衔接处/, /朝东跨过岩沿.*0\.7 米.*小径/],
   ]}],
+  // The Sainted Hero's Grave has a call lever at each landing. The boarding instructions follow the exit cue.
+  // 尊贵者的英雄墓地上下层各有一根拉杆。出梯提示的下一栏写明登梯和落脚的方向。
+  ['grace-438b75a17710e8', {floors: ['m60', 'm30_08_00_00', 'm30_08_00_00'],
+    lifts: {1: ['乘升降机下到墓室', /停稳.*下层.*井口外.*拉杆无法操作.*另一端开启/,
+      /东侧.*向西短跳上板.*中央踏板.*下行停稳后向南短跳到固定地面.*东南找拉杆/]},
+    steps: [
+      ['map_edge', [-266, -140, 43], /门外推开双扇墓门.*迈过石门槛.*走进尊贵者的英雄墓地/, /门外推开双扇墓门.*走进尊贵者的英雄墓地/, [-10368, 0, -13440]],
+      ['event_lift', [-19872, -773332, -76378], /^升降机离这里约 5 米。平台不在本层时，请先拉动旁边的拉杆。$/, platform],
+    ]}],
+  ['grace-0b9cfa6ad0f113', {floors: ['m30_08_00_00', 'm30_08_00_00', 'm60'],
+    lifts: {0: ['乘升降机上到墓门', /停稳.*上层.*井口外.*拉杆无法操作.*另一端开启/,
+      /南侧.*向北短跳上板.*中央踏板.*上行停稳后向东短跳到固定地面.*往北找拉杆/]},
+    steps: [
+      ['event_lift', [19872, 773332, 76378], /^升降机离这里约 6 米。平台不在本层时，请先拉动旁边的拉杆。$/, platform],
+      ['map_edge', [266, 140, -43], /已开启的墓门.*迈过石门槛.*走出尊贵者的英雄墓地/, /已开启的墓门.*走出尊贵者的英雄墓地/, [10368, 0, 13440]],
+    ]}],
   // The two Auriza entrances meet the valley in different map frames.
   // 亚雷萨两座墓地的入口各有一套坐标，出入谷地时须分别换算。
   ['grace-2fb7fde994e8d3', {floors: ['m30_13_00_00', 'm60', 'm30_10_00_00', 'm30_10_00_00'],
@@ -1434,7 +1467,8 @@ export function checkBank(sign, link, detail, end, start) {
 }
 
 export function checkPassageTrace(walk, approval, {frames, graces, toolVersion}) {
-  checkSpans(walk, approval, frames);
+  const movement = movements.get(walk.id);
+  checkSpans(walk, approval, frames, movement);
   const {id, parts, receipt} = walk;
   const crossing = approval.crossMap ?? (approval.parts.length > 1);
   // A continuous walk uses the same source frame for both endpoints.
@@ -1456,7 +1490,6 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
   checkLanding(single ?? parts.at(-1), parts.at(-1).points.at(-1), graces[approval.to], id);
   if (id === coastId) checkCoastalStops(walk);
   if (id === tunnel) checkTunnelStops(walk);
-  const movement = movements.get(id);
   if (movement) {
     assert.equal(receipt.gaps.length, movement.steps.length, id);
     if (movement.floors) assert.deepEqual(approval.floors, movement.floors, id);
@@ -1525,10 +1558,14 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
           assert.equal(cue, gap.detail, label);
           assert.match(exit, /上层.*石阶.*教堂/, label);
         } else if (movement.lifts) {
-          const [title, landing] = movement.lifts[i];
+          const [title, landing, boarding] = movement.lifts[i];
           assert.equal(gap.mechanism?.kind, 'lift', label);
           assert.equal(action, title, label);
           assert.match(exit, landing, label);
+          if (boarding) {
+            assert.equal(cue, gap.detail, label);
+            assert.match(transfer[0][6], boarding, label);
+          }
           if (movement.ensis) {
             assert.match(cue, /平台停稳.*向前短跳.*中央踏板/, label);
             const {steps, labels} = walk.guide;

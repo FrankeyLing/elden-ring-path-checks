@@ -849,6 +849,114 @@ test('A local fog gate and ladder retain their own frame, direction and height',
   }
 });
 
+// Keep the measured endpoints of each walk. The test distances use only the line between those points.
+// 测试只保留各段的实测首尾点，距离按每段首尾点之间的直线重算。
+function shortenedPassage(id, floors, points, meters, relief, joins) {
+  const frames = new Map(), graces = {};
+  const parts = points.map((span, i) => {
+    const tile = floors[i];
+    const point = tile === 'm60' ? [-7168, 16640] : [0, 0];
+    frames.set(tile, [{panel: 'M00', pixel: point, position: [0, 0, 0]}]);
+    return {frame: {layer: 'M00', point}, points: span};
+  });
+  for (const [key, i] of [['from', 0], ['to', -1]]) {
+    const {frame: {point: [u, v]}, points} = parts.at(i);
+    const [x, , z] = points.at(i);
+    graces[key] = [null, null, null, ['M00', u + x, v - z]];
+  }
+  const gaps = [], links = [], steps = [];
+  for (const [i, [kind, rise, detail, title, exit, boarding, offsetY = 0]] of joins.entries()) {
+    const gap = {reason: kind, detail};
+    if (kind === 'event_lift') gap.mechanism = {kind: 'lift'};
+    gaps.push(gap);
+    links.push({kind, rise, offsetY, meters: 0, forward: true, reverse: false});
+    steps.push([i, 0], [i, 1, 0, title, detail, exit, boarding, '衔接']);
+  }
+  steps.push([joins.length, 0], [joins.length, 1]);
+  const survey = {from: 'from', to: 'to', floors, links, meters, relief, crossMap: true, parts: floors.map(tile => [tile, 2, 2])};
+  const walk = {id, origin: 'from', parts, receipt: {crossMap: true, gaps}, guide: {steps, labels: Array(steps.length), length: meters, relief}};
+  checkPassageTrace(walk, survey, {frames, graces});
+  return change => {
+    const copy = structuredClone({walk, survey});
+    change(copy.walk, copy.survey);
+    assert.throws(() => checkPassageTrace(copy.walk, copy.survey, {frames, graces}), /grace-/);
+  };
+}
+
+test('尊贵者的英雄墓地按两层的召梯距离、登梯和落脚方向复核进出路线', () => {
+  const spans = [
+    [[10715.876, 904.3806, 13459.526], [10415.8247, 884.1513, 13448.0326]],
+    [[47.7981, 884.1373, 8.0369], [33.3403, 879.6514, 12.0924]],
+    [[31.3531, 802.3182, 4.4546], [26.044, 801.8833, -12.508]],
+  ];
+  const room = 'm30_08_00_00';
+  const call = n => '升降机离这里约 ' + n + ' 米。平台不在本层时，请先拉动旁边的拉杆。';
+  const arrival = floor => '平台停稳后，乘到' + floor + '。请在井口外核对下一段方向。若拉杆无法操作，请先从另一端开启这部升降机。';
+  const down = '等平台停稳，沿井口走到东侧，向西短跳上板，踩中央踏板。下行停稳后向南短跳到固定地面，往东南找拉杆。';
+  const up = '等平台停稳，沿井口走到南侧，向北短跳上板，踩中央踏板。上行停稳后向东短跳到固定地面，往北找拉杆。';
+  const enter = shortenedPassage('grace-438b75a17710e8', ['m60', room, room], spans, 335, 20, [
+    ['map_edge', -.014, '若墓门关着，先从门外推开双扇墓门，再迈过石门槛，走进尊贵者的英雄墓地。'],
+    ['event_lift', -77.3332, call(5), '乘升降机下到墓室', arrival('下层'), down],
+  ]);
+  const leave = shortenedPassage('grace-0b9cfa6ad0f113', [room, room, 'm60'], spans.toReversed().map(p => p.toReversed()), 335, 20, [
+    ['event_lift', 77.3332, call(6), '乘升降机上到墓门', arrival('上层'), up],
+    ['map_edge', .014, '穿过已开启的墓门，迈过石门槛，走出尊贵者的英雄墓地。'],
+  ]);
+  for (const [reject, i, wrong, floor, boarding] of [[enter, 1, 6, '上层', up], [leave, 0, 5, '下层', down]]) {
+    const step = 2 * i + 1;
+    reject(w => w.guide.steps[step][4] = call(wrong));
+    reject(w => w.guide.steps[step][4] = w.receipt.gaps[i].detail = call(wrong));
+    reject(w => w.guide.steps[step][5] = arrival(floor));
+    reject(w => w.guide.steps[step][6] = boarding);
+    reject(w => w.parts[i + 1].points[0][2] += .01);
+    reject(w => w.parts[1 - i].points[1][0] += .01);
+    reject((w, s) => s.links[i].reverse = true);
+  }
+});
+
+test('日荫城的三架梯子和两处落差都计入城墙到内门的高差', () => {
+  const reject = shortenedPassage('grace-3dd26440e1a362', Array(6).fill('m60'), [
+    [[10134.106, 725.0198, 13904.475], [10127.5336, 724.9987, 13900.2536]],
+    [[10126.8264, 719.0353, 13899.5464], [10126.16, 719.0345, 13897.52]],
+    [[10128.1685, 717.5161, 13896.4538], [10045.9463, 719.1053, 13922.5079]],
+    [[10046.3689, 734.9873, 13923.4142], [10078.7024, 733.4214, 13947.1]],
+    [[10079.6522, 724.6066, 13951.1282], [10079.4727, 727.3532, 13990.9773]],
+    [[10078.4219, 734.8275, 13990.9759], [10061.121, 734.733, 14000.096]],
+  ], 196, 17, [
+    ['ladder', -5.9634, '在梯顶正对梯子站好。出现攀爬提示后，沿梯子向下约 5.96 米。'],
+    ['native_transfer', -1.5184, '朝东南助跑约两米，从平台边缘往前跳约两米。'],
+    ['ladder', 15.882, '在梯底正对梯子站好。出现攀爬提示后，沿梯子向上约 15.88 米。'],
+    ['native_transfer', -8.8148, '在断墙前稍往后退，面朝北偏东助跑约两米，从缺口向前跳约四米。'],
+    ['ladder', 7.4743, '在梯底正对梯子站好。出现攀爬提示后，沿梯子向上约 7.47 米。'],
+  ]);
+  reject((w, s) => w.guide.relief = s.relief = 3);
+  reject((w, s) => s.links[3].reverse = true);
+  reject(w => w.guide.steps[5][4] = w.guide.steps[9][4]);
+});
+
+test('火山官邸门内外按同一高度基准比较整条山道，不能只取单段高差', () => {
+  const spans = [
+    [[9325.564, 931.1622, 13862.123], [9216.0046, 960.552, 13875.3795]],
+    [[9215.9967, 960.5412, 13875.3794], [9356.8, 978.9599, 13805.8438]],
+    [[.898, .0188, -.0152], [40.879, 5.0434, -60.273]],
+  ];
+  const field = 'm60', room = 'm16_00_00_00';
+  const enter = shortenedPassage('grace-9c49d6f7ac5441', [field, field, room], spans, 344, 53, [
+    ['map_edge', -.0108, '沿山道向西走，再转向北上坡。'],
+    ['map_edge', .0109, '沿台阶向东南走，穿过已经开启的官邸正门。', '官邸门外', '', '', -978.952],
+  ]);
+  const leave = shortenedPassage('grace-c5ff430b03dda8', [room, field, field], spans.toReversed().map(p => p.toReversed()), 344, 53, [
+    ['map_edge', -.0109, '出门后向北走，再沿山道往西北上坡。', '官邸门外', '', '', 978.952],
+    ['map_edge', .0108, '沿山道转向南，再向东下坡前往「移送罪人之路」赐福。'],
+  ]);
+  for (const [reject, sill] of [[enter, 1], [leave, 0]]) {
+    reject((w, s) => w.guide.relief = s.relief = 29);
+    reject((w, s) => s.links[sill].offsetY *= -1);
+    reject(w => w.parts[1].points[sill][0] += .01);
+    reject(w => w.guide.steps[2 * sill + 1][4] = '向东走');
+  }
+});
+
 test('the Grand Lift requires the Rold Medallion and its own landings in each direction', () => {
   const evidence = {frames: new Map(), graces: {
     west: [null, null, null, ['M00', 0, 0]], east: [null, null, null, ['M00', 20, 0]],

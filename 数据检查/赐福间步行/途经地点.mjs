@@ -37,7 +37,7 @@ export function laterGates(version) {
     'flag:14000562', 'flag:14000800', 'flag:14000850', 'flag:15000800', 'flag:16000800',
     'flag:16000860', 'flag:16008542', 'flag:16008544', 'flag:2054390800', 'flag:28000800',
     'flag:28008541', 'flag:31050800', 'flag:34128540', 'flag:34148570', 'gelmir:entrance-lift-used');
-  if (hasMixedRoutes(version, 62)) added.push('flag:16008540');
+  if (hasMixedRoutes(version, 62)) added.push('flag:16000850', 'flag:16008540');
   return added;
 }
 
@@ -570,6 +570,8 @@ function checkSeals(graph, book, world, budget, version) {
     );
   }
   if (hasMixedRoutes(version, 62)) {
+    cases.push(['flag:16000850', '神皮贵族', 'grace_volcano_manor_main_guest_hall',
+      'grace_temple_of_eiglay', true]);
     cases.push(['flag:16008540', '火山官邸的正门', 'grace_volcano_manor_entrance',
       'grace_altus_plateau_mt_gelmir_road_of_iniquity']);
   }
