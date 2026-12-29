@@ -41,6 +41,7 @@ export function laterGates(version) {
   if (hasMixedRoutes(version, 63)) added.push(
     'flag:35000504', 'frenzied-flame:floor-intact', 'flag:16008546', 'session:solo-play');
   if (hasMixedRoutes(version, 64)) added.push('flag:1042368540', 'flag:13000570');
+  if (hasMixedRoutes(version, 65)) added.push('flag:18000542', 'flag:18000850', 'flag:1050560570');
   return added;
 }
 
@@ -590,6 +591,16 @@ function checkSeals(graph, book, world, budget, version) {
       'grace_limgrave_stranded_graveyard_stranded_graveyard']);
     cases.push(['session:solo-play', '联机雾墙', 'grace_dragon_temple_altar',
       'grace_farum_dragon_temple_lift', true, ['flag:13000570', 'flag:13000850']]);
+  }
+  if (hasMixedRoutes(version, 65)) {
+    cases.push(['flag:18000542', '双扇门', 'grace_limgrave_stranded_graveyard_stranded_graveyard',
+      'grace_limgrave_stranded_graveyard_cave_of_knowledge', false, [], ['flag:18000542', 'flag:18000850']]);
+    cases.push(['session:solo-play', '联机雾墙', 'grace_altus_plateau_main_windmill_village',
+      'grace_altus_plateau_mt_gelmir_bridge_of_iniquity', true]);
+    for (const from of ['grace_consecrated_snowfield', 'grace_inner_consecrated_snowfield']) {
+      cases.push(['session:solo-play', '联机雾墙', from,
+        'grace_mountaintops_main_cave_of_forlorn', true, ['flag:1050560570']]);
+    }
   }
   for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);

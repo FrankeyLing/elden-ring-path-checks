@@ -459,70 +459,78 @@ const manorSurvey = {
 
 const supersededApproaches = new Set(['walk-1aa2431ce31592', 'walk-86432e313f2b5a', 'walk-8f2ae9e5881194', 'walk-9833811f268c0f']);
 
+const graveSurvey = {
+  ...manorSurvey,
+  tool: '1.0.0-alpha.63',
+  edges: 106, directions: 138, approaches: 149, landmarks: 8,
+  joins: 44, turns: 24,
+  notices: [144, '98fbbaeee1e61b6a29841707d93b787113e70dfcdd908a0a4b166e049d063ab9'],
+  complete: '0c441f86d0b1a365ccd180b52cdfd0f22423e88a9a82840aedbada0a8a2de6cb',
+  references: '8bc8a7243a28b5fb005f9fa03d522d1acb942a1c42638ffb5d36a8198beb3298',
+  restrictions: '5319e1807cd604e8d038923c573ab873437eaaa0f5108cc215c65265f6489035',
+  fragments: [
+    ...manorSurvey.fragments.filter(([id]) => !supersededApproaches.has(id)),
+    ['walk-19d620c9d3be42', {
+      from: 'grace_starscourge_radahn',
+      sha256: 'bb3b72250796f0cd6b1c9ad166efd94f7bf54377b661ccacc063e1e98858b5cc',
+      proof: 'f1e6eb6836e1894c2b4bfa46e611d5c60f7297a403282c8525654360e2787464',
+    }],
+    ['walk-6997a0317a5a9d', {
+      from: 'grace_caelid_highway_south',
+      sha256: '6db7b293bf16a01c9bf7a37dd1ee7e969d4cf1963eadc4a79927f01744665a42',
+      proof: '7a10478ff4b5a4281237c0447d49607b00362846760f075f6b6f582a2bd6ba31',
+    }],
+    ['walk-8c55a8544f4a7f', {
+      from: 'grace_caelid_main_war_dead_catacombs',
+      sha256: '53095d9fa5cd5ab029555c1033d94f2ea75fe66bf7e93777ff3467a91f809cc2',
+      proof: '1526272aa5d61001af9db197cbec78c231da848ad2bbe5e0c46d1681251ea7d2',
+    }],
+    ['walk-9b04ac95327069', {
+      from: 'grace_smoldering_wall',
+      sha256: 'c61c52b6bb196c2ba14bb12dab3562ad74880ae267dd8399c90ccc24a08b2b9f',
+      proof: '6be141d4d3fe8be9c6fe80cd4089c37e765a2464a7ad8461a0dfa9156cbe1101',
+    }],
+    ['walk-b2350d222d142d', {
+      from: 'grace_gravesite_plain_main_pillar_path_waypoint',
+      sha256: 'aab36b426501cb978eb434a9448b63eeb2ed62af6a6a1704ada1d8516f33320e',
+      proof: '64587c730fda44dacac381d5b06e5c47ea3470b17bf97e78d2e9b32bc74ec86b',
+    }],
+    ['walk-b2b02763816db7', {
+      from: 'grace_altus_plateau_main_perfumer_s_grotto',
+      sha256: '760c97e460b0dd867d79614fdb7ae2773ea5bf480a6a25893071e11ce8f8250d',
+      proof: '1ad5efde875920a5f1a81489ccbb53e44e76bd6508590a6d1e5bdea440527a07',
+    }],
+    ['walk-c880126be897a9', {
+      from: 'grace_gravesite_plain_main_dragon_s_pit',
+      sha256: '86d1dd9043c1774bc82c3d8658f591e18a5cccebcc916db010abc46f1c7aa2b1',
+      proof: '9c3af730c28097b911a551cf08c3babbdda7c96e7a317925a472b547c23c596c',
+    }],
+    ['walk-d1e26b74ce5e5e', {
+      from: 'grace_shadow_keep_church_district_entrance',
+      sha256: '62eff6791540860108437fbd4b54377284b9c6e814611f1610af6b7fa47b8b78',
+      proof: 'a9c97d2250a39db2d3ccfcad78baefca441f60f79037a652f432ced300960ea3',
+    }],
+    ['walk-e1aa8987a5dfed', {
+      from: 'grace_shadow_keep_sunken_chapel',
+      sha256: '5b032c709601e8400863f6a1fd5ecd867a4a0770120c50eb8a022fd04807f313',
+      proof: 'e4d292fd9bd5cc28a2b96bb303806f5ab59c92c85aeb71c4461cffeda03ca06e',
+    }],
+    ['walk-e880c44f61e7c6', {
+      from: 'grace_caelid_main_abandoned_cave',
+      sha256: '2fcff793c18530bb0242dd806127580d099842678c08343228aaecf1fd821e52',
+      proof: 'd8e17811806de262edfe0c5fbc5d55eea35f23ace10f008a46a034599a7dfc3c',
+    }],
+  ],
+};
+
 const surveys = {
-  '1.0.0-alpha.64': {
-    ...manorSurvey,
-    tool: '1.0.0-alpha.63',
-    edges: 106, directions: 138, approaches: 149, landmarks: 8,
-    joins: 44, turns: 24,
-    notices: [144, '98fbbaeee1e61b6a29841707d93b787113e70dfcdd908a0a4b166e049d063ab9'],
-    complete: '0c441f86d0b1a365ccd180b52cdfd0f22423e88a9a82840aedbada0a8a2de6cb',
-    references: '8bc8a7243a28b5fb005f9fa03d522d1acb942a1c42638ffb5d36a8198beb3298',
-    restrictions: '5319e1807cd604e8d038923c573ab873437eaaa0f5108cc215c65265f6489035',
-    fragments: [
-      ...manorSurvey.fragments.filter(([id]) => !supersededApproaches.has(id)),
-      ['walk-19d620c9d3be42', {
-        from: 'grace_starscourge_radahn',
-        sha256: 'bb3b72250796f0cd6b1c9ad166efd94f7bf54377b661ccacc063e1e98858b5cc',
-        proof: 'f1e6eb6836e1894c2b4bfa46e611d5c60f7297a403282c8525654360e2787464',
-      }],
-      ['walk-6997a0317a5a9d', {
-        from: 'grace_caelid_highway_south',
-        sha256: '6db7b293bf16a01c9bf7a37dd1ee7e969d4cf1963eadc4a79927f01744665a42',
-        proof: '7a10478ff4b5a4281237c0447d49607b00362846760f075f6b6f582a2bd6ba31',
-      }],
-      ['walk-8c55a8544f4a7f', {
-        from: 'grace_caelid_main_war_dead_catacombs',
-        sha256: '53095d9fa5cd5ab029555c1033d94f2ea75fe66bf7e93777ff3467a91f809cc2',
-        proof: '1526272aa5d61001af9db197cbec78c231da848ad2bbe5e0c46d1681251ea7d2',
-      }],
-      ['walk-9b04ac95327069', {
-        from: 'grace_smoldering_wall',
-        sha256: 'c61c52b6bb196c2ba14bb12dab3562ad74880ae267dd8399c90ccc24a08b2b9f',
-        proof: '6be141d4d3fe8be9c6fe80cd4089c37e765a2464a7ad8461a0dfa9156cbe1101',
-      }],
-      ['walk-b2350d222d142d', {
-        from: 'grace_gravesite_plain_main_pillar_path_waypoint',
-        sha256: 'aab36b426501cb978eb434a9448b63eeb2ed62af6a6a1704ada1d8516f33320e',
-        proof: '64587c730fda44dacac381d5b06e5c47ea3470b17bf97e78d2e9b32bc74ec86b',
-      }],
-      ['walk-b2b02763816db7', {
-        from: 'grace_altus_plateau_main_perfumer_s_grotto',
-        sha256: '760c97e460b0dd867d79614fdb7ae2773ea5bf480a6a25893071e11ce8f8250d',
-        proof: '1ad5efde875920a5f1a81489ccbb53e44e76bd6508590a6d1e5bdea440527a07',
-      }],
-      ['walk-c880126be897a9', {
-        from: 'grace_gravesite_plain_main_dragon_s_pit',
-        sha256: '86d1dd9043c1774bc82c3d8658f591e18a5cccebcc916db010abc46f1c7aa2b1',
-        proof: '9c3af730c28097b911a551cf08c3babbdda7c96e7a317925a472b547c23c596c',
-      }],
-      ['walk-d1e26b74ce5e5e', {
-        from: 'grace_shadow_keep_church_district_entrance',
-        sha256: '62eff6791540860108437fbd4b54377284b9c6e814611f1610af6b7fa47b8b78',
-        proof: 'a9c97d2250a39db2d3ccfcad78baefca441f60f79037a652f432ced300960ea3',
-      }],
-      ['walk-e1aa8987a5dfed', {
-        from: 'grace_shadow_keep_sunken_chapel',
-        sha256: '5b032c709601e8400863f6a1fd5ecd867a4a0770120c50eb8a022fd04807f313',
-        proof: 'e4d292fd9bd5cc28a2b96bb303806f5ab59c92c85aeb71c4461cffeda03ca06e',
-      }],
-      ['walk-e880c44f61e7c6', {
-        from: 'grace_caelid_main_abandoned_cave',
-        sha256: '2fcff793c18530bb0242dd806127580d099842678c08343228aaecf1fd821e52',
-        proof: 'd8e17811806de262edfe0c5fbc5d55eea35f23ace10f008a46a034599a7dfc3c',
-      }],
-    ],
+  '1.0.0-alpha.65': {
+    ...graveSurvey,
+    tool: '1.0.0-alpha.64',
+    notices: [149, '1cf98f82b7cc5b2038f0fec9ee58f437e71d134e6b2ce62c2e6f73a275193e56'],
+    restrictions: 'b01eaa3229887ebc7a479500485b2091d87548525c9df117bddf27a48909d6de',
   },
+  '1.0.0-alpha.64': graveSurvey,
   '1.0.0-alpha.63': {
     ...manorSurvey,
     tool: '1.0.0-alpha.62',
@@ -997,7 +1005,27 @@ function entranceLift(index, up) {
 
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
+// Both approaches use one surveyed doorway and the same two intermediate footholds.
+// 两条雪原来路共用洞口接缝与洞内两处中间落脚点。
+const forlorn = {
+  floors: ['m60', 'm31_12_00_00', 'm31_12_00_00'], continuousRelief: true,
+  steps: [
+    ['stone_steps', [7596, -7325, 24744], /白雾消散.*往北下行.*安身洞窟/, null, [-12928, 0, -14464]],
+    ['stone_steps', [1540, -19771, 39198], /往北分级下行.*下降约 2 米.*平地/],
+  ],
+};
 const movements = new Map([
+  ['grace-4131fd612d7094', {floor: 'm18_00_00_00', singleLanding: true, steps: [
+    ['stone_steps', [-32400, -58463, 16200], /西北.*5\.8 米的岩台.*3\.6 米/],
+    ['stone_steps', [-9000, -102539, 30600], /北偏西.*10\.3 米的石地.*3\.2 米/],
+  ]}],
+  ['grace-82a0dac2768420', {floor: 'm18_00_00_00', singleLanding: true, steps: [
+    ['stone_steps', [-8000, 7913, 8000], /西北跳.*1\.1 米.*0\.8 米的岩石/],
+    ['stone_steps', [12800, 10406, 6400], /东北.*1\.4 米.*1 米的通道/],
+    ['stone_steps', [-14400, -66607, -34200], /西南.*6\.7 米的石地.*3\.7 米/],
+  ]}],
+  ['grace-ed75c00aeebb94', forlorn],
+  ['grace-a222aa96b4ab60', forlorn],
   // A field seam may change tile names without changing the height datum.
   // 野外接缝两侧的地块名可能不同，计算整条路线高差时只扣除实测的坐标偏移。
   ['grace-b4e567047b1812', {floors: ['m60', 'm18_00_00_00', 'm18_00_00_00'], continuousRelief: true, lifts: entranceLift(1, false), steps: [
@@ -1115,6 +1143,11 @@ const movements = new Map([
     ['stone_steps', [11610, 299, -6900], /东南跳约 1\.4 米.*同样高的石台/],
     ['stone_steps', [17010, -74922, -8040], /东偏南.*7\.5 米的石沿.*跳约 1\.9 米/],
     ['stone_steps', [13240, -94300, -7400], /东南.*9\.4 米的街道.*跳约 1\.5 米/],
+  ]}],
+  // The rock shelf breaks the cliff into two separate jumps west of Windmill Village.
+  // 风车村西侧的悬崖有一层岩台，玩家要分两次跳到崖下。
+  ['grace-a2c2c02f23261a', {floor: 'm60', continuousRelief: true, steps: [
+    ['stone_steps', [-40601, -225917, -67205], /南稍偏西.*2 米助跑.*4\.6 米.*9\.7 米的岩台.*站稳后转向西南.*3\.9 米.*12\.9 米的草坡/],
   ]}],
   // Descend from the inner gate, climb the courtyard ladder and jump via both rock shelves.
   // 从内门下梯，爬上内院长梯，经两层岩台跳到城墙内侧。
@@ -1758,6 +1791,10 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     // A jump through a doorway can change frames. Never draw a line between unrelated coordinates.
     // 越过门槛时可能切换坐标系。此时只标出两侧的落脚点，不能直接连线。
     const shifted = approval.offsets?.[i]?.some(value => value !== 0);
+    if (movement === forlorn && i === 0) {
+      assert.deepEqual(approval.offsets[i], movement.steps[i][4], label);
+      assert.notDeepEqual(parts[i].frame, parts[i + 1].frame, label);
+    }
     if (hasFootholds(toolVersion) && gap.reason === 'stone_steps' && !shifted) {
       assert.deepEqual(parts[i].frame, parts[i + 1].frame, label);
       assert.deepEqual(gap.footholds.at(-1), start, label);
@@ -1783,6 +1820,9 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
           [10128.8677, 734.0789, 13943.6711], [10129.49, 727.353, 13940.44], start,
         ], label);
       }
+      if (movement === forlorn) {
+        assert.deepEqual(gap.footholds, [[-49, 1251.20416, 52.9], [-48.7, 1249.28712, 55.4], start], label);
+      }
       if (movement?.singleLanding) assert.equal(gap.footholds.length, 1, label);
     } else assert(!Object.hasOwn(gap, 'footholds'), label);
     const offset = approval.offsets?.[i] ?? approval.offset;
@@ -1804,8 +1844,16 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
           assert.match(step[6], /看不到两层岩台.*停在城垛/, label);
         }
       }
+      if (id === 'grace-a2c2c02f23261a') {
+        assert.deepEqual(gap.footholds, [[10314.5291, 844.0451, 14048.111], start], label);
+        const step = walk.guide.steps.find(s => s[0] === i && s.at(-1) === '衔接');
+        assert.equal(step[4], gap.detail, label);
+        assert.match(step[5], /22\.6 米.*直接跳下会坠亡/, label);
+        assert.match(step[6], /看不清中间的岩台.*停在崖顶/, label);
+        assert(walk.guide.steps.some(s => s[0] === 1 && /联机雾墙.*结束多人联机/.test(s[5])), label);
+      }
       const hint = movement.steps[i][3];
-      if (hint || movement.singleLanding) {
+      if (hint || movement.singleLanding || movement === forlorn) {
         const transfer = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
         if (hint) assert.match(transfer[4], hint, label);
         else assert.equal(transfer[4], gap.detail, label);

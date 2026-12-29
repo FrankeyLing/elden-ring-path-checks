@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {graceNetwork} from '@elden-ring-path/program/journey';
+import {boundaryCounts, recordBoundary} from './跨区.mjs';
 import {openTrial} from '../../辅助/试装.mjs';
 
 const [pack, pin, output] = process.argv.slice(2);
@@ -21,7 +22,7 @@ for (const {id, kind, layer} of terrain.tiles) {
   if (kind === 'outside') continue;
   const counts = () => ({solid: 0, overland: 0, outdoorSolid: 0, outdoorOverland: 0});
   scenes.set(id, {layer, name: terrain.passages?.names[id], graces: 0, previews: 0,
-    incoming: counts(), outgoing: counts()});
+    incoming: counts(), outgoing: counts(), boundary: boundaryCounts()});
 }
 for (const [, a, b] of terrain.passages?.links ?? []) {
   for (const [tile] of [a, b]) {
@@ -64,7 +65,7 @@ function choices(id, reverse, group) {
     if (result.costs.has(other.id) || result.conditional.has(other.id)) solid.add(other.id);
     else if (result.guided?.has(other.id) || preview.has(other.id)) guided.add(other.id);
   }
-  return {solid, guided, preview, counts: {ready, solid: solid.size, overland: solid.size + guided.size}};
+  return {solid, guided, preview, ready: result.costs, counts: {ready, solid: solid.size, overland: solid.size + guided.size}};
 }
 
 const entries = [];
@@ -73,18 +74,28 @@ for (const [layer, group] of groups) {
   for (const {id, name, area} of group) {
     const tile = tileOf(id);
     assert(kinds.has(tile), id);
-    if (scenes.has(tile)) scenes.get(tile).graces++;
+    const scene = scenes.get(tile);
+    const boundary = scene && boundaryCounts();
+    if (scene) scene.graces++;
     const reverse = choices(id, true, group);
+    const outbound = forward.get(id);
     for (const [other, result] of forward) {
+      assert.equal(reverse.ready.has(other), result.ready.has(id), other + ' → ' + id);
       assert.equal(reverse.solid.has(other), result.solid.has(id), other + ' → ' + id);
       assert.equal(reverse.guided.has(other), result.guided.has(id), other + ' → ' + id);
       assert.equal(reverse.preview.has(other), result.preview.has(id), other + ' → ' + id);
       if (reverse.solid.has(other) || reverse.guided.has(other)) {
         recordCrossing(tileOf(other), tile, reverse.solid.has(other));
       }
+      if (!scene) continue;
+      const adjacent = tileOf(other);
+      // Underground scenes share a plane without an outdoor sheet.
+      // 地底各区位于同一位面，统计通往其他区的路线。
+      if (kinds.get(tile) === 'below' ? adjacent === tile : kinds.get(adjacent) !== 'outside') continue;
+      recordBoundary(boundary, scene.boundary, other, reverse, outbound);
     }
     entries.push({id, name, area, layer, tile, kind: kinds.get(tile),
-      incoming: reverse.counts, outgoing: forward.get(id).counts});
+      incoming: reverse.counts, outgoing: outbound.counts, boundary});
   }
 }
 
