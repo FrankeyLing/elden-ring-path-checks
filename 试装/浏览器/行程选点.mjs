@@ -241,7 +241,8 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 71) ? [120, 113, 233]
+    const outgoing = hasMixedRoutes(version, 74) ? [120, 115, 235]
+      : hasMixedRoutes(version, 71) ? [120, 113, 233]
       : hasMixedRoutes(version, 70) ? [120, 110, 230]
       : hasMixedRoutes(version, 69) ? [120, 101, 221]
       : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
