@@ -385,6 +385,7 @@ const retiredMouths = new Set(['walk-6b9da60c021a11', 'walk-43bd9bc9d351fa', 'wa
 const valleySurvey = {
   ...battlefieldSurvey,
   tool: '1.0.0-alpha.58',
+  terrain: 'e3afe7e14557d030efd0e88f694f9519b99af252e4fe8191901a023c430e0867',
   edges: 117, directions: 145, approaches: 139, turns: 22, joins: 35,
   notices: [92, '52c467da05dc404a7d600b471c2353d96469c53a69bb6fb11bc333d582dce2ad'],
   complete: '0e8a3958d011f4c40f2a80d386584d23f4335a58e95afb87756b9da67264f7b8',
@@ -1432,7 +1433,16 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     if (link.kind === 'native_transfer') {
       const span = Math.hypot(start[0] - end[0], start[2] - end[2]);
       if (approval.horizontal !== undefined) assert(Math.abs(span - approval.horizontal) <= .005, label);
-      else assert(link.rise < 0 && !link.reverse && span > 0, label);
+      else {
+        assert(link.rise !== 0 && !link.reverse && span > 0, label);
+        // The Azur approach includes one measured upward hop.
+        // 亚兹勒的接近路线含一处实测向上跳跃。
+        if (link.rise > 0) {
+          assert.equal(id, 'grace-6262269c99231a', label);
+          assert.equal(link.rise, 0.8006, label);
+          assert(Math.abs(span - 2.3273) < .001, label);
+        }
+      }
       assert.match(gap.detail, /跳/, label);
     } else if (link.kind === 'ladder') {
       assert.match(gap.detail, link.rise > 0 ? /梯子向上/ : /梯子向下/, label);
@@ -1449,6 +1459,18 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         assert.match(gap.detail, /踏板.*平台.*开关/, label);
         assert.equal(Math.abs(link.rise), 288.8092, label);
         assert(Math.abs(span - 18.421) < .001, label);
+      } else if (gap.mechanism?.kind === 'towerLift') {
+        // The East Altus tower lift crosses two map frames.
+        // 东亚坛神授塔升降机跨两张地图，按登记的高差和基准差核对。
+        assert.match(gap.detail, /拉杆.*踏板/, label);
+        assert.equal(Math.abs(link.rise), 111.9799, label);
+        assert.equal(Math.abs(link.offsetY), 1085.5, label);
+      } else if (gap.mechanism?.kind === 'lift') {
+        // The shaded castle lift uses a lever and a central pressure plate.
+        // 日荫城升降机由井口拉杆呼梯、平台中央机关启动。
+        assert.match(gap.detail, /拉杆.*机关/, label);
+        assert.equal(Math.abs(link.rise), 20.0236, label);
+        assert(Math.abs(span - 8.4122) < .005, label);
       } else {
         assert.equal(gap.mechanism?.kind, 'dynasty', label);
         assert.match(gap.detail, /拉杆.*踏板/, label);
@@ -1476,7 +1498,10 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
       } else if (link.kind === 'encounter_gate' && mechanism === 'gate' && span > 2) {
         // The batch digest pins each movement. Check the wide arch and arena independently.
         // 每段位移已经过整批摘要核对。此处分别复核宽门洞与战场边界。
-        if (gap.detail.includes('罗蕾塔')) assert(Math.abs(span - 2.0968) < .001, label);
+        if (gap.detail.includes('城主大厅')) {
+          assert.match(gap.detail, /雾墙已消失/, label);
+          assert(Math.abs(span - 3.0167) < .001, label);
+        } else if (gap.detail.includes('罗蕾塔')) assert(Math.abs(span - 2.0968) < .001, label);
         else {
           assert.match(gap.detail, /穿过没有雾墙的门洞/, label);
           assert(Math.abs(span - 2.0351) < .001, label);

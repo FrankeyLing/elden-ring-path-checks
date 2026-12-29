@@ -64,6 +64,18 @@ const battlefieldMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.59': {
+    ...battlefieldMeasurements,
+    registry: '6e82f8da980b9e79418a211a340d253dccf0d16965c2ff91bd513ae43c1e05f5',
+    jumps: new Set([...battlefieldMeasurements.jumps,
+      'grace-6262269c99231a', 'grace-fb9e56b9dc7522', 'grace-77c0908fbb9f73']),
+    sills: [...battlefieldMeasurements.sills,
+      {room: 'm41_01_00_00', field: 'm61', shift: [12928, 0, 11136], span: [240, 97, 120]},
+      {room: 'm43_00_00_00', field: 'm61', shift: [11904, 0, 11392], span: [40, 0, -160]}],
+    shifts: [89, 'c8f0ad35a048db50ece605e07c974847ab8b08217f6b583744aae0e84dc222fd'],
+    traces: [275, 'b2a182d162fda422521f13b8e6b113281239486a2bf01d717c6d572f2d149277'],
+    passages: [275, '3acd752c57d6043b42e85bc77068068a4f2624756338fdfd0194f92b5dc13ec8'],
+  },
   '1.0.0-alpha.58': {
     ...battlefieldMeasurements,
     registry: 'eb8f2972c7d4d0c6687ac71b4cd27c80e49948757c5f23083f33e4ede1957f29',
