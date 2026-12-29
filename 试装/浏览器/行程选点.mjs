@@ -120,6 +120,29 @@ export async function verifyItinerary(open, url, report, capture) {
   await page.close();
 }
 
+// The shortcut gate matters only on the way up to the library.
+// 从讨论室上行到大书库才需核对近路门。
+export async function verifyAcademy(open, url, report) {
+  const page = await open({width: 390, height: 844});
+  const library = 'grace_raya_lucaria_grand_library';
+  const parlor = 'grace_debate_parlor';
+  const panel = page.locator('#page');
+  for (const [from, to] of [[parlor, library], [library, parlor]]) {
+    await page.goto(url + '?page=graces&destination=' + to);
+    await panel.locator('[data-action="served"]').click();
+    await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    const row = panel.locator('[data-action="origin"][data-id="' + from + '"]');
+    const text = await row.innerText();
+    assert.match(text, /蕾娜菈/);
+    assert.match(text, /红狼/);
+    assert.equal(text.includes('近路门'), from === parlor);
+    assert(text.includes(from === parlor ? '直达需确认 · 3 项' : '直达需确认 · 2 项'));
+    assert(await row.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  report.cases.push('academy-gates');
+  await page.close();
+}
+
 export async function verifyCastle(open, url, report, capture) {
   const page = await open({width: 390, height: 844});
   const hill = 'grace_altus_plateau_main_erdtree_gazing_hill';
