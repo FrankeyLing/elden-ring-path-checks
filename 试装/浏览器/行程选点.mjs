@@ -294,7 +294,10 @@ async function checkEntranceTrail(page, landmark, gold) {
   const show = page.getByRole('button', {name: '查看路线 · ' + landmark});
   await show.waitFor();
   const original = page.url();
-  const camera = () => page.locator('.erm-map img').evaluate(img => img.style.transform);
+  // A preceding locator may have closed before the map paints its restored camera.
+  // 定位按钮先恢复，地图在下一帧才还原视野。以完成绘制后的底图为准。
+  const camera = () => page.locator('.erm-map img').evaluate(img => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(img.style.transform)))));
   const before = await camera();
   await show.click();
   const back = page.getByRole('button', {name: '返回行程地图'});
