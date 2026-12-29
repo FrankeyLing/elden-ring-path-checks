@@ -122,17 +122,36 @@ const manorMeasurements = {
   passages: [340, '59fe661fb8de28bd8301c0e2622faa54bae8de9337d0162db460378b2948dc43'],
 };
 
+const descentMeasurements = {
+  ...manorMeasurements,
+  registry: '6cc05c605d665d6877507f0afc059b27e0f5a9493c08e1325d4dab03961f0f98',
+  // Only the altar threshold supports return travel. The beams and shaft lead down.
+  // 只有祭坛后的门槛可以往返。木梁和井道都只允许向下通行。
+  crags: [...manorMeasurements.crags, ['grace-32d6d85f614335', 0]],
+  jumps: new Set([...manorMeasurements.jumps, 'grace-32d6d85f614335']),
+  traces: [343, '3aba082a0a79b0ee0dc622cd631fa38485db420a476a6f050640b674c04a69c4'],
+  passages: [343, '0d37fe222c1d5e425d22f43294c1ac27460da7366a9fee58f7ed1823fde0fc75'],
+};
+
 const measurements = {
-  '1.0.0-alpha.63': {
-    ...manorMeasurements,
-    registry: '6cc05c605d665d6877507f0afc059b27e0f5a9493c08e1325d4dab03961f0f98',
-    // Only the altar threshold supports return travel. The beams and shaft lead down.
-    // 只有祭坛后的门槛可以往返。木梁和井道都只允许向下通行。
-    crags: [...manorMeasurements.crags, ['grace-32d6d85f614335', 0]],
-    jumps: new Set([...manorMeasurements.jumps, 'grace-32d6d85f614335']),
-    traces: [343, '3aba082a0a79b0ee0dc622cd631fa38485db420a476a6f050640b674c04a69c4'],
-    passages: [343, '0d37fe222c1d5e425d22f43294c1ac27460da7366a9fee58f7ed1823fde0fc75'],
+  '1.0.0-alpha.64': {
+    ...descentMeasurements,
+    registry: '5eac0c790a30909accd185e17c0cbde6909f1754f7571f5da8dc9d5df7232b29',
+    crags: [...descentMeasurements.crags,
+      ['grace-0ba474605cce82', 2, 3, 4], ['grace-828623b64b3257', 2], ['grace-3bd19a5779c44b', 2, 3, 5]],
+    jumps: new Set([...descentMeasurements.jumps,
+      'grace-0ba474605cce82', 'grace-2dec7740edfc10', 'grace-3bd19a5779c44b', 'grace-48ecf920d48e4f',
+      'grace-494730aab532fa', 'grace-828623b64b3257', 'grace-c76fdddfd2612e']),
+    sills: [...descentMeasurements.sills,
+      {room: 'm32_01_00_00', field: 'm60', shift: [10880, 0, 9600], span: [2000, 834, -29000]},
+      {room: 'm31_02_00_00', field: 'm60', shift: [10880, 0, 8576], span: [861, 149, 246]},
+      {room: 'm32_00_00_00', field: 'm60', shift: [11136, 0, 8576], span: [267, -253, 900]},
+      {room: 'm31_17_00_00', field: 'm60', shift: [11136, 0, 10112], span: [41250, 8171, 0]}],
+    shifts: [117, '594dae4bb8ea5682c1237527221ce3ae6b54d95bf77bad73100c7b81a6abeb98'],
+    traces: [363, '121ed760761a9908dc4be537beb414d403f1d59cdc9bd8ba7adce4aac9cb043a'],
+    passages: [363, 'f2fc712c7b975edc9cb5f025148c5a423b7b8b5d8adb288dc59a739d74fab012'],
   },
+  '1.0.0-alpha.63': descentMeasurements,
   '1.0.0-alpha.62': manorMeasurements,
   '1.0.0-alpha.61': rampartMeasurements,
   '1.0.0-alpha.60': mineMeasurements,

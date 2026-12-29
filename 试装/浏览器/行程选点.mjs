@@ -157,7 +157,18 @@ export async function verifyCastle(open, url, report, capture) {
     await action('served').click();
     await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
     const version = await page.locator('html').getAttribute('data-program');
-    const direct = destination === gate && hasMixedRoutes(version, 62);
+    const returnWalk = hasMixedRoutes(version, 64);
+    const direct = returnWalk || (destination === gate && hasMixedRoutes(version, 62));
+    if (returnWalk) {
+      // Survey each direction separately. The return uses two rock shelves.
+      // 两个方向的实线长度不同，返程要经过两层岩台。
+      const other = destination === gate ? wall : gate;
+      const meters = destination === gate ? 259 : 232;
+      assert.equal(await from(other).locator('.distance').innerText(), '步行 ' + meters + ' 米');
+      assert.equal(await action('origin').count(), 2);
+      assert.match(await panel.getByRole('status').textContent(), /可步行 1 处 · 需确认条件 1 处/);
+      if (destination === wall) assert.match(await from(hall).innerText(), /步行前需确认通行条件/);
+    }
     if (destination === gate) {
       await from(hall).waitFor();
       if (direct) {
@@ -182,10 +193,58 @@ export async function verifyCastle(open, url, report, capture) {
     } else await shortcut.click();
     await from(hill).waitFor();
     assert.match(await from(hill).innerText(), /分段走法/);
+    if (returnWalk) {
+      assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
+      assert.equal(await action('origin').count(), 183);
+      assert.match(await panel.getByRole('status').textContent(), /全程步行 2 处 · 分段走法 181 处，其中 50 处需确认条件/);
+    }
     assert.equal(new URL(page.url()).searchParams.get('destination'), destination);
     assert.equal(await action('served').getAttribute('aria-pressed'), 'false');
   }
   report.cases.push('castle-origins');
+  const version = await page.locator('html').getAttribute('data-program');
+  await page.close();
+  if (hasMixedRoutes(version, 64)) await verifyGuidedPreview(open, url, report);
+}
+
+// A gated lift can replace a written section without erasing the rest of a mixed trip.
+// 升降机换成带开门条件的实线后，起点和终点列表仍应保留余下的分段走法。
+async function verifyGuidedPreview(open, url, report) {
+  const page = await open({width: 390, height: 844});
+  const grave = 'grace_limgrave_stranded_graveyard_stranded_graveyard';
+  const fork = 'grace_altus_highway_junction';
+  const panel = page.locator('#page');
+  const status = panel.getByRole('status');
+  for (const reverse of [false, true]) {
+    const query = reverse ? {destination: fork} : {from: grave};
+    const action = reverse ? 'origin' : 'end';
+    const id = reverse ? grave : fork;
+    const row = panel.locator('[data-action="' + action + '"][data-id="' + id + '"]');
+    await page.goto(url + '?' + new URLSearchParams({page: 'graces', ...query}));
+    await panel.locator('[data-action="served"]').click();
+    await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    assert.equal(await row.count(), 0);
+    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), reverse ? 40 : 119);
+    if (reverse) await panel.locator('[data-action="overland"]').click();
+    else await panel.locator('.guide-alternative').filter({hasText: '查看分段走法 · 87 处'}).click();
+    await panel.locator('[data-action="overland"][aria-pressed="true"]').waitFor();
+    assert.equal(await row.locator('.distance').innerText(), '分段走法 · 需确认通行条件');
+    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), reverse ? 180 : 206);
+    assert.match(await status.textContent(), reverse ? /全程步行 40 处 · 分段走法 140 处，其中 49 处需确认条件/
+      : /全程步行 119 处 · 分段走法 87 处，其中 206 处需确认条件/);
+    await row.click();
+    const guide = panel.locator('.waypoints');
+    await guide.waitFor();
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get('from'), grave);
+    assert.equal(params.get('destination'), fork);
+    assert.equal(await guide.locator('.passage-summary').innerText(), '10 段可跟线走 · 1 段有实线和文字路标');
+    assert.equal(await guide.locator('.passage-condition').count(), 5);
+    assert.match(await guide.innerText(), /漂流墓地通往引导之始的石门/);
+    assert.match(await guide.innerText(), /迪可达斯符节/);
+    assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
+  }
+  report.cases.push('mixed-gate-pickers');
   await page.close();
 }
 
@@ -247,5 +306,35 @@ export async function verifyDescent(open, url, report) {
   await fog.filter({hasText: '确认当前没有多人联机'}).waitFor();
   assert.equal(await noble.count(), 0);
   report.cases.push('descent-confirmation');
+  const version = await page.locator('html').getAttribute('data-program');
+  if (hasMixedRoutes(version, 64)) {
+    // The seal and boss stay recorded. The fog belongs only to the selected trip.
+    // 入口解封和战胜记录可沿用。换起点后须重新核对联机雾墙。
+    const altar = 'grace_dragon_temple_altar';
+    const lift = 'grace_farum_dragon_temple_lift';
+    const side = 'grace_farum_dragon_temple_transept';
+    await page.goto(url + '?page=explore&from=' + altar + '&destination=' + lift);
+    const stone = seal('flag:13000570'), boss = seal('flag:13000850');
+    await stone.waitFor();
+    assert.match(await panel.innerText(), /两把石剑钥匙/);
+    await stone.click();
+    await stone.waitFor({state: 'detached'});
+    await boss.click();
+    await boss.waitFor({state: 'detached'});
+    await fog.click();
+    await panel.locator('[data-action="destination"]').waitFor();
+    await panel.locator('[data-action="graces"]').click();
+    await panel.locator('[data-action="served"]').click();
+    await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    const rows = panel.locator('[data-action="origin"]');
+    assert.equal(await rows.count(), 3);
+    assert.match(await panel.getByRole('status').textContent(), /共 3 处，已点亮 0 处 · 需确认条件 3 处/);
+    assert.equal(await rows.filter({hasText: /步行 \d+ 米/}).count(), 0);
+    await panel.locator('[data-action="origin"][data-id="' + side + '"]').click();
+    await fog.filter({hasText: '确认当前没有多人联机'}).waitFor();
+    assert.equal(await panel.locator('[data-action="seal"]').count(), 1);
+    assert.equal(new URL(page.url()).searchParams.get('from'), side);
+    report.cases.push('dragon-temple-reselection');
+  }
   await page.close();
 }

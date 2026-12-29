@@ -457,7 +457,72 @@ const manorSurvey = {
   ],
 };
 
+const supersededApproaches = new Set(['walk-1aa2431ce31592', 'walk-86432e313f2b5a', 'walk-8f2ae9e5881194', 'walk-9833811f268c0f']);
+
 const surveys = {
+  '1.0.0-alpha.64': {
+    ...manorSurvey,
+    tool: '1.0.0-alpha.63',
+    edges: 106, directions: 138, approaches: 149, landmarks: 8,
+    joins: 44, turns: 24,
+    notices: [144, '98fbbaeee1e61b6a29841707d93b787113e70dfcdd908a0a4b166e049d063ab9'],
+    complete: '0c441f86d0b1a365ccd180b52cdfd0f22423e88a9a82840aedbada0a8a2de6cb',
+    references: '8bc8a7243a28b5fb005f9fa03d522d1acb942a1c42638ffb5d36a8198beb3298',
+    restrictions: '5319e1807cd604e8d038923c573ab873437eaaa0f5108cc215c65265f6489035',
+    fragments: [
+      ...manorSurvey.fragments.filter(([id]) => !supersededApproaches.has(id)),
+      ['walk-19d620c9d3be42', {
+        from: 'grace_starscourge_radahn',
+        sha256: 'bb3b72250796f0cd6b1c9ad166efd94f7bf54377b661ccacc063e1e98858b5cc',
+        proof: 'f1e6eb6836e1894c2b4bfa46e611d5c60f7297a403282c8525654360e2787464',
+      }],
+      ['walk-6997a0317a5a9d', {
+        from: 'grace_caelid_highway_south',
+        sha256: '6db7b293bf16a01c9bf7a37dd1ee7e969d4cf1963eadc4a79927f01744665a42',
+        proof: '7a10478ff4b5a4281237c0447d49607b00362846760f075f6b6f582a2bd6ba31',
+      }],
+      ['walk-8c55a8544f4a7f', {
+        from: 'grace_caelid_main_war_dead_catacombs',
+        sha256: '53095d9fa5cd5ab029555c1033d94f2ea75fe66bf7e93777ff3467a91f809cc2',
+        proof: '1526272aa5d61001af9db197cbec78c231da848ad2bbe5e0c46d1681251ea7d2',
+      }],
+      ['walk-9b04ac95327069', {
+        from: 'grace_smoldering_wall',
+        sha256: 'c61c52b6bb196c2ba14bb12dab3562ad74880ae267dd8399c90ccc24a08b2b9f',
+        proof: '6be141d4d3fe8be9c6fe80cd4089c37e765a2464a7ad8461a0dfa9156cbe1101',
+      }],
+      ['walk-b2350d222d142d', {
+        from: 'grace_gravesite_plain_main_pillar_path_waypoint',
+        sha256: 'aab36b426501cb978eb434a9448b63eeb2ed62af6a6a1704ada1d8516f33320e',
+        proof: '64587c730fda44dacac381d5b06e5c47ea3470b17bf97e78d2e9b32bc74ec86b',
+      }],
+      ['walk-b2b02763816db7', {
+        from: 'grace_altus_plateau_main_perfumer_s_grotto',
+        sha256: '760c97e460b0dd867d79614fdb7ae2773ea5bf480a6a25893071e11ce8f8250d',
+        proof: '1ad5efde875920a5f1a81489ccbb53e44e76bd6508590a6d1e5bdea440527a07',
+      }],
+      ['walk-c880126be897a9', {
+        from: 'grace_gravesite_plain_main_dragon_s_pit',
+        sha256: '86d1dd9043c1774bc82c3d8658f591e18a5cccebcc916db010abc46f1c7aa2b1',
+        proof: '9c3af730c28097b911a551cf08c3babbdda7c96e7a317925a472b547c23c596c',
+      }],
+      ['walk-d1e26b74ce5e5e', {
+        from: 'grace_shadow_keep_church_district_entrance',
+        sha256: '62eff6791540860108437fbd4b54377284b9c6e814611f1610af6b7fa47b8b78',
+        proof: 'a9c97d2250a39db2d3ccfcad78baefca441f60f79037a652f432ced300960ea3',
+      }],
+      ['walk-e1aa8987a5dfed', {
+        from: 'grace_shadow_keep_sunken_chapel',
+        sha256: '5b032c709601e8400863f6a1fd5ecd867a4a0770120c50eb8a022fd04807f313',
+        proof: 'e4d292fd9bd5cc28a2b96bb303806f5ab59c92c85aeb71c4461cffeda03ca06e',
+      }],
+      ['walk-e880c44f61e7c6', {
+        from: 'grace_caelid_main_abandoned_cave',
+        sha256: '2fcff793c18530bb0242dd806127580d099842678c08343228aaecf1fd821e52',
+        proof: 'd8e17811806de262edfe0c5fbc5d55eea35f23ace10f008a46a034599a7dfc3c',
+      }],
+    ],
+  },
   '1.0.0-alpha.63': {
     ...manorSurvey,
     tool: '1.0.0-alpha.62',
