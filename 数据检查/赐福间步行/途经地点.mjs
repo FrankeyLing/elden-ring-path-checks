@@ -495,8 +495,8 @@ function checkSeals(graph, book, world, budget, version) {
     assert.match(book.notices[book.pairs[ruins][village]], /六处单向跳落.*14\.5 米.*下马.*补满生命/);
   }
   if (hasMixedRoutes(version, 38)) {
-    // The lift has two surveyed walks. Each drop has a landing only in the downhill direction.
-    // 升降机往返各有实测线路。两处跳落只核准了下行方向的落点。
+    // A mounted return has its own landings and never reverses a surveyed drop.
+    // 骑乘返程有独立的落脚点，不能反向使用下行轨迹。
     const well = 'grace_siofra_well_depths', bank = 'grace_siofra_river_bank';
     for (const [from, to, meters] of [[well, bank, 473], [bank, well, 474]]) {
       const id = book.pairs[from][to];
@@ -508,7 +508,14 @@ function checkSeals(graph, book, world, budget, version) {
       ['grace_ainsel_river_main_ainsel_river_sluice_gate', 'grace_ainsel_river_main_ainsel_river_downstream'],
     ]) {
       assert(directed.has(from + '>' + to) && !directed.has(to + '>' + from), from);
-      assert(!book.waypoints.directions.some(([a, b]) => a === to && b === from), to);
+      const reverse = book.waypoints.directions.filter(([a, b]) => a === to && b === from);
+      if (to === 'grace_rauh_ancient_ruins_base' && hasMixedRoutes(version, 77)) {
+        assert.equal(reverse.length, 1, to);
+        const [, , text, requirements, trails] = reverse[0];
+        assert.match(requirements.join(' '), /骑灵马.*四次二段跳/);
+        assert.match(text, /①.*②.*③.*④.*穆斯废墟/);
+        assert(trails?.before && trails.after, to);
+      } else assert.equal(reverse.length, 0, to);
     }
   }
   if (version !== '1.0.0-alpha.33') {
