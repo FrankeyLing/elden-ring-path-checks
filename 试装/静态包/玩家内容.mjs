@@ -928,6 +928,64 @@ const groundJoin = /两块地面.*通行/;
 // Match each action to the signed displacement between its two landings, in tenths of a millimetre.
 // 按万分之一米核对每个动作的起点到落点的有向位移。
 const movements = new Map([
+  // Check each descent in its surveyed direction, including the independent lift action.
+  // 逐一核对每处跳落的方向，并单独检查升降机动作。
+  ['grace-494730aab532fa', {floor: 'm12_03_00_00', singleLanding: true, steps: [
+    ['stone_steps', [1802, -94706, -32152], /向南俯视.*石台.*跳出约 3 米/],
+    ['native_transfer', [19935, -48462, 379], /向东跳出约 2 米.*树根中央/],
+    ['native_transfer', [5054, -58598, 15922], /向北稍偏东跳出约 2 米.*树根/],
+    ['native_transfer', [-18712, -46560, -13663], /朝西南跳出约 2 米.*短根/],
+    ['stone_steps', [-40363, -59098, -8275], /向西偏南.*助跑跳出约 4 米.*粗根/],
+    ['stone_steps', [-9868, -56711, -18814], /往南稍偏西跳出约 2 米.*石台/],
+    ['native_transfer', [6297, -55274, -14915], /向南稍偏东跳出约 2 米.*树根/],
+    ['stone_steps', [17321, -29944, -34922], /向东南助跑跳出约 4 米.*树根/],
+    ['stone_steps', [17981, -78143, -31537], /往东南跳出约 4 米.*第一块石台/],
+    ['stone_steps', [-38530, -56736, -50756], /西南.*第二块石台.*助跑.*6\.4 米/],
+    ['native_transfer', [-18308, -93088, 1326], /朝西跳出约 2 米.*树根/],
+    ['stone_steps', [18730, -55659, 6750], /东稍偏北跳出约 2 米.*粗根中央/],
+    ['stone_steps', [6820, -111579, -38700], /低约 11\.2 米.*南稍偏东跳约 3\.9 米/],
+    ['stone_steps', [-6670, -18299, 8750], /西北跳约 1\.1 米.*低约 1\.8 米的坡道/],
+  ]}],
+  ['grace-0e249de80982f8', {floor: 'm13_00_00_00', singleLanding: true, lifts: {3: ['乘升降机上行', /上层.*西南/, /井口外/]}, steps: [
+    ['stone_steps', [-16204, -37011, 1450], /窗沿.*向西小跳约 1\.6 米/],
+    ['stone_steps', [-6347, -13088, 10726], /西北侧的碎石台.*小跳约 1\.2 米/],
+    ['stone_steps', [2960, -14478, 16254], /向北偏东跳约 1\.7 米.*走廊入口/],
+    ['event_lift', [27079, 490000, 18006], /井口旁的拉杆.*升降机上行约 49 米/],
+  ]}],
+  ['grace-2dec7740edfc10', {floor: 'm13_00_00_00', singleLanding: true, steps: [
+    ['stone_steps', [-16204, -37011, 1450], /窗沿.*向西小跳约 1\.6 米/],
+    ['stone_steps', [-6347, -13088, 10726], /西北侧的碎石台.*小跳约 1\.2 米/],
+    ['stone_steps', [2960, -14478, 16254], /向北偏东跳约 1\.7 米.*走廊入口/],
+    ['native_transfer', [27545, -17175, -17906], /弧形石道.*向东南跳约 3\.3 米/],
+    ['native_transfer', [31682, -22170, 4803], /朝东跳约 3\.2 米.*石道/],
+    ['native_transfer', [4108, -14388, 19929], /向北跳约 2 米.*碎石台/],
+    ['native_transfer', [14005, -42153, -9870], /东南.*长台.*1\.7 米落下/],
+    ['stone_steps', [4514, 5223, 8496], /东北跳约 1 米.*门槛/],
+    ['stone_steps', [38092, 10418, -416], /石龙.*向东助跑跳约 3\.8 米.*斜台/],
+    ['stone_steps', [18490, -56623, -24130], /东南跳约 3 米.*低约 5\.7 米的斜屋面/],
+    ['stone_steps', [15160, -13129, -17710], /东南侧低约 1\.3 米的屋顶.*跳约 2\.3 米/],
+  ]}],
+  ['grace-5b98d2d871902d', {floor: 'm12_02_00_00', singleLanding: true, steps: [
+    ['stone_steps', [-22675, -71358, -38544], /斜屋顶.*西南助跑跳约 4\.5 米/],
+    ['stone_steps', [-11945, -34812, -17281], /低约 3\.5 米的窄石沿.*西南跳约 2 米/],
+    ['stone_steps', [-24730, -49934, 13655], /西北.*长阳台.*跳约 2\.8 米/],
+    ['stone_steps', [-19300, -30398, -6386], /朝西偏南跳约 2 米.*石台/],
+    ['stone_steps', [-21479, -32379, -41505], /圆顶.*助跑.*南偏西跳约 4\.7 米/],
+    ['stone_steps', [-17476, -62044, -51193], /南偏西.*助跑.*横跨约 5\.4 米/],
+    ['stone_steps', [13420, -4136, -14910], /朝东南跳约 2 米.*石沿/],
+    ['stone_steps', [8790, -40143, -6040], /向东南跳约 1\.1 米.*小平台/],
+    ['stone_steps', [12700, -15051, -5170], /东南跳约 1\.4 米.*低约 1\.5 米的长台/],
+    ['stone_steps', [11610, 299, -6900], /东南跳约 1\.4 米.*同样高的石台/],
+    ['stone_steps', [17010, -74922, -8040], /东偏南.*7\.5 米的石沿.*跳约 1\.9 米/],
+    ['stone_steps', [13240, -94300, -7400], /东南.*9\.4 米的街道.*跳约 1\.5 米/],
+  ]}],
+  // Descend from the inner gate, climb the courtyard ladder and jump via both rock shelves.
+  // 从内门下梯，爬上内院长梯，经两层岩台跳到城墙内侧。
+  ['grace-98da79042cea22', {floor: 'm60', continuousRelief: true, steps: [
+    ['ladder', [10508, -74743, 14], /梯顶.*攀爬提示.*向下约 7\.47 米/],
+    ['ladder', [9063, 119867, -4226], /梯底.*攀爬提示.*向上约 11\.99 米/],
+    ['stone_steps', [51761, -214761, -66676], /南稍偏东.*两米助跑.*4\.0 米.*1\.7 米.*第一层岩台.*站稳.*南偏东.*3\.3 米.*6\.7 米.*第二层岩台.*向东.*4\.1 米.*13\.1 米.*石地/],
+  ]}],
   // Fixed ladders alternate with one-way jumps from the outer wall and the damaged parapet.
   // 从城墙到内门，玩家依次经过三架固定梯子，途中有两处只能向下跳的缺口。
   ['grace-3dd26440e1a362', {floor: 'm60', continuousRelief: true, steps: [
@@ -1370,6 +1428,25 @@ const movements = new Map([
   ]}],
   ['grace-0ad26dac9f9b27', plazaThreshold(1, /没有雾墙.*往北穿过广场南门/)],
   ['grace-a9b96315f9efb1', plazaThreshold(-1, /没有雾墙.*往南穿过广场南门/)],
+  // Haligtree drops have a surveyed landing in the outbound direction only.
+  // 圣树的两处跳落只核实了去程落点。
+  ['grace-828623b64b3257', {floor: 'm15_00_00_00', continuousRelief: true, singleLanding: true, reversible: [2], steps: [
+    ['ladder', [9482, 210336, 3178], /梯底.*攀爬提示.*向上约 21\.03 米/],
+    ['stone_steps', [-16983, -44492, 28455], /西北跳约 3\.3 米.*低约 4\.4 米.*树枝/],
+    ['native_transfer', [-10537, -13723, 516], /西侧.*1\.1 米.*低约 1\.4 米/],
+  ]}],
+  ['grace-3bd19a5779c44b', {
+    floor: 'm15_00_00_00', continuousRelief: true, singleLanding: true, reversible: [2, 3, 5],
+    lifts: {0: ['乘升降机到教堂后方', /上层.*东北/, /下层拉杆.*停稳.*踏板/]},
+    steps: [
+      ['event_lift', [89500, 615038, 41498], /圣树底层.*升降机.*教堂后方.*拉杆/],
+      ['ladder', [5706, 325670, -8212], /梯底.*攀爬提示.*向上约 32\.57 米/],
+      ['native_transfer', [19957, -5151, -43462], /助跑.*东南.*4\.8 米.*低约 0\.5 米/],
+      ['native_transfer', [2964, 8355, -20448], /南跳约 2\.1 米.*高约 0\.8 米/],
+      ['stone_steps', [770, -33138, -36211], /南跳约 3\.6 米.*低约 3\.3 米.*树枝/],
+      ['native_transfer', [-187, 13519, -17113], /南跳约 1\.7 米.*高约 1\.4 米.*通道口/],
+    ],
+  }],
   [promenade, {floor: 'm15_00_00_00', singleLanding: true, steps: [
     ['stone_steps', [-6749, -4098, -5338], /西南.*轻跳.*四十厘米/],
     ['stone_steps', [28140, -129207, -39469], /东南.*短梯.*4\.85 米.*12\.9 米.*未经实机验证.*助跑.*向东南跳/],
@@ -1561,6 +1638,11 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         };
         assert.deepEqual(gap.footholds, [...(footholds[i] ?? []), start], label);
       }
+      if (id === 'grace-98da79042cea22') {
+        assert.deepEqual(gap.footholds, [
+          [10128.8677, 734.0789, 13943.6711], [10129.49, 727.353, 13940.44], start,
+        ], label);
+      }
       if (movement?.singleLanding) assert.equal(gap.footholds.length, 1, label);
     } else assert(!Object.hasOwn(gap, 'footholds'), label);
     const offset = approval.offsets?.[i] ?? approval.offset;
@@ -1573,6 +1655,14 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         const step = walk.guide.steps.find(s => s[0] === i && s.at(-1) === '衔接');
         assert.equal(step[4], gap.detail, label);
         if (i === 5) assert.match(step[6], /石板已经塌陷.*井沿停下/, label);
+      }
+      if (id === 'grace-98da79042cea22') {
+        const step = walk.guide.steps.find(s => s[0] === i && s.at(-1) === '衔接');
+        assert.equal(step[4], gap.detail, label);
+        if (i === 2) {
+          assert.match(step[5], /两层岩台.*直落地面会坠亡/, label);
+          assert.match(step[6], /看不到两层岩台.*停在城垛/, label);
+        }
       }
       const hint = movement.steps[i][3];
       if (hint || movement.singleLanding) {

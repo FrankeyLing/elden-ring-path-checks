@@ -40,6 +40,7 @@ export function laterGates(version) {
   if (hasMixedRoutes(version, 62)) added.push('flag:16000850', 'flag:16008540');
   if (hasMixedRoutes(version, 63)) added.push(
     'flag:35000504', 'frenzied-flame:floor-intact', 'flag:16008546', 'session:solo-play');
+  if (hasMixedRoutes(version, 64)) added.push('flag:1042368540', 'flag:13000570');
   return added;
 }
 
@@ -583,6 +584,12 @@ function checkSeals(graph, book, world, budget, version) {
     const sewer = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
     cases.push(['frenzied-flame:floor-intact', '石板', sewer + 'cathedral_of_the_forsaken',
       sewer + 'frenzied_flame_proscription', true, ['flag:35000504', 'flag:35000800']]);
+  }
+  if (hasMixedRoutes(version, 64)) {
+    cases.push(['flag:1042368540', '漂流墓地', 'grace_first_step',
+      'grace_limgrave_stranded_graveyard_stranded_graveyard']);
+    cases.push(['session:solo-play', '联机雾墙', 'grace_dragon_temple_altar',
+      'grace_farum_dragon_temple_lift', true, ['flag:13000570', 'flag:13000850']]);
   }
   for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);

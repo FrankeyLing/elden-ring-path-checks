@@ -56,14 +56,15 @@ function choices(id, reverse, group) {
   const result = graph.range(id, reverse, query);
   assert(result.complete, id);
   const solid = new Set(), guided = new Set();
+  const preview = result.guidedPreview ?? new Set();
   let ready = 0;
   for (const other of group) {
     if (other.id === id) continue;
     if (result.costs.has(other.id)) ready++;
     if (result.costs.has(other.id) || result.conditional.has(other.id)) solid.add(other.id);
-    else if (result.guided?.has(other.id)) guided.add(other.id);
+    else if (result.guided?.has(other.id) || preview.has(other.id)) guided.add(other.id);
   }
-  return {solid, guided, counts: {ready, solid: solid.size, overland: solid.size + guided.size}};
+  return {solid, guided, preview, counts: {ready, solid: solid.size, overland: solid.size + guided.size}};
 }
 
 const entries = [];
@@ -77,6 +78,7 @@ for (const [layer, group] of groups) {
     for (const [other, result] of forward) {
       assert.equal(reverse.solid.has(other), result.solid.has(id), other + ' → ' + id);
       assert.equal(reverse.guided.has(other), result.guided.has(id), other + ' → ' + id);
+      assert.equal(reverse.preview.has(other), result.preview.has(id), other + ' → ' + id);
       if (reverse.solid.has(other) || reverse.guided.has(other)) {
         recordCrossing(tileOf(other), tile, reverse.solid.has(other));
       }
