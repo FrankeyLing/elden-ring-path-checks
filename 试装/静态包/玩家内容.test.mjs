@@ -3,7 +3,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
-  checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkPickupDirections, revisedStorehouseGuide,
+  checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
@@ -40,6 +40,59 @@ test('战场直达指引必须保留原落脚点和击杀条件，机关切换�
   for (const [a, b] of rows)
     assert.throws(() => checkTurns(rows, graces, [{before: [[a, b]], after: []}]), /Adjacent bearings/);
   assert.equal(approvedApproaches({programVersion: '1.0.0-alpha.75'}).size, 91);
+});
+
+test('直达指引会按行走顺序保留每一段的条件，同一条件只列一次', () => {
+  const graces = Object.fromEntries(['a', 'b', 'c'].map(id => [id, [id, '', '', ['M10', 1, 2]]]));
+  const before = {routeId: 'arena', point: 10}, after = {routeId: 'woods', point: 58};
+  const drop = '途中有单向落差', gate = '南门已开', foot = '林内须步行';
+  const count = conditions => checkTurns([
+    ['a', 'b', '下到战场', [drop, gate], {before}],
+    ['b', 'c', '穿过南门', [gate, foot], {after}],
+    ['a', 'c', '经过战场进入森林', conditions, {before, after}],
+  ], graces);
+  assert.equal(count([drop, gate, foot]), 0);
+  for (const wrong of [[gate, foot], [drop, gate], [foot, gate, drop], [drop, gate, gate, foot], [drop, gate, foot, '已休息']])
+    assert.throws(() => count(wrong), /Adjacent bearings/);
+});
+
+test('驱暗地下墓地只能下行，林中兽径和蝎河地下墓地的返程须沿用核准的落脚点', () => {
+  const old = approvedApproaches({programVersion: '1.0.0-alpha.77'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.78'});
+  const woods = 'grace_scadu_altus_abyssal_woods_', dark = 'grace_scadu_altus_main_darklight_catacombs';
+  const grave = woods + 'forsaken_graveyard', trail = woods + 'woodland_trail';
+  const cave = 'grace_shadow_realm_scorpion_river_catacombs', north = 'grace_land_of_the_tower_rauh_base_ravine_north';
+  const approach = (routeId, part, point) => ({routeId, part, point});
+  const arena = approach('walk-037c5ae302a6fb', 12, 10), slope = approach('walk-6188334625049b', 0, 58);
+  const lower = approach('walk-b5893d87c56c43', 0, 5), door = {...approach('walk-3e5bc1d11477a2', 0, 189), join: true};
+  assert.equal(current.size, 93);
+  assert.equal(current.get(slope.routeId).from, trail);
+  current.delete(slope.routeId);
+  assert.deepEqual(current, old);
+  const drop = '途中有单向落差。击败「拷问老者」约里后才能启用赐福。';
+  const gate = '须先解除战场南门的雾墙。谷底森林内无法骑乘灵马。';
+  const lift = '墓门已开启，入口升降机已启用。若入口出现联机雾墙，请先结束联机。';
+  const directions = [
+    [dark, grave, '击败「拷问老者」约里后往西南找赐福', [drop], {before: arena}],
+    [grave, trail, '击败「拷问老者」约里，穿过南门，向南偏西沿长坡下行', [gate], {after: slope}],
+    [trail, grave, '击败「拷问老者」约里后往北上坡，向东北穿过战场南门到荒废墓地', [gate], {before: slope}],
+    [dark, trail, '击败「拷问老者」约里后经荒废墓地穿过战场南门，向南偏西沿长坡下行到林中兽径', [drop, gate],
+      {before: arena, after: slope}],
+    [north, cave, '乘梯下行', [], {before: door, after: lower}],
+    [cave, north, '向西走约 1.4 米，向西短跳约 2.1 米到南侧的石台。拉杆后向北短跳上梯，上升约 35 米后向北短跳到上站。向西北上行约 26 米，落脚点尚未核实。',
+      [lift], {before: lower, after: door}],
+  ];
+  const check = rows => checkRiverBearings({pairs: {}, waypoints: {edges: [], directions: rows}});
+  check(directions);
+  for (const change of [
+    rows => rows.push([trail, dark]), rows => rows[3][3].pop(), rows => rows[1][3].pop(),
+    rows => rows[2][4].before = {...slope, point: 57}, rows => rows[5][3].pop(),
+    rows => rows[5][2] = rows[5][2].replace('上升', '下降'), rows => rows[5][4].after.join = false,
+  ]) {
+    const rows = structuredClone(directions);
+    change(rows);
+    assert.throws(() => check(rows), assert.AssertionError);
+  }
 });
 
 test('劳弗断桥改用上下桥面两段轨迹，毒沼往穆斯废墟的指引两端都接回实线', () => {
@@ -956,6 +1009,20 @@ test('The Coastal Cave exit climbs two ledges in sequence after the battle', () 
   assert.throws(() => check(link, cue + '骑马。'));
 });
 
+test('海岸洞窟的两条返程都要先跳到中间石阶，再向西南跳上坡顶', () => {
+  for (const id of ['grace-3463d8183ecc55', 'grace-dc87b370c1f5d4']) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise: 2.0366, meters: 0};
+    const text = '南偏东走 1.3 米。朝南偏西原地起跳，向前移 1.5 米到中间石阶。站稳后向西南跳约 1 米到坡顶。';
+    const check = (edge, cue = text) =>
+      checkPassageStep(id, 0, edge, cue, [52.126, -5.6947, -28.7391], [51.2157, -3.6581, -31.9476]);
+    check(link);
+    assert.throws(() => check({...link, reverse: true}));
+    assert.throws(() => check({...link, rise: -link.rise}));
+    assert.throws(() => check(link, text.replace('中间石阶', '坡顶')));
+    assert.throws(() => check(link, text.replace('南偏西原地起跳', '南偏西助跑起跳')));
+  }
+});
+
 test('New notices must match the surveyed route and warning', async () => {
   for (const [programVersion, toolVersion, mismatch] of [
     ['1.0.0-alpha.33', '1.0.0-alpha.32', '1.0.0-alpha.31'],
@@ -972,6 +1039,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.78', '1.0.0-alpha.77', '1.0.0-alpha.76'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],

@@ -526,13 +526,15 @@ function checkSeals(graph, book, world, budget, version) {
     const tomb = 'grace_altus_plateau_main_auriza_side_tomb';
     for (const start of ['grace_outer_wall_battleground', 'grace_altus_plateau_capital_outskirts_hermit_merchants_shack'])
       cases.push(['flag:1045520500', '王城入口', start, tomb]);
-    for (const [end, starts] of [
-      ['grace_limgrave_main_coastal_cave', ['grace_church_elleh', 'grace_gatefront']],
+    // The climb out of Coastal Cave has its own tracks. Stillwater Cave remains one-way.
+    // 海岸洞窟的出洞路线单独登记，留水洞窟仍只允许入洞。
+    for (const [end, starts, exit = false] of [
+      ['grace_limgrave_main_coastal_cave', ['grace_church_elleh', 'grace_gatefront'], hasMixedRoutes(version, 78)],
       ['grace_liurnia_of_the_lakes_main_stillwater_cave',
         ['grace_liurnia_of_the_lakes_main_laskyar_ruins', 'grace_liurnia_of_the_lakes_main_liurnia_highway_south']],
     ]) for (const start of starts) {
       assert(directed.has(start + '>' + end));
-      assert(!directed.has(end + '>' + start));
+      assert.equal(directed.has(end + '>' + start), exit, end + ' → ' + start);
     }
   }
   if (hasMixedRoutes(version, 41))

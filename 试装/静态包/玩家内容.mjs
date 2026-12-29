@@ -938,7 +938,30 @@ const mountedSurvey = {
   },
 };
 
+const riverSurvey = {
+  ...mountedSurvey, tool: '1.0.0-alpha.77',
+  directions: 207, approaches: 272, joins: 118, turns: 68,
+  complete: 'e20542b587ebeec6ccf0547804d9fb960065f912968e5cf7f526aaf2456b7096',
+  notices: [159, 'e3972bfb2fdc82a6d93762df890fb7b6ee3662e3a4d829edbeb9fb911be453e1'],
+  fragments: [
+    ...mountedSurvey.fragments,
+    ['walk-6188334625049b', {
+      from: 'grace_scadu_altus_abyssal_woods_woodland_trail',
+      sha256: '08d5480c966ab7f26fcfb089b3e926515bd62bfe7cffce792e19c87d28961e92',
+      proof: 'ffaab64ffc7ede02aa6f405ef2a01d7329f584e2991e972fd7045e9c5098daf7',
+    }],
+  ],
+  verify(book) {
+    mountedSurvey.verify(book);
+    checkRiverBearings(book);
+    const cave = book.pairs.grace_limgrave_main_coastal_cave;
+    assert.equal(cave.grace_church_elleh, 'grace-3463d8183ecc55');
+    assert.equal(cave.grace_gatefront, 'grace-dc87b370c1f5d4');
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.78': riverSurvey,
   '1.0.0-alpha.77': mountedSurvey,
   '1.0.0-alpha.76': descentSurvey,
   '1.0.0-alpha.75': arenaSurvey,
@@ -1449,7 +1472,18 @@ const forlorn = {
     ['stone_steps', [1540, -19771, 39198], /往北分级下行.*下降约 2 米.*平地/],
   ],
 };
+// Both routes leave by the west beach. The two jumps land on different steps.
+// 两条返程都从西部海滩出洞。玩家先跳到中间石阶，站稳后才能跳上坡顶。
+const beachExit = {
+  floors: ['m31_15_00_00', 'm31_15_00_00', 'm60'],
+  steps: [
+    ['stone_steps', [-9103, 20366, -32085], /南偏东.*1\.3 米.*南偏西原地起跳.*1\.5 米.*中间石阶.*站稳.*西南跳约 1 米.*坡顶/],
+    ['map_edge', [-244, 15, -488], /朝南偏西走出洞口.*西部海滩/, null, [10624, 0, 9344]],
+  ],
+};
 const movements = new Map([
+  ['grace-3463d8183ecc55', beachExit],
+  ['grace-dc87b370c1f5d4', beachExit],
   ['grace-4131fd612d7094', {floor: 'm18_00_00_00', singleLanding: true, steps: [
     ['stone_steps', [-32400, -58463, 16200], /西北.*5\.8 米的岩台.*3\.6 米/],
     ['stone_steps', [-9000, -102539, 30600], /北偏西.*10\.3 米的石地.*3\.2 米/],
@@ -2274,6 +2308,9 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
       if (movement === forlorn) {
         assert.deepEqual(gap.footholds, [[-49, 1251.20416, 52.9], [-48.7, 1249.28712, 55.4], start], label);
       }
+      if (movement === beachExit) {
+        assert.deepEqual(gap.footholds, [[52.5829, -5.6194, -29.9934], [52.0528, -4.549, -31.4499], start], label);
+      }
       if (movement?.singleLanding) assert.equal(gap.footholds.length, 1, label);
     } else assert(!Object.hasOwn(gap, 'footholds'), label);
     const offset = approval.offsets?.[i] ?? approval.offset;
@@ -2313,10 +2350,14 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         assert(walk.guide.steps.some(s => s[0] === 1 && /联机雾墙.*结束多人联机/.test(s[5])), label);
       }
       const hint = movement.steps[i][3];
-      if (hint || movement.singleLanding || movement === forlorn) {
+      if (hint || movement.singleLanding || movement === forlorn || movement === beachExit) {
         const transfer = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
         if (hint) assert.match(transfer[4], hint, label);
         else assert.equal(transfer[4], gap.detail, label);
+        if (movement === beachExit && i === 0) {
+          assert.match(transfer[3], /分两次跳/, label);
+          assert.match(transfer[6], /滑回坡底.*回到亮线尽头.*中间石阶/, label);
+        }
         if (id === tunnel && i === 0) {
           assert.match(transfer[5], /下层出口朝南.*树根/, label);
           assert.match(transfer[6], /没有平台.*拉动拉杆/, label);
@@ -2935,18 +2976,22 @@ export async function checkNotices(current, original, passages, review) {
 // Any simple path may take these two successive bearings, even between different sets of open gates.
 // 门禁变化可能改变选路，因此把所有不原路掉头的相邻方向一起检查。
 // A single written step costs less than two. Only skip the intermediate stop
-// if the direct instruction always covers the same two ends under the same conditions.
-// 若同一指引能在相同条件下覆盖两端，规划器会优先选它。机关可能改变走法时仍逐段核验。
+// when the direct instruction preserves both ends and all conditions in order.
+// 直达指引须保留两端落脚点，并按途经顺序列全通行条件。机关可能改变走法时须逐段核验。
 function alwaysDirect(first, second, visible, switches) {
   const [a, b, , requirements, entry] = first;
   const [, c, , onward, exit] = second;
+  // The detour planner excludes all conditional directions. Never skip a mixed pair.
+  // 绕行时规划器会剔除附带条件的指引。若两段中只有一段带条件，就保留逐段检查。
   if (!entry?.before || !exit?.after || entry.after || exit.before ||
       entry.before.throughText || exit.after.throughText ||
-      !isDeepStrictEqual(requirements, onward)) return false;
+      !Array.isArray(requirements) || !Array.isArray(onward) ||
+      Boolean(requirements.length) !== Boolean(onward.length)) return false;
+  const combined = [...new Set([...requirements, ...onward])];
   if (switches.some(rule => [...rule.before, ...rule.after].some(([from, to]) =>
     (from === a && (to === b || to === c)) || (from === b && to === c)))) return false;
   return visible.some(([from, to, , conditions, trails]) => from === a && to === c &&
-    isDeepStrictEqual(conditions, requirements) &&
+    isDeepStrictEqual(conditions, combined) &&
     isDeepStrictEqual(trails, {before: entry.before, after: exit.after}));
 }
 
@@ -3131,7 +3176,7 @@ function checkBearing({pairs, waypoints}, from, to, conditions, cue, approach, l
   const [, , text, warnings, trails] = rows[0];
   assert.deepEqual(warnings, conditions, to);
   assert.match(text, cue, to);
-  const stop = trail => [trail?.routeId, trail?.part, trail?.point];
+  const stop = trail => trail && [trail.routeId, trail.part, trail.point];
   assert.deepEqual(stop(trails?.before), approach, from);
   assert.deepEqual(stop(trails?.after), landing, to);
   return trails;
@@ -3142,7 +3187,8 @@ function checkOneWayBearing(book, from, to, requirement, cue, approach, landing)
   assert(!pairs[to]?.[from], to);
   assert(!directions.some(([a, b]) => a === to && b === from), to);
   assert(!edges.some(([a, b]) => a === to && b === from || a === from && b === to), to);
-  checkBearing(book, from, to, [requirement], cue, approach, landing);
+  const conditions = Array.isArray(requirement) ? requirement : [requirement];
+  return checkBearing(book, from, to, conditions, cue, approach, landing);
 }
 
 export function checkMountainBearings(book) {
@@ -3216,6 +3262,32 @@ export function checkMountedBearings(book) {
     ['walk-d8abae4436dc6c', 0, 54], ['walk-4131e1119c6e94', 0, 113]);
   assert(!book.pairs[west]?.[east]);
   assert(!book.waypoints.directions.some(([a, b]) => a === west && b === east));
+}
+
+// The forest has a return to the graveyard. The preceding catacomb descent is one-way.
+// 玩家能沿林中兽径返回荒废墓地，但驱暗地下墓地内有单向落差。
+export function checkRiverBearings(book) {
+  const woods = 'grace_scadu_altus_abyssal_woods_';
+  const grave = woods + 'forsaken_graveyard', trail = woods + 'woodland_trail';
+  const darklight = 'grace_scadu_altus_main_darklight_catacombs';
+  const drop = '途中有单向落差。击败「拷问老者」约里后才能启用赐福。';
+  const gate = '须先解除战场南门的雾墙。谷底森林内无法骑乘灵马。';
+  const arena = ['walk-037c5ae302a6fb', 12, 10], slope = ['walk-6188334625049b', 0, 58];
+  const enter = checkOneWayBearing(book, darklight, grave, drop, /击败「拷问老者」约里.*西南找赐福/, arena);
+  const out = checkBearing(book, grave, trail, [gate], /击败「拷问老者」约里.*南门.*南偏西.*长坡下行/, undefined, slope);
+  const back = checkBearing(book, trail, grave, [gate], /击败「拷问老者」约里.*北上坡.*东北.*战场南门.*荒废墓地/, slope);
+  assert.deepEqual(back.before, out.after);
+  const direct = checkOneWayBearing(book, darklight, trail, [drop, gate],
+    /击败「拷问老者」约里.*荒废墓地.*战场南门.*南偏西.*长坡下行.*林中兽径/, arena, slope);
+  assert.deepEqual(direct, {before: enter.before, after: out.after});
+
+  const scorpion = 'grace_shadow_realm_scorpion_river_catacombs', north = 'grace_land_of_the_tower_rauh_base_ravine_north';
+  const exit = checkBearing(book, scorpion, north, ['墓门已开启，入口升降机已启用。若入口出现联机雾墙，请先结束联机。'],
+    /向西走约 1\.4 米.*向西短跳约 2\.1 米.*南侧的石台.*拉杆.*向北短跳上梯.*上升约 35 米.*向北短跳到上站.*西北上行约 26 米.*落脚点尚未核实/,
+    ['walk-b5893d87c56c43', 0, 5], ['walk-3e5bc1d11477a2', 0, 189]);
+  const entry = book.waypoints.directions.find(([a, b]) => a === north && b === scorpion)?.[4];
+  assert.deepEqual(entry, {before: exit.after, after: exit.before});
+  assert.equal(exit.after.join, true);
 }
 
 // Check the approach and the landing in travel order. Only the landing gets a new junction.

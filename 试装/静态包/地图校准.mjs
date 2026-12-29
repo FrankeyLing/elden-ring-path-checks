@@ -203,6 +203,13 @@ const mountainMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.78': {
+    ...mountainMeasurements,
+    registry: '92f3b3ab511e28abd79eb489e5bd7086e82b84d850bb1d2e413cb12256fa8b88',
+    shifts: [123, '5d5b4c6cd02864fa59065e631949963c40e9911b1d9a4fc60d18f7a048b3b554'],
+    traces: [379, '5e10ba374db6842da000d0af2552a11f8237424604a58b0da1858e61876d0e9e'],
+    passages: [379, '12c694a31a9676f4dc9281379304d2b62f1e08c1c559d1c22898fb2f6e4ad270'],
+  },
   '1.0.0-alpha.77': {
     ...mountainMeasurements,
     registry: '8f7e32a91865d23ab74455e4a5d2197deea675b0e2921fdfb184d86e244ad63a',

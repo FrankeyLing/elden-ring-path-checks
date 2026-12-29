@@ -9,6 +9,7 @@ import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
 import {bridgeGates, checkTravel, checkWaypoints, laterGates, shadowKeepGate} from './途经地点.mjs';
 import {cave, caveReference, tripsFor} from './龙墓洞窟.mjs';
+import {checkExits} from './洞口与升降机.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -333,6 +334,7 @@ async function verify(world, fulfilled) {
   }
   let waypoints;
   if (book.waypoints) {
+    if (hasMixedRoutes(programVersion, 78)) await checkExits({edition, graph, book, budget, world, fulfilled});
     waypoints = checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion});
     const site = byGrace.get(cave.to).find(s => s.id === cave.site);
     const ref = caveReference(programVersion);

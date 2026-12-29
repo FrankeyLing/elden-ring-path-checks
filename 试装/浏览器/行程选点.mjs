@@ -201,7 +201,8 @@ export async function verifyCastle(open, url, report, capture) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
       // The two capital starts checked below are counted separately.
       // 下方单独核对王城的两个起点，汇总时再把它们计入分段走法和待确认条件。
-      const [guided, pending] = hasMixedRoutes(version, 76) ? [210, 75]
+      const [guided, pending] = hasMixedRoutes(version, 78) ? [211, 75]
+        : hasMixedRoutes(version, 76) ? [210, 75]
         : hasMixedRoutes(version, 75) ? [209, 74]
         : hasMixedRoutes(version, 71) ? [208, 73]
         : hasMixedRoutes(version, 70) ? [205, 71]
@@ -251,7 +252,8 @@ async function verifyGuidedPreview(open, url, report, version) {
       : hasMixedRoutes(version, 70) ? [120, 110, 230]
       : hasMixedRoutes(version, 69) ? [120, 101, 221]
       : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 76) ? [44, 170, 77]
+    const incoming = hasMixedRoutes(version, 78) ? [44, 171, 77]
+      : hasMixedRoutes(version, 76) ? [44, 170, 77]
       : hasMixedRoutes(version, 75) ? [43, 170, 76]
       : hasMixedRoutes(version, 71) ? [43, 169, 75]
       : hasMixedRoutes(version, 70) ? [43, 166, 73]
@@ -288,7 +290,63 @@ async function verifyGuidedPreview(open, url, report, version) {
     assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
   }
   report.cases.push('mixed-gate-pickers');
+  if (hasMixedRoutes(version, 78)) await verifyExitChoices(page, url, report);
   await page.close();
+}
+
+// A new exit may add an origin without creating a reverse walk or bypassing a boss.
+// 出口可以增加可选起点，检查器也要核对反向通行限制和沿途首领条件。
+async function verifyExitChoices(page, url, report) {
+  const coast = 'grace_limgrave_main_coastal_cave';
+  const island = 'grace_limgrave_main_church_of_dragon_communion';
+  const church = 'grace_church_elleh';
+  const panel = page.locator('#page');
+  const row = (action, id) => panel.locator('[data-action="' + action + '"][data-id="' + id + '"]');
+  async function filter(key, action, count) {
+    await panel.locator('[data-action="' + key + '"][aria-pressed]').click();
+    await panel.locator('[data-action="' + key + '"][aria-pressed="true"]').waitFor();
+    assert.equal(await panel.locator('[data-action="' + action + '"]').count(), count);
+  }
+  await page.goto(url + '?page=graces&from=' + coast);
+  await filter('served', 'end', 120);
+  assert.match(await panel.getByRole('status').innerText(), /可步行 52 处 · 需确认条件 68 处/);
+  assert.match(await row('end', island).innerText(), /击败两名亚人首领/);
+  assert.equal(await row('end', 'grace_gatefront').locator('.distance').innerText(), '步行 1146 米');
+  assert.equal(await row('end', church).locator('.distance').innerText(), '步行 834 米');
+  await row('end', church).click();
+  await row('destination', church).click();
+  await panel.locator('[data-action="step"]').first().waitFor();
+  assert.match(await panel.innerText(), /分两次跳上洞口的岩坡[\s\S]*落到中间石阶[\s\S]*走出海岸洞窟/);
+  await page.goto(url + '?page=graces&destination=' + coast);
+  await filter('served', 'origin', 115);
+  assert.equal(await row('origin', church).locator('.distance').innerText(), '步行 817 米');
+  assert.equal(await row('origin', island).count(), 0);
+  report.cases.push('coastal-exit');
+
+  // Verify each written leg from the list where the player selects it.
+  // 从起点或终点列表进入分段走法，选中后核对文字提示和行进方向。
+  const trail = 'grace_scadu_altus_abyssal_woods_woodland_trail';
+  const forest = 'grace_scadu_altus_abyssal_woods_forsaken_graveyard';
+  const catacombs = 'grace_scadu_altus_main_darklight_catacombs';
+  await page.goto(url + '?page=graces&destination=' + trail);
+  await filter('served', 'origin', 3);
+  for (const id of [forest, catacombs]) assert.equal(await row('origin', id).count(), 0);
+  await filter('overland', 'origin', 8);
+  for (const id of [forest, catacombs]) assert.match(await row('origin', id).innerText(), /分段走法/);
+  const guide = panel.locator('.waypoints');
+  await row('origin', catacombs).click();
+  assert.match(await guide.locator('.directions').innerText(), /击败「拷问老者」约里.*荒废墓地.*战场南门.*林中兽径/s);
+  assert.match(await guide.innerText(), /须先解除战场南门的雾墙。谷底森林内无法骑乘灵马/);
+  const scorpion = 'grace_shadow_realm_scorpion_river_catacombs';
+  const ravine = 'grace_land_of_the_tower_rauh_base_ravine_north';
+  await page.goto(url + '?page=graces&from=' + scorpion);
+  await filter('served', 'end', 0);
+  await filter('overland', 'end', 88);
+  assert.match(await panel.getByRole('status').innerText(), /分段走法 88 处，其中 52 处需确认条件/);
+  await row('end', ravine).click();
+  assert.match(await guide.locator('.directions').innerText(), /上升约 35 米.*门槛处的落脚点尚未核实/s);
+  assert.match(await guide.innerText(), /墓门已开启，入口升降机已启用/);
+  report.cases.push('forest-origins', 'scorpion-exit');
 }
 
 // Stop at the measured entrance. The portal must not add a line to the far side.

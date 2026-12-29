@@ -12,7 +12,9 @@
 
 The reader checks the three approaches to the Fire Giant against the defeat condition. It verifies that the direct crossing retains both chain endpoints. The reader checks the endpoint and direction of all 112 pickup junctions. The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.77` 配套使用制作工具 `1.0.0-alpha.76`。完整回读会核对 400 个实线路段、203 个方向的文字指引和 266 处实线引用。检查器会逐段核对 92 段独立轨迹，并校验 117 处允许转向取物的接点。每处接点都必须保留原有通行条件。检查器会核对保藏库六楼的机关与珍珠龙徽护符＋３领取记录的对应关系，防止升起标本后继续推荐从一楼经标本上四楼的旧路。检查器也会核对护符的三楼地名、机关条件和拾取提示。检查器会逐一核对保藏库内区通往七楼的落点，并核实巨人墓碑西侧的灵马二段跳要求和前往巨人火焰大锅的战场条件。直达大锅的指引必须保留经过战场时相同的两处落脚点和击杀条件。其他精选指引必须与存档逐字节一致。检查器会核对洞窟出入口的通行条件，并检查红狮子城的入城指引有没有被误用于返程。
+程序包 `1.0.0-alpha.78` 配套使用制作工具 `1.0.0-alpha.77`。完整回读会核对 402 个实线路段、207 个方向的文字指引和 272 处实线引用。检查器会逐段核对 93 段独立轨迹，并校验 118 处允许转向取物的接点。每处接点都必须保留原有通行条件。检查器会核对保藏库六楼的机关与珍珠龙徽护符＋３领取记录的对应关系，防止升起标本后继续推荐从一楼经标本上四楼的旧路。检查器也会核对护符的三楼地名、机关条件和拾取提示。检查器会逐一核对保藏库内区通往七楼的落点，并核实巨人墓碑西侧的灵马二段跳要求和前往巨人火焰大锅的战场条件。直达大锅的指引必须保留经过战场时相同的两处落脚点和击杀条件。其他精选指引必须与存档逐字节一致。检查器会核对洞窟出入口的通行条件，并检查红狮子城的入城指引有没有被误用于返程。
+
+检查器会按经过各段的顺序核对直达指引的通行条件，并将重复条件合并。例如，从驱暗地下墓地经荒废墓地前往林中兽径时，直达指引必须保留单向落差、击败约里、解除南门雾墙和林内禁骑的提示。返回荒废墓地的指引不能带玩家逆行穿过驱暗地下墓地。检查器也会核对蝎河地下墓地出洞时的乘梯方向，以及海岸洞窟两条返程中连续两跳的落脚点。
 
 从格密尔火山第九休息站前往移送罪人之路时，玩家会在岔路先向西北上坡，再转向南下坡。检查器会核对岔路的接线位置和坡向，并检查密道返程的符节要求及王城下井的开门顺序。
 
