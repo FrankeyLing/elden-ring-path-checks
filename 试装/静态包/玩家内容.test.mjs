@@ -3,9 +3,50 @@ import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
-  revisedStorehouseGuide,
+  checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
+
+test('五段取物交点各自保留出发侧轨迹，并在指引结束后接上单段实线', () => {
+  const old = approvedApproaches({programVersion: '1.0.0-alpha.72'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.73'});
+  assert.equal(old.size, 79);
+  assert.equal(current.size, 84);
+  for (const [id, record] of old) assert.deepEqual(current.get(id), record, id);
+  const row = (from, routeId, part, point, id, end, text) => {
+    assert(!old.has(id));
+    return [from, current.get(id).from, text, [], {
+      before: {routeId, part, point}, after: {routeId: id, part: 0, point: end, join: true},
+    }];
+  };
+  const directions = [
+    row('grace_stormhill_shack', 'walk-c662dbe437e6e6', 0, 51, 'walk-565efaa8f10079', 120,
+      '从断桥尽头逐级落到崖边小路，向西南上坡，向东上坡再转向南，经过罗亚果实后绕开狼群。'),
+    row('grace_liurnia_of_the_lakes_main_ravine_veiled_village', 'walk-9256d487a5d63b', 2, 2, 'walk-b3035fa5744a65', 62,
+      '爬第三架梯子，穿过有毒雾陷阱的石室，乘升降机上楼，从上层出口沿木阶往西穿过坑道。'),
+    row('grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite', 'walk-05e809cf314125', 1, 8, 'walk-c674b8b77907f6', 43,
+      '下爬约 45 米到商人营地，沿第三架梯子下到天然石桥，从桥北端绕过较低的岩阶，到南端接回实线。'),
+    row('grace_avenue_balcony', 'walk-76fdb3a40aa94c', 0, 8, 'walk-8cbf40fb74e9ce', 8,
+      '从龙翼下方的水井下去，打开井底的铁门，推开木门，沿长梯下去，避开恶兆之子往东北走。'),
+    row('grace_impassable_greatbridge', 'walk-6cad73b151920a', 4, 16, 'walk-cda5ad692da5bd', 54,
+      '在蝙蝠旁跳上窄台，助跑约 4 米跳上岩坡，穿过墓地，爬长梯，再沿第二架梯子下到院内。'),
+  ];
+  checkPickupDirections(directions);
+  for (const index of directions.keys()) {
+    for (const change of [
+      item => { item[2] = '按原路返回。'; },
+      item => { item[4].before.part++; },
+      item => { item[4].before.point++; },
+      item => { item[4].after.point++; },
+      item => { item[4].after.routeId = item[4].before.routeId; },
+      item => { delete item[4].after.join; },
+    ]) {
+      const copy = structuredClone(directions);
+      change(copy[index]);
+      assert.throws(() => checkPickupDirections(copy), assert.AssertionError);
+    }
+  }
+});
 
 test('保藏库护符指引只校准机关条件与三楼拾取提示', () => {
   const guide = {
@@ -726,6 +767,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.73', '1.0.0-alpha.72', '1.0.0-alpha.71'],
     ['1.0.0-alpha.72', '1.0.0-alpha.71', '1.0.0-alpha.70'],
     ['1.0.0-alpha.71', '1.0.0-alpha.70', '1.0.0-alpha.69'],
     ['1.0.0-alpha.70', '1.0.0-alpha.69', '1.0.0-alpha.68'],

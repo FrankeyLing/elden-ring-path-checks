@@ -771,17 +771,60 @@ const caveSurvey = {
   },
 };
 
+const storehouseSurvey = {
+  ...caveSurvey,
+  tool: '1.0.0-alpha.71',
+  directions: 186, approaches: 235, joins: 54,
+  complete: '8f25b0e83b11a4d1195dd1f06973e8b3de9fef197f87750488fc8203ca5d9ab8',
+  verify(book) {
+    caveSurvey.verify(book);
+    checkStorehouseSwitch(book.waypoints, book.catalog);
+  },
+};
+
+// Each fragment starts at the destination grace and stops before the first transfer.
+// 每段实线从目的地赐福起算，止于第一次换层或跨越之前。
+const pickupLandings = new Map([
+  ['walk-565efaa8f10079', {
+    from: 'grace_lake_facing_cliffs',
+    sha256: 'add8bd5aa81f779ad708f671bb76297268338ced7ac67649a1601ce783873ad7',
+    proof: 'bfdaa026f6adfdb2fc6b8babee146f6760501ab9d82e496131f43a6ab1b544e8',
+  }],
+  ['walk-b3035fa5744a65', {
+    from: 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_ruin_strewn_precipice',
+    sha256: 'a9b25640fb535492cb63e375d69bd92aee4001fe42289bcbea7a5e98b481e753',
+    proof: 'd44781e4bf6eee2fcf254e71ae78b69311a04ce4513ac6e12c1df9e314b7dd45',
+  }],
+  ['walk-c674b8b77907f6', {
+    from: 'grace_altus_plateau_mt_gelmir_first_mt_gelmir_campsite',
+    sha256: '37808bcc92a2b963205d90677ea6f621dfe8582e726e739a705b36a35637686b',
+    proof: '1675a90595b49983d46d04794a2d027797b4bbf873ccf2ad1014811d373657d1',
+  }],
+  ['walk-8cbf40fb74e9ce', {
+    from: 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside',
+    sha256: '234329105ff06c890a111f24edbc084860080dde20dca69a376152cae79a3745',
+    proof: '0aa6a149222b1ce128513d8048318cab6ba63bc482b9aec84feae152d4eeb55a',
+  }],
+  ['walk-cda5ad692da5bd', {
+    from: 'grace_chamber_outside_plaza',
+    sha256: 'd7b8f4150bf20859e51c218d9dc8c38ac760f629f97525a273e989dd4cc35f33',
+    proof: '93c6323b2725527a73e6abaf7fbb2dcf7e0788bfea875dd4e8dbbb052522fb84',
+  }],
+]);
+
 const surveys = {
-  '1.0.0-alpha.72': {
-    ...caveSurvey,
-    tool: '1.0.0-alpha.71',
-    directions: 186, approaches: 235, joins: 54,
-    complete: '8f25b0e83b11a4d1195dd1f06973e8b3de9fef197f87750488fc8203ca5d9ab8',
+  '1.0.0-alpha.73': {
+    ...storehouseSurvey,
+    tool: '1.0.0-alpha.72',
+    joins: 59,
+    complete: '61a88243e0d41360f409b58d7f26d924f7e29cc1cf5fe45c63439c036c8cbeab',
+    fragments: [...storehouseSurvey.fragments, ...pickupLandings],
     verify(book) {
-      caveSurvey.verify(book);
-      checkStorehouseSwitch(book.waypoints, book.catalog);
+      storehouseSurvey.verify({...book, gelmirDescent: 'walk-c674b8b77907f6'});
+      checkPickupDirections(book.waypoints.directions);
     },
   },
+  '1.0.0-alpha.72': storehouseSurvey,
   '1.0.0-alpha.71': caveSurvey,
   '1.0.0-alpha.70': passageSurvey,
   '1.0.0-alpha.69': cliffSurvey,
@@ -2900,6 +2943,31 @@ function checkTerminalBearings({pairs, waypoints}) {
   }
 }
 
+// Check the approach and the landing in travel order. Only the landing gets a new junction.
+// 按通行顺序核对指引前后的轨迹。新增的取物交点只能落在指引结束后接回的实线上。
+export function checkPickupDirections(directions) {
+  function check(from, approach, landing, text) {
+    const [id, point] = landing;
+    const to = pickupLandings.get(id).from;
+    const row = directions.find(([a, b]) => a === from && b === to);
+    assert(row?.[4]?.before && row[4].after, id);
+    const {before, after} = row[4];
+    assert.deepEqual([before.routeId, before.part, before.point], approach, from);
+    assert.deepEqual([after.routeId, after.part, after.point, after.join], [id, 0, point, true], to);
+    assert.match(row[2], text, id);
+  }
+  check('grace_stormhill_shack', ['walk-c662dbe437e6e6', 0, 51], ['walk-565efaa8f10079', 120],
+    /断桥尽头.*逐级落到崖边小路.*西南上坡.*向东上坡.*转向南.*罗亚果实.*绕开狼群/);
+  check('grace_liurnia_of_the_lakes_main_ravine_veiled_village', ['walk-9256d487a5d63b', 2, 2], ['walk-b3035fa5744a65', 62],
+    /第三架梯子.*有毒雾陷阱.*乘升降机上楼.*上层出口.*木阶.*往西穿过坑道/);
+  check('grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite', ['walk-05e809cf314125', 1, 8], ['walk-c674b8b77907f6', 43],
+    /下爬约 45 米.*商人营地.*第三架梯子.*天然石桥.*桥北端.*较低的岩阶.*南端接回实线/);
+  check('grace_avenue_balcony', ['walk-76fdb3a40aa94c', 0, 8], ['walk-8cbf40fb74e9ce', 8],
+    /龙翼下方的水井.*井底的铁门.*推开木门.*长梯.*恶兆之子.*往东北走/);
+  check('grace_impassable_greatbridge', ['walk-6cad73b151920a', 4, 16], ['walk-cda5ad692da5bd', 54],
+    /蝙蝠.*窄台.*助跑约 4 米.*岩坡.*墓地.*长梯.*第二架梯子下到院内/);
+}
+
 // The Pearldrake Talisman +3 pickup confirms the lever for the current journey.
 // 本周目领取珍珠龙徽护符＋３后，巨人标本已经升起，原来上四楼的走法就会失效。
 export function checkStorehouseSwitch({directions, switches}, catalog) {
@@ -3008,7 +3076,7 @@ function checkPassageExits(directions) {
 
 // Check direction-specific landings separately from the legacy place-name graph.
 // 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
-function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}}) {
+function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}, gelmirDescent = 'walk-d6ac6e134dcb20'}) {
   const bearing = (a, b) => directions.find(([from, to]) => from === a && to === b);
   const stop = trail => [trail.routeId, trail.part, trail.point];
   const town = 'grace_land_of_the_tower_belurat_tower_settlement_';
@@ -3037,7 +3105,7 @@ function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}})
   const first = camp + 'first_mt_gelmir_campsite', ninth = camp + 'ninth_mt_gelmir_campsite';
   const up = bearing(first, ninth)[4], down = bearing(ninth, first)[4];
   assert.deepEqual(stop(up.before), ['walk-d6ac6e134dcb20', 1, 11]);
-  assert.deepEqual(stop(down.after), ['walk-d6ac6e134dcb20', 0, 43]);
+  assert.deepEqual(stop(down.after), [gelmirDescent, 0, 43]);
   assert.deepEqual(up.after, down.before);
 
   const bridge = camp + 'bridge_of_iniquity', bower = 'grace_altus_plateau_main_bower_of_bounty';
