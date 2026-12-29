@@ -216,8 +216,13 @@ function referenceTrips(version) {
   // Both the grace and the item share the same two approaches to the broken bridge.
   // 去赐福和去取物时都要画出断桥两侧的实线。
   return references.map(trip => {
+    if (hasMixedRoutes(version, 77) && trip.from === 'grace_rauh_ancient_ruins_base') {
+      return {...trip, complete: true, ends: ['毒沼南岸的矮石', '毒沼上方的岩台'],
+        drawing: {spans: 3, points: 407, rows: [0]}};
+    }
     if (hasMixedRoutes(version, 76) && trip.to === 'grace_rauh_viaduct_minor_tower') {
-      return {...trip, drawing: {spans: 3, points: 167, rows: [1]}};
+      return {...trip, ends: ['雕像岔路旁的大灵魂气流', '方形井口东南侧的石台'],
+        drawing: {spans: 3, points: 167, rows: [1]}};
     }
     if (trip.route?.from !== gate) return trip;
     const {spans, points, rows} = trip.drawing;
@@ -294,9 +299,7 @@ async function checkReference(page, url, trip) {
   assert.equal(await block.locator('.directions').count(), trip.drawing.rows.length);
   assert.equal(await page.locator('#page [data-action="destination"]').count(), 0);
   const result = await drawing(page, trip.drawing, trip.layer, trip.other ? 0 : trip.drawing.rows.length);
-  if (trip.to === 'grace_rauh_viaduct_minor_tower' && trip.drawing.rows.length) {
-    await checkEnds(page, block, 1, '雕像岔路旁的大灵魂气流', '方形井口东南侧的石台');
-  }
+  if (trip.ends) await checkEnds(page, block, trip.drawing.rows[0], ...trip.ends);
   if (trip.other) {
     // A manual choice must survive even when that layer has no marks.
     // 玩家手动切到没有路标的图层后，页面应保留玩家的选择。
@@ -305,7 +308,12 @@ async function checkReference(page, url, trip) {
     await page.selectOption('#layerSelect', trip.layer);
     await drawing(page, trip.drawing, trip.layer, 0);
   } else {
-    assert.equal(await block.locator('strong').first().innerText(), '途经地点参考');
+    const heading = await block.locator('strong').first().innerText();
+    assert.equal(heading, trip.complete ? '沿途走法 · 不用传送' : '途经地点参考');
+    if (trip.complete) {
+      assert.match(await block.innerText(), /四次二段跳.*尚未在游戏中实测/);
+      assert.match(await block.locator('.directions').innerText(), /5\.6 米[\s\S]+5\.8 米[\s\S]+5\.4 米[\s\S]+2\.5 米/);
+    }
     assert.equal(await block.locator('li').count(), 3);
     assert.equal(await block.locator('[data-action="waypoint"]:not(.gap-preview)').count(), 3);
     assert.equal(await block.locator('.gap-preview').count(), trip.drawing.rows.length);

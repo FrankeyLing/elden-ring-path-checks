@@ -3,7 +3,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
-  checkMerchantReturn, checkMountainBearings, checkPickupDirections, revisedStorehouseGuide,
+  checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
 } from './玩家内容.mjs';
 
@@ -40,6 +40,79 @@ test('战场直达指引必须保留原落脚点和击杀条件，机关切换�
   for (const [a, b] of rows)
     assert.throws(() => checkTurns(rows, graces, [{before: [[a, b]], after: []}]), /Adjacent bearings/);
   assert.equal(approvedApproaches({programVersion: '1.0.0-alpha.75'}).size, 91);
+});
+
+test('劳弗断桥改用上下桥面两段轨迹，毒沼往穆斯废墟的指引两端都接回实线', () => {
+  const previous = approvedApproaches({programVersion: '1.0.0-alpha.76'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.77'});
+  for (const id of ['walk-195ac4d8189dc2', 'walk-b35668b77b96cd']) {
+    assert(previous.delete(id));
+    assert(!current.has(id));
+  }
+  assert.equal(current.size, 92);
+  for (const [id, from] of [
+    ['walk-d8abae4436dc6c', 'grace_rauh_ancient_ruins_east'],
+    ['walk-4131e1119c6e94', 'grace_rauh_ancient_ruins_west'],
+    ['walk-67d55dec05458e', 'grace_rauh_ancient_ruins_base'],
+    ['walk-8acc64227fe054', 'grace_scadu_altus_moorth_ruins'],
+  ]) {
+    assert.equal(current.get(id)?.from, from);
+    current.delete(id);
+  }
+  assert.deepEqual(current, previous);
+});
+
+test('树根、灵魂气流和巨龙翼面的两端须按行进方向接续，单向跳落保留方向限制', () => {
+  const city = 'grace_deeproot_depths_main_the_nameless_eternal_city';
+  const roots = 'grace_deeproot_depths_main_across_the_roots';
+  const peak = 'grace_gravesite_plain_foot_of_the_jagged_peak_';
+  const foot = peak + 'foot_of_the_jagged_peak', altar = peak + 'grand_altar_of_dragon_communion';
+  const grave = 'grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave';
+  const lower = 'grace_rauh_ancient_ruins_base', moorth = 'grace_scadu_altus_moorth_ruins';
+  const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
+  const stop = (routeId, point, join) => ({routeId, part: 0, point, ...(join && {join})});
+  const south = stop('walk-826451d374546e', 35, true), north = stop('walk-23e0eec44f4176', 11);
+  const bridge = stop('walk-335e9865e8add2', 70, true), pool = stop('walk-e11992144dae17', 66, true);
+  const bank = stop('walk-2d7a4da22f02f0', 76), wing = stop('walk-4c424a3f7b0976', 26, true);
+  const ride = '要能召唤灵马托雷特，骑马跳过两条树根之间的缺口。';
+  const directions = [
+    [city, roots, '沿南侧粗根往东偏北走 3 米，再向东北骑灵马跳过 4 米，落在北侧树根上下马。', [ride],
+      {before: south, after: north}],
+    [roots, city, '骑灵马向西南跳约 4 米到南侧粗根，往西偏南走约 3 米，沿实线回到无名永恒之城。', [ride],
+      {before: north, after: south}],
+    [foot, altar, '过吊桥找灵魂气流，骑灵马往气流中心跳下。落地前不要下马。过石拱门到飞龙浅水区的南侧岔路。',
+      ['须骑乘灵马托雷特。下落位置按地形推算，尚未实走。看不清灵魂气流时请勿跳下。'], {before: bridge, after: pool}],
+    [altar, foot, '从飞龙浅水区走到吊桥下方的灵魂气流，骑灵马跃上东侧高地。',
+      ['须能骑乘灵马托雷特，并能使用吊桥下方的灵魂气流。'], {before: pool, after: bridge}],
+    [grave, altar, '在河岸向北跨过 1.5 米的缺口，沿翼面下方走 50 米。到窄台朝东跳上去，骑灵马向东二段跳到高约 2 米的翼面，转向南。',
+      ['须能骑乘灵马托雷特并使用二段跳。翼面的落脚处按地形推算，尚未实走。'], {before: bank, after: wing}],
+    [altar, grave, '从翼面西侧逐段下去，往西下到河岸，经过死亡仪式鸟。', [], {before: wing, after: bank}],
+    [lower, moorth, '站上矮石，向东北跳 5.6 米到高石顶。转向南跳 5.8 米到坡沿，朝南稍偏东跳 5.4 米到石壁脚下。向西南跳 2.5 米到岩台。跌回毒沼就重新起跳。',
+      ['请先结束多人联机，带上灵马哨笛和解毒物品。这里须骑灵马连续完成四次二段跳。起跳时机尚未在游戏中实测。'],
+      {before: stop('walk-67d55dec05458e', 144), after: stop('walk-8acc64227fe054', 215)}],
+    [east, west, '从上层桥面向西南走约 4 米，往右下方找低约 12 米的桥面。从右侧落到下层，再往西南接上实线。', [],
+      {before: stop('walk-d8abae4436dc6c', 54), after: stop('walk-4131e1119c6e94', 113)}],
+  ];
+  const book = {pairs: {[moorth]: {[lower]: 'grace-7d267deee6ca91'}}, waypoints: {directions}};
+  checkMountedBearings(book);
+  for (const change of [
+    rows => delete rows[0][4].before.join,
+    rows => rows[1][4].before = {...north, anchor: 'other'},
+    rows => rows[2][3].pop(),
+    rows => rows[3][4].after.point--,
+    rows => rows[4][2] = rows[4][2].replace('向东二段跳', '向西下坡'),
+    rows => rows[5][3].push(ride),
+    rows => rows[6][2] = rows[6][2].replace('5.4 米', '4 米'),
+    rows => rows[6][4].after.point--,
+    rows => rows[7][4].before.routeId = 'walk-b35668b77b96cd',
+    rows => rows.push([west, east]),
+  ]) {
+    const copy = structuredClone(book);
+    change(copy.waypoints.directions);
+    assert.throws(() => checkMountedBearings(copy), assert.AssertionError);
+  }
+  book.pairs[lower] = {[moorth]: 'grace-7d267deee6ca91'};
+  assert.throws(() => checkMountedBearings(book), assert.AssertionError);
 });
 
 test('方井改用取物轨迹后只移除原来两段局部轨迹，并新增神授塔下站轨迹', () => {
@@ -899,6 +972,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
     ['1.0.0-alpha.74', '1.0.0-alpha.73', '1.0.0-alpha.72'],

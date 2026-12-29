@@ -902,7 +902,44 @@ const descentSurvey = {
   },
 };
 
+// Replace the two old bridge fragments only in editions that include the new drop.
+// 新版断桥指引接到上下两层桥面，旧版继续使用原来的两段轨迹。
+const retiredBridgeTrails = new Set(['walk-195ac4d8189dc2', 'walk-b35668b77b96cd']);
+const mountedSurvey = {
+  ...descentSurvey, tool: '1.0.0-alpha.76',
+  directions: 203, approaches: 266, joins: 117, turns: 66,
+  complete: '042f855ab1cef9209ad485437d2a173050fbe821be489058ac33bfbf5275469b',
+  fragments: [
+    ...descentSurvey.fragments.filter(([id]) => !retiredBridgeTrails.has(id)),
+    ['walk-d8abae4436dc6c', {
+      from: 'grace_rauh_ancient_ruins_east',
+      sha256: '5f222fe7ab078e6713f248ea121bd134da9c34bab3f103b11ff2dc5398f5e1b6',
+      proof: '352285532176a07d243e3541e370991b1eac8e46a5c7b6faa63a33b85eb16657',
+    }],
+    ['walk-4131e1119c6e94', {
+      from: 'grace_rauh_ancient_ruins_west',
+      sha256: '6837b78622147aa0952d86ad849dbd52ef44802be0e6419e09377a6884bc28e5',
+      proof: '086b84c3212a13f9aae56c4d5723f2160125c5b007bf5cf3c7a657385fbb727a',
+    }],
+    ['walk-67d55dec05458e', {
+      from: 'grace_rauh_ancient_ruins_base',
+      sha256: '4963e889d8befb4f4f01db5d799a831b727ba379c9c17c3ae3083118e59df750',
+      proof: '7f971ad0e257374980d15057f2153274ecbfcb54e9dd912ca804b26c6e615559',
+    }],
+    ['walk-8acc64227fe054', {
+      from: 'grace_scadu_altus_moorth_ruins',
+      sha256: 'bcf99c9b079e65188a8d98357023edcf3b6cf5a754c0afdbc861ef0275334298',
+      proof: 'f003f1d00956fb9e522715b5cf8d1408ad5884d542e3c0948c87607fa4a174f4',
+    }],
+  ],
+  verify(book) {
+    descentSurvey.verify(book);
+    checkMountedBearings(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.77': mountedSurvey,
   '1.0.0-alpha.76': descentSurvey,
   '1.0.0-alpha.75': arenaSurvey,
   '1.0.0-alpha.74': mountainSurvey,
@@ -3097,6 +3134,7 @@ function checkBearing({pairs, waypoints}, from, to, conditions, cue, approach, l
   const stop = trail => [trail?.routeId, trail?.part, trail?.point];
   assert.deepEqual(stop(trails?.before), approach, from);
   assert.deepEqual(stop(trails?.after), landing, to);
+  return trails;
 }
 
 function checkOneWayBearing(book, from, to, requirement, cue, approach, landing) {
@@ -3131,6 +3169,53 @@ export function checkDescentBearings(book) {
     '跳向裂梁前请先确认梁还在原位。两处裂梁都会坍塌，落下后无法原路返回。',
     /第一根裂梁.*第一座升降笼上行.*卢恩弯弧.*窄沿.*第二根裂梁.*第二座升降笼.*斜跳进笼.*踏板下行.*东北斜跳.*地底赐福/,
     ['walk-f48b86fe046aa8', 10, 16], ['walk-2db61f4ea578a4', 0, 6]);
+}
+
+// The return uses the same survey anchors, but the action and its prerequisites can change.
+// 往返两次应在同一地点离开或接回实线。每个方向都要单独核对动作和条件。
+export function checkMountedBearings(book) {
+  const crossing = (from, to, start, end, forward, reverse) => {
+    const out = checkBearing(book, from, to, ...forward, start, end);
+    const back = checkBearing(book, to, from, ...reverse, end, start);
+    assert.deepEqual(back.before, out.after, to);
+    assert.deepEqual(back.after, out.before, from);
+    return [out.before.join, out.after.join];
+  };
+  const city = 'grace_deeproot_depths_main_the_nameless_eternal_city';
+  const roots = 'grace_deeproot_depths_main_across_the_roots';
+  const ride = ['要能召唤灵马托雷特，骑马跳过两条树根之间的缺口。'];
+  assert.deepEqual(crossing(city, roots, ['walk-826451d374546e', 0, 35], ['walk-23e0eec44f4176', 0, 11],
+    [ride, /南侧粗根.*东偏北.*3 米.*东北.*骑灵马.*4 米.*北侧树根.*下马/],
+    [ride, /灵马.*西南.*4 米.*南侧粗根.*西偏南.*3 米.*无名永恒之城/]), [true, undefined]);
+
+  const peak = 'grace_gravesite_plain_foot_of_the_jagged_peak_';
+  const altar = peak + 'grand_altar_of_dragon_communion';
+  const grave = 'grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave';
+  assert.deepEqual(crossing(peak + 'foot_of_the_jagged_peak', altar,
+    ['walk-335e9865e8add2', 0, 70], ['walk-e11992144dae17', 0, 66],
+    [['须骑乘灵马托雷特。下落位置按地形推算，尚未实走。看不清灵魂气流时请勿跳下。'],
+      /吊桥.*灵魂气流.*灵马.*气流中心跳下.*不要下马.*石拱门.*飞龙浅水区.*南侧岔路/],
+    [['须能骑乘灵马托雷特，并能使用吊桥下方的灵魂气流。'], /飞龙浅水区.*吊桥下方.*灵魂气流.*灵马.*跃上东侧高地/]),
+  [true, true]);
+  assert.deepEqual(crossing(grave, altar,
+    ['walk-2d7a4da22f02f0', 0, 76], ['walk-4c424a3f7b0976', 0, 26],
+    [['须能骑乘灵马托雷特并使用二段跳。翼面的落脚处按地形推算，尚未实走。'],
+      /河岸.*向北.*1\.5 米.*翼面下方.*50 米.*窄台.*朝东.*灵马.*向东二段跳.*2 米.*翼面.*转向南/],
+    [[], /翼面西侧.*逐段下去.*往西.*河岸.*死亡仪式鸟/]), [undefined, true]);
+
+  // The drop and the four mounted jumps are separate directions. Never reverse a drop.
+  // 从穆斯废墟往北是单向跳落。返程须骑灵马从侧面分四次登上岩台。
+  const lower = 'grace_rauh_ancient_ruins_base', moorth = 'grace_scadu_altus_moorth_ruins';
+  assert.equal(book.pairs[moorth]?.[lower], 'grace-7d267deee6ca91');
+  checkBearing(book, lower, moorth,
+    ['请先结束多人联机，带上灵马哨笛和解毒物品。这里须骑灵马连续完成四次二段跳。起跳时机尚未在游戏中实测。'],
+    /矮石.*东北.*5\.6 米.*高石顶.*转向南.*5\.8 米.*坡沿.*南稍偏东.*5\.4 米.*石壁脚下.*西南.*2\.5 米.*岩台.*跌回毒沼.*重新起跳/,
+    ['walk-67d55dec05458e', 0, 144], ['walk-8acc64227fe054', 0, 215]);
+  const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
+  checkBearing(book, east, west, [], /上层桥面.*西南.*4 米.*右下方.*12 米.*右侧落到下层.*西南.*实线/,
+    ['walk-d8abae4436dc6c', 0, 54], ['walk-4131e1119c6e94', 0, 113]);
+  assert(!book.pairs[west]?.[east]);
+  assert(!book.waypoints.directions.some(([a, b]) => a === west && b === east));
 }
 
 // Check the approach and the landing in travel order. Only the landing gets a new junction.
