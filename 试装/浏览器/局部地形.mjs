@@ -69,10 +69,19 @@ export async function verifyDoor(open, url, report, capture) {
     const before = entering ? 'paper' : 'survey', after = entering ? 'survey' : 'paper';
     await page.goto(url + '?' + new URLSearchParams({page: 'march', from, destination, section: step - 1}));
     await view(before);
+    // Editions 75 and 76 use the same route data. Check the installed map capability.
+    // 第 75 和第 76 版共用路线数据，按本次载入的地图功能检查入口。
+    const combined = await page.evaluate(async () => 'doorwayView' in await import('./player/map/passages.js'));
+    const joined = combined ? page.locator('.erm-map[data-doorways]') : null;
+    if (joined) {
+      await joined.waitFor();
+      await capture(page, entering ? 'wyndham-approach' : 'wyndham-exit');
+    }
     const initial = page.url(), position = await camera();
     for (const style of [after, before, after]) {
       await door.click();
       await view(style);
+      await joined?.waitFor();
       assert.equal(page.url(), initial);
       assert.equal(await camera(), position);
     }
