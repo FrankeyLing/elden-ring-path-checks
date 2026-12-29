@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {graceNetwork} from '@elden-ring-path/program/journey';
 import {changedApproaches} from './接续岔路.mjs';
 
 const start = {join: true, routeId: 'west', point: 8};
@@ -23,4 +24,21 @@ test('a missing endpoint on a retained direction must not hide a lost junction',
     {grace: 'gate', peer: 'cave', side: 'before', prior: start, current: undefined},
   ]);
   assert.deepEqual(changedApproaches([incoming], [structuredClone(incoming)]), []);
+});
+
+test('unchanged landmarks still recheck affected pickups in both directions', () => {
+  const version = {snapshotId: 'snapshot', rulesVersion: 'rules'};
+  const sites = new Map([['gate', ['flower', 'ore'].map(siteId => ({siteId, access: {routeId: siteId}}))]]);
+  const scope = restrictions => ({sites, network: graceNetwork({
+    ...version, schema: 1, routes: {}, pairs: {}, crater: {}, restrictions,
+  }, version, ['gate', 'cave'], null)});
+  const rows = [incoming, returning];
+  const delta = restrictions => changedApproaches(rows, rows, {before: scope({}), after: scope(restrictions)})
+    .map(({grace, side, sites}) => [grace, side, [...sites]]);
+  const both = ids => [['gate', 'before', ids], ['gate', 'after', ids]];
+  assert.deepEqual(delta({gates: {west: ['flag:13000800']}}), both(['flower', 'ore']));
+  assert.deepEqual(delta({terrain: {flower: 'intact'}}), both(['flower']));
+  assert.deepEqual(delta({oneWay: ['ore']}), both(['ore']));
+  assert.deepEqual(delta({thresholds: {ore: [['flag:13000800', 2, 1]]}}), both(['ore']));
+  assert.deepEqual(delta({oneWay: ['elsewhere']}), []);
 });
