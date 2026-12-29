@@ -550,7 +550,8 @@ function checkSeals(graph, book, world, budget, version) {
     }
     cases.push(
       [preAsh, '王城尚未化灰', 'grace_elden_throne', 'grace_queens_bedchamber', false, ['flag:11000501']],
-      [preAsh, '王城尚未化灰', royal + 'fortified_manor_first_floor', royal + 'divine_bridge', true],
+      [preAsh, '王城尚未化灰', royal + 'fortified_manor_first_floor', royal + 'divine_bridge',
+        !hasMixedRoutes(version, 76), [], ['flag:11000546', 'flag:11000600', preAsh]],
       [blackBlade, '玛利喀斯', 'grace_ashen_elden_throne', 'grace_ashen_queens_bedchamber', false, ['flag:11050800']],
       [blackBlade, '玛利喀斯', ash, 'grace_ashen_erdtree_sanctuary', false, ['flag:11050850']],
       [blackBlade, '玛利喀斯', ash, 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart'],

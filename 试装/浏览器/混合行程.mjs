@@ -216,6 +216,9 @@ function referenceTrips(version) {
   // Both the grace and the item share the same two approaches to the broken bridge.
   // 去赐福和去取物时都要画出断桥两侧的实线。
   return references.map(trip => {
+    if (hasMixedRoutes(version, 76) && trip.to === 'grace_rauh_viaduct_minor_tower') {
+      return {...trip, drawing: {spans: 3, points: 167, rows: [1]}};
+    }
     if (trip.route?.from !== gate) return trip;
     const {spans, points, rows} = trip.drawing;
     return {...trip, bridgeEnds: true, drawing: {spans: spans + 2, points: points + 173, rows}};
@@ -290,7 +293,10 @@ async function checkReference(page, url, trip) {
   assert.equal(await links.count(), Number(Boolean(trip.via)));
   assert.equal(await block.locator('.directions').count(), trip.drawing.rows.length);
   assert.equal(await page.locator('#page [data-action="destination"]').count(), 0);
-  const result = await drawing(page, trip.drawing, trip.layer, 0);
+  const result = await drawing(page, trip.drawing, trip.layer, trip.other ? 0 : trip.drawing.rows.length);
+  if (trip.to === 'grace_rauh_viaduct_minor_tower' && trip.drawing.rows.length) {
+    await checkEnds(page, block, 1, '雕像岔路旁的大灵魂气流', '方形井口东南侧的石台');
+  }
   if (trip.other) {
     // A manual choice must survive even when that layer has no marks.
     // 玩家手动切到没有路标的图层后，页面应保留玩家的选择。
@@ -301,7 +307,8 @@ async function checkReference(page, url, trip) {
   } else {
     assert.equal(await block.locator('strong').first().innerText(), '途经地点参考');
     assert.equal(await block.locator('li').count(), 3);
-    assert.equal(await block.locator('[data-action="waypoint"]').count(), 3);
+    assert.equal(await block.locator('[data-action="waypoint"]:not(.gap-preview)').count(), 3);
+    assert.equal(await block.locator('.gap-preview').count(), trip.drawing.rows.length);
     if (trip.via) {
       assert.match(await block.locator('.passage-summary').innerText(), /1 段可跟线走/);
       assert.equal(await links.getAttribute('data-from'), trip.via);
@@ -479,7 +486,7 @@ async function checkUnlockedView(page) {
 
 // Check each gap against the destination of that leg, including consecutive gaps.
 // 连续缺两段走法时，逐行核对提示中的下一处地点。
-async function checkUnverifiedLegs(open, url) {
+async function checkUnverifiedLegs(open, url, version) {
   const page = await open({width: 360, height: 780});
   try {
     const query = new URLSearchParams({page: 'explore', from: 'grace_church_of_bud',
@@ -487,12 +494,17 @@ async function checkUnverifiedLegs(open, url) {
     await page.goto(url + '?' + query);
     const block = page.locator('.waypoints');
     assert.equal(await block.locator('strong').first().innerText(), '途经地点参考');
-    assert.match(await block.locator('.passage-summary').innerText(), /2 段缺少走法/);
+    const gapNames = ['劳弗古遗迹（东方）'];
+    if (hasMixedRoutes(version, 76)) {
+      assert.match(await block.innerText(), /第一股灵魂气流/);
+    } else {
+      gapNames.push('高架桥的小塔');
+    }
+    const summary = await block.locator('.passage-summary').innerText();
+    assert.equal(summary.split(' · ').at(-1), gapNames.length + ' 段缺少走法');
     const rows = block.locator('li');
     const notes = rows.locator('.trail-note').filter({hasText: '走法未核实'});
-    assert.deepEqual(await notes.allTextContents(), [
-      '前往「劳弗古遗迹（东方）」的走法未核实。', '前往「高架桥的小塔」的走法未核实。',
-    ]);
+    assert.deepEqual(await notes.allTextContents(), gapNames.map(name => '前往「' + name + '」的走法未核实。'));
     assert.equal(await rows.last().locator('.trail-note').count(), 0);
     assert(await block.locator('[data-action="travel-walk"]').count() > 0);
   } finally {
@@ -577,7 +589,7 @@ async function checkStorehouse(open, url, detour) {
 
 export async function checkOverviews(open, url, version, webDigest) {
   if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74));
-  if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url);
+  if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url, version);
   const legacy = original(version, webDigest);
   const results = [];
   for (const trip of overviewTrips(version)) {
