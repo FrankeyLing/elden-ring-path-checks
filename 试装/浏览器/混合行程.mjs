@@ -103,6 +103,28 @@ const extended = new Map([
   [journey(others[0]), 2802], [journey(dense[0]), 2880], [journey(tunnel), 2686],
 ]);
 
+// Count vertices in travel order. Spiritcaller Cave reuses the same paths on the way
+// out, but the return instructions assume the seal has already been broken.
+// 按行进顺序核对每条实线的点数。唤灵洞窟往返共用轨迹，但出洞时应提示封印已经解除。
+const lake = 'grace_freezing_lake', spiritcaller = 'grace_mountaintops_main_spiritcallers_cave';
+const entrances = [
+  {from: lake, to: spiritcaller, names: ['结冰湖', '唤灵洞窟'], strokes: [92, 13],
+    ends: ['唤灵洞窟外的冰岸', '洞内斜坡中段'], instruction: /朝南进洞，沿斜坡下行约 16 米。.*在洞内斜坡中段接上实线。$/s,
+    conditions: [/首次进入.*两把石剑钥匙/, /尚未核实.*联机雾墙/]},
+  {from: spiritcaller, to: lake, names: ['唤灵洞窟', '结冰湖'], strokes: [13, 92],
+    ends: ['洞内斜坡中段', '唤灵洞窟外的冰岸'], instruction: /小恶魔像旁出洞/, conditions: [/洞口封印已解除/, /尚未核实.*联机雾墙/]},
+  {from: 'grace_caelid_sellia_hideaway', to: 'grace_church_of_plague',
+    names: ['瑟利亚隐藏洞窟', '腐败病教堂'], strokes: [22, 29], ends: ['洞内斜坡下半段', '大墓碑西南侧的斜坡'],
+    instruction: /向西南走出洞口.*在墓碑西南侧接上实线。$/s, conditions: [/幻影墙须已消失.*联机雾墙/, /落脚处尚未核实/]},
+  {from: 'grace_limgrave_weeping_peninsula_earthbore_cave', to: 'grace_limgrave_weeping_peninsula_south_of_the_lookout_tower',
+    names: ['垂穴洞窟', '监视塔的南方'], strokes: [2, 15], ends: ['中层岩台下的起跳处', '监视塔西北侧的下坡转弯处'],
+    instruction: /跳上中层岩台.*跳上入口通道.*在坡底转向东，在监视塔西北侧的下坡转弯处接上实线。$/s,
+    conditions: [/联机雾墙/, /两级岩台.*尚未核实/]},
+  {from: 'grace_impassable_greatbridge', to: 'grace_chamber_outside_plaza',
+    names: ['不破大桥', '广场前房间'], strokes: [53, 6, 12, 3, 17, 55], ends: ['红狮子城西南的蝙蝠崖', '城墙内侧的梯脚'],
+    instruction: /助跑.*长梯.*第二架梯子/s, conditions: [/拉塔恩祭典尚未开始.*祭典已经结束且.*侧门已开放/, /助跑越过断口/]},
+];
+
 function overviewTrips(version) {
   const cases = [...tripsFor(version), ...others, ...additional(version)];
   // Surveyed ends contribute 31 + 35 vertices to the rampart and 25 + 5 + 68 to the garden.
@@ -142,6 +164,12 @@ function overviewTrips(version) {
       to: 'grace_limgrave_weeping_peninsula_behind_the_castle',
       names: ['摩恩城（升降机前方）', '城堡后方'], outward: [0, 1], turn: true,
       drawing: {spans: 3, points: 42, rows: [0]}});
+  }
+  if (hasMixedRoutes(version, 71)) {
+    for (const trip of entrances) {
+      const points = trip.strokes.reduce((sum, n) => sum + n, 0);
+      trips.push({...trip, outward: [0, 1], drawing: {spans: trip.strokes.length, points, rows: [0]}});
+    }
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
@@ -232,7 +260,7 @@ export function observeLines() {
   globalThis.observedPaths = (includeActive = false) => includeActive ? {gold, dotted, active} : {gold, dotted};
 }
 
-async function drawing(page, reference, layer = 'M00', dashed = reference.rows.length) {
+async function drawing(page, reference, layer = 'M00', dashed = reference.rows.length, strokes) {
   await page.locator('.erm-map[data-plane="' + layer + '"] img').waitFor();
   if (reference.spans) await page.locator('#map[data-overview="ready"]').waitFor();
   const data = await page.evaluate(async () => {
@@ -240,9 +268,11 @@ async function drawing(page, reference, layer = 'M00', dashed = reference.rows.l
     const {gold, dotted} = globalThis.observedPaths();
     const pins = [...document.querySelectorAll('.erm-pin[data-kind="directions"]')];
     const rows = pins.map(pin => Number(pin.dataset.id.split(':')[1]));
-    return {spans: gold.length, points: gold.reduce((a, b) => a + b, 0), rows: rows.sort((a, b) => a - b), dotted};
+    return {gold, rows: rows.sort((a, b) => a - b), dotted};
   });
-  const {dotted, ...measured} = data;
+  const {gold, dotted, rows} = data;
+  if (strokes) assert.deepEqual(gold, strokes);
+  const measured = {spans: gold.length, points: gold.reduce((a, b) => a + b, 0), rows};
   assert.deepEqual(measured, reference);
   assert.deepEqual(dotted, Array(dashed).fill(2), 'Only located text legs on the same layer can have bearings');
   return measured;
@@ -497,6 +527,13 @@ export async function checkOverviews(open, url, version, webDigest) {
         assert.deepEqual([walks, texts.length], trip.outward);
         assert(texts.every(text => text.trim().length > 0));
         assert.match(await block.locator('.passage-text').innerText(), /虚线.*方向/);
+        if (trip.ends) {
+          await checkEnds(page, block, 0, ...trip.ends);
+          assert.match(texts[0], trip.instruction);
+          const conditions = await block.locator('.passage-condition').allInnerTexts();
+          assert.equal(conditions.length, trip.conditions.length);
+          trip.conditions.forEach((pattern, i) => assert.match(conditions[i], pattern));
+        }
         const measured = hasMixedRoutes(version, 56);
         if (trip.tower) {
           assert.match(texts.at(-1), /卡利亚颠倒像/);
@@ -547,7 +584,7 @@ export async function checkOverviews(open, url, version, webDigest) {
       }
       assert.equal(await panel.locator('[data-action="destination"]').count(), Number(!trip.gate && trip.outward === undefined));
       assert.equal(await panel.locator('[data-action="step"]').count(), 0);
-      results.push(await drawing(page, ref, trip.layer));
+      results.push(await drawing(page, ref, trip.layer, ref.rows.length, trip.strokes));
       if (trip.turn) await checkTurnZoom(page, block);
       if (trip.visit) {
         await visitDirections(page, block, ref.rows);

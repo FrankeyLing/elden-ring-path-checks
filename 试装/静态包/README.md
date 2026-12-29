@@ -10,7 +10,9 @@
 
 ## 赐福间步行
 
-程序包 `1.0.0-alpha.70` 配套使用制作工具 `1.0.0-alpha.69`。完整回读会核对 398 个实线路段、180 个方向的文字指引，以及文字指引两端共 223 段衔接轨迹。
+The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle.
+
+程序包 `1.0.0-alpha.71` 配套使用制作工具 `1.0.0-alpha.70`。完整回读会核对 398 个实线路段、185 个方向的文字指引，以及文字指引两端共 233 段衔接轨迹。检查器会核对洞窟出入口的通行条件，并检查红狮子城的入城指引有没有被误用于返程。
 
 从格密尔火山第九休息站前往移送罪人之路时，玩家会在岔路先向西北上坡，再转向南下坡。检查器会核对岔路的接线位置和坡向，并检查密道返程的符节要求及王城下井的开门顺序。
 

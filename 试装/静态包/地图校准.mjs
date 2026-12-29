@@ -184,11 +184,17 @@ const cliffMeasurements = {
   passages: [375, 'fae90118dcf99dc1f4ae711f1a9ee2b5bc4917c5615bd82283fd22f71c09e017'],
 };
 
+const passageMeasurements = {
+  ...cliffMeasurements,
+  registry: 'c9025d7b5caef56118c801569cfd909aeb5fe9e9ec156416fbb164ae15c37f28',
+};
+
 const measurements = {
-  '1.0.0-alpha.70': {
-    ...cliffMeasurements,
-    registry: 'c9025d7b5caef56118c801569cfd909aeb5fe9e9ec156416fbb164ae15c37f28',
+  '1.0.0-alpha.71': {
+    ...passageMeasurements,
+    registry: '442e6ece1686360aa26b46c7804ee6bce1b9ce8788308932ed0c41c68ff2079d',
   },
+  '1.0.0-alpha.70': passageMeasurements,
   '1.0.0-alpha.69': cliffMeasurements,
   '1.0.0-alpha.68': {
     ...capitalMeasurements,

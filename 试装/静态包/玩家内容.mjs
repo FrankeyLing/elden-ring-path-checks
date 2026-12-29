@@ -708,40 +708,70 @@ const cliffSurvey = {
   },
 };
 
+const passageSurvey = {
+  ...cliffSurvey,
+  tool: '1.0.0-alpha.69',
+  directions: 180, approaches: 223, turns: 52,
+  complete: '8e459e91d941fb18133ac142f2e7b7559d14e4af3895982c85dbe27df3843d4e',
+  fragments: [
+    ...cliffSurvey.fragments,
+    ['walk-5bf9b34465d47c', {
+      from: 'grace_altus_plateau_mt_gelmir_seethewater_river',
+      sha256: 'cccda47079c53a0e85ff83b8146dbc3d65b557db1f36cdb13d701319b3010070',
+      proof: '215b11b8e0658a163b216c22257ad13c666fc50fee74953eb427c382de3ecb3c',
+    }],
+    ['walk-73017f098d6728', {
+      from: 'grace_volcano_manor_main_abductor_virgin',
+      sha256: 'ddd89d0002ca123f7729fd4c3e4018e50da9c1d18766f0aac7363802fe3b593b',
+      proof: '51660d954a75bb8fb706ed7662452c0b39ce9c0eb0893f9fa2add0fb17b9c4d2',
+    }],
+    ['walk-7b442483fc35a3', {
+      from: 'grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite',
+      sha256: '57f38bd26b356775c2740101a3d7b2087ce95993b333211c9a570d2137ba2d84',
+      proof: '7f5a311d970883d1ba45cd2073704ca654274c2fa230bb44648e2b9674f57d69',
+    }],
+    ['walk-a10c45ab4623b4', {
+      from: 'grace_altus_plateau_mt_gelmir_bridge_of_iniquity',
+      sha256: '15a596efc44749cca04394b828b62d7d5d4b44338393a8040d690243092a4cf6',
+      proof: 'a0aac98e091b981d0d8bfd81e809358b0c101b2aa35ddb3f70c87512ed14e86d',
+    }],
+  ],
+  verify(book) {
+    cliffSurvey.verify(book);
+    checkPassageExits(book.waypoints.directions);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.70': {
-    ...cliffSurvey,
-    tool: '1.0.0-alpha.69',
-    directions: 180, approaches: 223, turns: 52,
-    complete: '8e459e91d941fb18133ac142f2e7b7559d14e4af3895982c85dbe27df3843d4e',
+  '1.0.0-alpha.71': {
+    ...passageSurvey,
+    tool: '1.0.0-alpha.70',
+    directions: 185, approaches: 233, joins: 52,
+    complete: '885c272644d17e5afc636727317fae06ec88aece475043a1d6071cfb90af2650',
     fragments: [
-      ...cliffSurvey.fragments,
-      ['walk-5bf9b34465d47c', {
-        from: 'grace_altus_plateau_mt_gelmir_seethewater_river',
-        sha256: 'cccda47079c53a0e85ff83b8146dbc3d65b557db1f36cdb13d701319b3010070',
-        proof: '215b11b8e0658a163b216c22257ad13c666fc50fee74953eb427c382de3ecb3c',
+      ...passageSurvey.fragments,
+      ['walk-1bdd8d6ef3970e', {
+        from: 'grace_limgrave_weeping_peninsula_earthbore_cave',
+        sha256: '0b9ea04835b55d178c9548e2278e39ee06465aa26db49b4e05a5f313a9e56aa5',
+        proof: 'f19ca343baeaf95bf17906e0b4af517dc57e909728b7436915d2e340114072f5',
       }],
-      ['walk-73017f098d6728', {
-        from: 'grace_volcano_manor_main_abductor_virgin',
-        sha256: 'ddd89d0002ca123f7729fd4c3e4018e50da9c1d18766f0aac7363802fe3b593b',
-        proof: '51660d954a75bb8fb706ed7662452c0b39ce9c0eb0893f9fa2add0fb17b9c4d2',
+      ['walk-54d83b6c07b462', {
+        from: 'grace_mountaintops_main_spiritcallers_cave',
+        sha256: 'aba656e36c80442bfc772ac8ba4b2f97c2985fcee7962f143193f8505015c48c',
+        proof: 'f3bec628f26ffa896f6bff8e1c09abe483195a30635e93c393addd0c45e27f69',
       }],
-      ['walk-7b442483fc35a3', {
-        from: 'grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite',
-        sha256: '57f38bd26b356775c2740101a3d7b2087ce95993b333211c9a570d2137ba2d84',
-        proof: '7f5a311d970883d1ba45cd2073704ca654274c2fa230bb44648e2b9674f57d69',
-      }],
-      ['walk-a10c45ab4623b4', {
-        from: 'grace_altus_plateau_mt_gelmir_bridge_of_iniquity',
-        sha256: '15a596efc44749cca04394b828b62d7d5d4b44338393a8040d690243092a4cf6',
-        proof: 'a0aac98e091b981d0d8bfd81e809358b0c101b2aa35ddb3f70c87512ed14e86d',
+      ['walk-e587f41178511a', {
+        from: 'grace_freezing_lake',
+        sha256: '92a36d315be596dc3c41eb825df9ca7ad49de2dc740176847f9861024a86a4e0',
+        proof: '127c8aec56811916b9e530609278029c9031cc3a7695aa43f7947e835f81825a',
       }],
     ],
     verify(book) {
-      cliffSurvey.verify(book);
-      checkPassageExits(book.waypoints.directions);
+      passageSurvey.verify(book);
+      checkCaveRoutes(book.waypoints.directions);
     },
   },
+  '1.0.0-alpha.70': passageSurvey,
   '1.0.0-alpha.69': cliffSurvey,
   '1.0.0-alpha.68': terminalSurvey,
   '1.0.0-alpha.67': capitalSurvey,
@@ -2862,6 +2892,30 @@ function checkTerminalBearings({pairs, waypoints}) {
 // 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
 // Verify the actual approach at the junction before checking the direction text.
 // 先核对岔路的接线位置，再检查文字中的坡向。
+// Verify each side independently, including passages without an approved return.
+// 分别核对两端的实线，防止把单向指引误用在返程。
+function checkCaveRoutes(directions) {
+  const lake = 'grace_freezing_lake';
+  const cave = 'grace_mountaintops_main_spiritcallers_cave';
+  const bridge = 'grace_impassable_greatbridge';
+  const plaza = 'grace_chamber_outside_plaza';
+  const coast = 'grace_limgrave_weeping_peninsula_';
+  const find = (a, b) => directions.find(([from, to]) => from === a && to === b);
+  const leg = (a, b) => {
+    const [, , text, warnings, trails] = find(a, b);
+    assert(trails.before && trails.after);
+    return {text, conditions: warnings.join('')};
+  };
+  assert.match(leg(lake, cave).conditions, /两把石剑钥匙/);
+  assert.match(leg(cave, lake).conditions, /洞口封印已解除/);
+  const climb = leg(bridge, plaza);
+  assert.match(climb.text, /断口.*助跑/);
+  assert.match(climb.conditions, /拉塔恩祭典.*侧门/);
+  assert.equal(find(plaza, bridge), undefined);
+  assert.match(leg('grace_caelid_sellia_hideaway', 'grace_church_of_plague').conditions, /幻影墙/);
+  assert.match(leg(coast + 'earthbore_cave', coast + 'south_of_the_lookout_tower').text, /跳上中层岩台.*跳上入口通道/);
+}
+
 function checkPassageExits(directions) {
   const camp = 'grace_altus_plateau_mt_gelmir_';
   const exit = (a, b) => directions.find(([from, to]) => from === a && to === b);
