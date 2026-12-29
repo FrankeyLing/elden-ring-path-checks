@@ -162,7 +162,7 @@ function pickerCounts(version, history) {
 const castleOrigins = [
   [64, 181, 50], [65, 182, 51], [68, 184, 51], [69, 191, 58], [70, 205, 71],
   [71, 208, 73], [75, 209, 74], [76, 210, 75], [78, 211, 75], [79, 216, 80], [80, 218, 81],
-  [81, 221, 84],
+  [81, 221, 84], [85, 222, 85],
 ];
 
 // Solid, guided and gated counts for the two ends of a mixed journey.
@@ -171,12 +171,13 @@ const graveDestinations = [
   [64, 119, 87, 206], [65, 120, 91, 211], [66, 120, 92, 212], [67, 120, 94, 214],
   [68, 120, 97, 217], [69, 120, 101, 221], [70, 120, 110, 230], [71, 120, 113, 233],
   [74, 120, 115, 235], [75, 120, 117, 237], [76, 120, 118, 238], [79, 120, 123, 243],
+  [85, 120, 126, 246],
 ];
 const junctionOrigins = [
   [64, 40, 140, 49], [65, 40, 141, 50], [67, 42, 141, 52], [68, 42, 143, 52],
   [69, 43, 149, 59], [70, 43, 166, 73], [71, 43, 169, 75], [75, 43, 170, 76],
   [76, 44, 170, 77], [78, 44, 171, 77], [79, 44, 176, 82], [80, 44, 178, 83],
-  [81, 44, 181, 86],
+  [81, 44, 181, 86], [85, 44, 182, 87],
 ];
 
 export async function verifyCastle(open, url, report, capture) {
@@ -297,7 +298,7 @@ async function verifyGuidedPreview(open, url, report, version) {
   }
   report.cases.push('mixed-gate-pickers');
   if (hasMixedRoutes(version, 78)) await verifyExitChoices(page, url, report, version);
-  if (hasMixedRoutes(version, 81)) await verifyReturns(page, url, report);
+  if (hasMixedRoutes(version, 81)) await verifyReturns(page, url, report, version);
   await page.close();
 }
 
@@ -356,15 +357,21 @@ async function verifyExitChoices(page, url, report, version) {
   const ravine = 'grace_land_of_the_tower_rauh_base_ravine_north';
   await page.goto(url + '?page=graces&from=' + scorpion);
   await filter('served', 'end', 0);
-  await filter('overland', 'end', 88);
-  assert.match(await panel.getByRole('status').innerText(), /分段走法 88 处，其中 52 处需确认条件/);
+  const [guided, pending] = pickerCounts(version, [[78, 88, 52], [85, 90, 54]]);
+  await filter('overland', 'end', guided);
+  assert((await panel.getByRole('status').innerText()).includes('分段走法 ' + guided + ' 处，其中 ' + pending + ' 处需确认条件'));
   await row('end', ravine).click();
   assert.match(await guide.locator('.directions').innerText(), /上升约 35 米.*门槛处的落脚点尚未核实/s);
   assert.match(await guide.innerText(), /墓门已开启，入口升降机已启用/);
   report.cases.push('forest-origins', 'scorpion-exit');
 
-  if (hasMixedRoutes(version, 83)) await verifyRhia({page, url, panel, row, guide, filter, report});
-  if (hasMixedRoutes(version, 84)) await verifyDragonTemple({page, url, panel, row, filter, report});
+  const picker = {page, url, panel, row, guide, filter, report};
+  if (hasMixedRoutes(version, 83)) await verifyRhia(picker);
+  if (hasMixedRoutes(version, 84)) await verifyDragonTemple(picker);
+  if (hasMixedRoutes(version, 85)) {
+    await verifyVerticalRoutes(picker);
+    await verifyHaight(picker);
+  }
 }
 
 async function verifyDragonTemple({page, url, panel, row, filter, report}) {
@@ -413,23 +420,26 @@ async function verifyDragonTemple({page, url, panel, row, filter, report}) {
   report.cases.push('dragon-temple-rooftop');
 }
 
-async function verifyRhia({page, url, panel, row, guide, filter, report}) {
+async function openWalk({page, panel, row, guide}, from, to, meters, count) {
+  const walk = row('destination', to);
+  await walk.waitFor();
+  const query = new URL(page.url()).searchParams;
+  assert.equal(query.get('from'), from);
+  assert.equal(query.get('destination'), to);
+  assert.equal(await walk.innerText(), '步行到这里 · ' + meters + ' 米');
+  assert.equal(await guide.count(), 0);
+  await walk.click();
+  const steps = panel.locator('.row[data-action="step"]');
+  await steps.first().waitFor();
+  assert.equal(await steps.count(), count);
+  assert((await panel.innerText()).includes(meters + ' 米 · ' + count + ' 步'));
+  return steps;
+}
+
+async function verifyRhia(picker) {
+  const {page, url, panel, row, filter, report} = picker;
   const coast = 'grace_gravesite_plain_cerulean_coast_';
   const rhia = coast + 'finger_ruins_of_rhia', cross = coast + 'cerulean_coast_cross', shore = coast + 'cerulean_coast';
-  const steps = panel.locator('.row[data-action="step"]');
-  async function start(from, to, meters, count) {
-    const walk = row('destination', to);
-    await walk.waitFor();
-    const query = new URL(page.url()).searchParams;
-    assert.equal(query.get('from'), from);
-    assert.equal(query.get('destination'), to);
-    assert.equal(await walk.innerText(), '步行到这里 · ' + meters + ' 米');
-    assert.equal(await guide.count(), 0);
-    await walk.click();
-    await steps.first().waitFor();
-    assert.equal(await steps.count(), count);
-    assert((await panel.innerText()).includes(meters + ' 米 · ' + count + ' 步'));
-  }
   // Select each walk in the full walking list and swap from the open guide.
   // 在全程步行列表选定终点后打开攻略，交换起终点，核对反向动作和里程。
   for (const [end, meters, count, back, backCount] of [[cross, 901, 40, 907, 32], [shore, 1623, 71, 1629, 61]]) {
@@ -439,21 +449,107 @@ async function verifyRhia({page, url, panel, row, guide, filter, report}) {
     const choice = row('end', end);
     assert.equal(await choice.locator('.distance').innerText(), '步行 ' + meters + ' 米');
     await choice.click();
-    await start(rhia, end, meters, count);
+    const steps = await openWalk(picker, rhia, end, meters, count);
     assert.match(await steps.nth(24).innerText(), /跳上低岩台.*西偏北.*高约 0\.8 米/s);
     assert.match(await steps.nth(25).innerText(), /西南.*约 2 米/s);
     assert.match(await steps.nth(26).innerText(), /从南端跳上岩沿.*南偏西.*高约 1 米/s);
     assert.match(await steps.nth(27).innerText(), /在岩沿上站稳.*原地向右转/s);
     assert.match(await steps.nth(28).innerText(), /从右侧绕过凸石/);
     await page.locator('#swap').click();
-    await start(end, rhia, back, backCount);
+    await openWalk(picker, end, rhia, back, backCount);
     const drop = steps.filter({hasText: '向东北跳到下层岩台'});
     assert.match(await drop.innerText(), /向东北跳到下层岩台.*助跑.*起跳/s);
     assert.equal(await steps.filter({hasText: '跳上低岩台'}).count(), 0);
     await page.locator('#swap').click();
-    await start(rhia, end, meters, count);
+    await openWalk(picker, rhia, end, meters, count);
   }
   report.cases.push('rhia-climb', 'rhia-coast-return');
+}
+
+async function verifyVerticalRoutes(picker) {
+  const {page, url, panel, row, guide, filter, report} = picker;
+  const visit = from => page.goto(url + '?page=graces&from=' + from);
+  const status = panel.getByRole('status');
+  async function selectWalk(from, to, meters, count) {
+    await visit(from);
+    await filter('served', 'end', 4);
+    assert.match(await status.innerText(), /可步行 2 处 · 需确认条件 2 处/);
+    const choice = row('end', to);
+    assert.equal(await choice.locator('.distance').innerText(), '步行 ' + meters + ' 米');
+    await choice.click();
+    return openWalk(picker, from, to, meters, count);
+  }
+
+  const academy = await selectWalk('grace_church_of_cuckoo', 'grace_schoolhouse_classroom', 309, 17);
+  assert.match(await academy.nth(2).innerText(), /向东跨到墓地小径.*约 1\.3 米/s);
+  assert.match(await academy.nth(13).innerText(), /乘大水车上行.*向西跳上去.*上升约 31 米.*西南角/s);
+  report.cases.push('academy-waterwheel');
+
+  const sewer = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
+  const descent = await selectWalk(sewer + 'underground_roadside', sewer + 'forsaken_depths', 951, 61);
+  assert.match(await descent.nth(38).innerText(), /从木台跳向南偏东的管顶.*约 3\.8 米.*低约 1\.2 米/s);
+  assert.match(await descent.nth(56).innerText(), /顺长梯下到活壶房间.*下行约 10 米/s);
+  assert.match(await descent.nth(58).innerText(), /乘升降机下行.*拉杆呼梯.*下行约 140 米/s);
+  report.cases.push('forsaken-depths-descent');
+
+  // Torrent is essential for all three jumps. The summit belongs only in the guided list.
+  // 登顶要骑灵马连续借用三股气流，山顶只能列入分段走法。
+  const peak = 'grace_gravesite_plain_jagged_peak_jagged_peak_';
+  await visit(peak + 'mountainside');
+  await filter('served', 'end', 0);
+  await filter('overland', 'end', 2);
+  assert.match(await status.innerText(), /分段走法 2 处，其中 1 处需确认条件/);
+  const summit = row('end', peak + 'summit');
+  assert.equal(await summit.locator('.distance').innerText(), '分段走法 · 不用快速旅行');
+  await summit.click();
+  assert.match(await guide.locator('.directions').innerText(), /第一股灵魂气流.*第二股气流.*龙尸旁.*第三股气流.*往东南/s);
+  assert.match(await guide.innerText(), /骑乘灵马托雷特.*三股灵魂气流/s);
+  assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
+  report.cases.push('jagged-peak-ascent');
+}
+
+// Check the first walk separately. The written legs leave the trip total unknown.
+// 这里核对首段实线的里程。整趟行程包含文字路标，全程距离未知。
+async function verifyHaight({page, url, panel, row, guide, filter, report}) {
+  const fort = 'grace_limgrave_main_fort_haight_west', fork = 'grace_altus_highway_junction';
+  const shack = 'grace_stormhill_shack';
+  const terrain = panel.locator('[data-action="world"]');
+  const direct = panel.locator('[data-action="destination"]');
+  const scenarios = [
+    {world: 'intact', meters: 1711, anchor: {from: fort}, action: 'end', id: fork, solid: 120, total: 246},
+    {world: 'crater', meters: 1706, anchor: {destination: fork}, action: 'origin', id: fort, solid: 44, total: 226},
+  ];
+  for (const {world, meters, anchor, action, id, solid, total} of scenarios) {
+    await page.goto(url + '?' + new URLSearchParams({page: 'graces', ...anchor}));
+    await filter('served', action, solid);
+    const choice = row(action, id);
+    assert.equal(await choice.count(), 0);
+    await filter('overland', action, total);
+    assert.equal(await choice.locator('.distance').innerText(), '分段走法 · 需确认通行条件');
+    await choice.click();
+    await row('world', world).waitFor();
+    assert.deepEqual(await terrain.allInnerTexts(), ['陨石坑未出现', '陨石坑已出现']);
+    assert.match(await panel.innerText(), /请选择地形查看分段走法.*全程距离未知/s);
+    assert.equal(await direct.count(), 0);
+    assert.equal(await guide.count(), 0);
+
+    await row('world', world).click();
+    await guide.waitFor();
+    assert.equal(await terrain.count(), 0);
+    assert.equal(await direct.count(), 0);
+    assert.equal(await guide.locator('.passage-summary').innerText(), '3 段可跟线走 · 2 段有实线和文字路标');
+    assert.match(await guide.innerText(), /迪可达斯符节的左右两半.*断桥尽头.*高举迪可达斯符节/s);
+    const first = guide.locator('[data-action="travel-walk"]').first();
+    assert.equal(await first.getAttribute('data-from'), fort);
+    assert.equal(await first.getAttribute('data-to'), shack);
+    await first.click();
+    await panel.locator('[data-action="step"]').first().waitFor();
+    const query = new URL(page.url()).searchParams;
+    assert.equal(query.get('world'), world);
+    assert.equal(query.get('destination'), shack);
+    assert((await panel.innerText()).includes(meters + ' 米 · '));
+  }
+  report.cases.push('haight-guided-terrain');
 }
 
 // Stop at the measured entrance. The portal must not add a line to the far side.

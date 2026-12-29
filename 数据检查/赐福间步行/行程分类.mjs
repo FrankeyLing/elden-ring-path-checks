@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 // 有条件的全程步行可能附带绕行指引。每组起终点只按步行状态计一次。
 export function classify(plan) {
   assert(['available', 'locked', 'terrain', 'blocked'].includes(plan.state), plan.state);
+  if (plan.state === 'terrain') {
+    const costs = Object.values(plan.costs);
+    assert(costs.length && costs.every(cost => plan.guided ? cost === null : Number.isFinite(cost)));
+    return {status: plan.guided ? 'guided' : 'terrain'};
+  }
   if (plan.state !== 'blocked') return {status: plan.state};
   const points = plan.waypoints;
   if (!points) return {status: 'unlisted'};

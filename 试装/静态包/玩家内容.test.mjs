@@ -5,6 +5,7 @@ import {
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
+  checkAcademyAscent, checkAcademySteps, checkSewerDescent, checkSewerSteps, checkJaggedAscent,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
@@ -1283,6 +1284,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.82', '1.0.0-alpha.80', '1.0.0-alpha.79'],
     ['1.0.0-alpha.83', '1.0.0-alpha.81', '1.0.0-alpha.80'],
     ['1.0.0-alpha.84', '1.0.0-alpha.82', '1.0.0-alpha.81'],
+    ['1.0.0-alpha.85', '1.0.0-alpha.83', '1.0.0-alpha.82'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
@@ -2184,4 +2186,105 @@ test('罪人桥往丰饶森林必须经窄岩台分两次跳下', () => {
   checkPassageStep(id, 0, link, cue, start, end);
   assert.throws(() => checkPassageStep(id, 0, link, '从崖顶直接跳到岩坡。', start, end));
   assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, cue, start, end));
+});
+
+test('Jagged Peak requires all three spiritsprings / 登上尖刺山须骑灵马借三股气流', () => {
+  const from = 'grace_gravesite_plain_jagged_peak_jagged_peak_mountainside';
+  const to = 'grace_gravesite_plain_jagged_peak_jagged_peak_summit';
+  const cue = '借第一股灵魂气流跳向南偏西，走上层岩道。借第二股气流跳到龙尸旁，向东走。借第三股气流向东南跳，落在岩沿内侧。';
+  const conditions = ['从中段到山顶须骑乘灵马托雷特，依次借三股灵魂气流登山。'];
+  const before = {routeId: 'walk-372225838642a2', part: 0, point: 115};
+  const after = {routeId: 'walk-dade05eed9cf9c', part: 0, point: 27};
+  const book = {pairs: {}, waypoints: {edges: [], directions: [[from, to, cue, conditions, {before, after}]]}};
+  checkJaggedAscent(book);
+  for (const change of [
+    row => { row[2] = cue.replace('第二股气流', '碎石坡'); },
+    row => { row[3] = []; },
+    row => { row[4].before.point--; },
+    row => { row[4].after.point++; },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy.waypoints.directions[0]);
+    assert.throws(() => checkJaggedAscent(copy), assert.AssertionError);
+  }
+  book.waypoints.directions.push([to, from]);
+  assert.throws(() => checkJaggedAscent(book), assert.AssertionError);
+});
+
+test('The wheel and the sewer lift have one-way approaches / 水车上行和下水道下行均按单向登记', () => {
+  const district = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
+  for (const [check, from, to, id, notice] of [
+    [checkAcademyAscent, 'grace_church_of_cuckoo', 'grace_schoolhouse_classroom', 'grace-47ea92e25e735d',
+      '穿过墓地，过桥后沿右侧小径上坡，乘大水车东侧的踏板。仅收录上行走法。尚未实走。'],
+    [checkSewerDescent, district + 'underground_roadside', district + 'forsaken_depths', 'grace-969c9339276453',
+      '从地栅缺口下去，绕过铁栅门。沿途有单向落差，顺长梯到活壶房间，乘升降机下行。尚未实走。'],
+  ]) {
+    const book = {
+      pairs: {[from]: {[to]: id}}, waypoints: {directions: [], edges: []},
+      restrictions: {gates: {}, returns: {}}, notices: {[id]: notice},
+    };
+    check(book);
+    assert.throws(() => check({...book, notices: {[id]: '可以往返'}}), assert.AssertionError);
+    book.pairs[to] = {[from]: id};
+    assert.throws(() => check(book), assert.AssertionError);
+  }
+});
+
+test('Only the cemetery ledge is reversible / 仅墓地小径的石沿允许折返', () => {
+  for (const [id, index, kind, reverse, point, cue] of [
+    ['grace-47ea92e25e735d', 0, 'native_transfer', true, [1.3287, -.3579, .0737], '朝东跨到约 1.3 米外的小径。'],
+    ['grace-47ea92e25e735d', 1, 'event_lift', false, [-8.4435, 31.3038, -8.4053],
+      '等上行踏板靠近时向西跳，随踏板上升约 31 米，移向西南角。'],
+    ['grace-969c9339276453', 8, 'native_transfer', false, [.7521, -1.1841, -3.7267],
+      '向南偏东瞄准前方约 3.8 米、低约 1.2 米的管顶，助跑起跳。'],
+    ['grace-969c9339276453', 15, 'event_lift', false, [4.3676, -140.2929, 9.3065],
+      '拉动拉杆呼梯，停稳后走到中央，下行约 140 米。'],
+  ]) {
+    const link = {kind, forward: true, reverse, rise: point[1], meters: 0};
+    const check = (edge, text) => checkPassageStep(id, index, edge, text, [0, 0, 0], point);
+    check(link, cue);
+    assert.throws(() => check({...link, reverse: !reverse}, cue), assert.AssertionError);
+    assert.throws(() => check({...link, meters: Math.abs(link.rise)}, cue), assert.AssertionError);
+    assert.throws(() => check(link, '沿原路返回'), assert.AssertionError);
+  }
+});
+
+test('The guide distinguishes the jump from the turn after landing / 下水道管顶的起跳方向和落地后转向须分开标明', () => {
+  const steps = Array.from({length: 61}, () => []);
+  const gaps = [2, 6, 10, 15, 20, 22, 24, 35, 38, 42, 44, 47, 49, 53, 56, 58].map((index, i) => {
+    const detail = '落脚点' + i;
+    steps[index] = [i, 1, 0, '', detail, '', '', '衔接'];
+    return {detail};
+  });
+  for (const i of [2, 5]) gaps[i].mechanism = {kind: 'sewerDoor'};
+  steps[10][6] = '另一侧推不开时从地栅缺口进来。';
+  steps[22][6] = '走到铁栅门时，请退到短梯旁，向南找双扇门。';
+  steps[38][3] = '从木台跳向南偏东的管顶';
+  steps[38][5] = '沿管顶向西南上坡，再转向东南。';
+  const walk = {id: 'grace-969c9339276453', guide: {steps, length: 951, relief: 190}, receipt: {gaps}};
+  checkSewerSteps(walk);
+  for (const change of [
+    w => { w.guide.steps[38][3] = '从木台跳向西南的管顶'; },
+    w => { w.guide.steps[38][5] = '继续向南偏东走。'; },
+    w => { w.receipt.gaps[2].mechanism.kind = 'gate'; },
+    w => { w.guide.steps[22][6] = '直接通过铁栅门。'; },
+  ]) {
+    const copy = structuredClone(walk);
+    change(copy);
+    assert.throws(() => checkSewerSteps(copy), assert.AssertionError);
+  }
+});
+
+test('The wheel adds elevation without adding walking distance / 水车上升计入高差，步行距离保持不变', () => {
+  const steps = Array.from({length: 17}, () => []);
+  steps[2] = [0, 1, 0, '', '跨到小径', '向东北下坡，穿过墓地。', '', '衔接'];
+  steps[13] = [1, 1, 0, '', '乘大水车上行', '', '', '衔接'];
+  const walk = {
+    id: 'grace-47ea92e25e735d', guide: {steps, length: 309, relief: 54},
+    receipt: {gaps: [{detail: steps[2][4]}, {detail: steps[13][4]}]},
+  };
+  checkAcademySteps(walk);
+  for (const override of [{length: 340}, {relief: 23}]) {
+    assert.throws(() => checkAcademySteps({...walk, guide: {...walk.guide, ...override}}), assert.AssertionError);
+  }
 });

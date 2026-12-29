@@ -163,7 +163,7 @@ if (candidate.passages.size) evidence.graces = (await edition.registry('player-g
 const walks = baseline && hasMixedRoutes(edition.version.programVersion, 80)
   ? await edition.registry('grace-walks') : undefined;
 const junctions = walks && walkJunctions(walks);
-const elevations = walks && hasMixedRoutes(edition.version.programVersion, 84) ? reliefReview(walks) : undefined;
+const elevations = walks && hasMixedRoutes(edition.version.programVersion, 84) ? reliefReview(walks, edition.version.programVersion) : undefined;
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;

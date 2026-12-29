@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {hasMixedRoutes} from '../版本.mjs';
 
 const island = 'grace_limgrave_main_church_of_dragon_communion';
 const coast = 'grace_limgrave_main_coastal_cave';
@@ -6,7 +7,7 @@ const cave = 'grace_mountaintops_main_cave_of_forlorn';
 const inner = 'grace_inner_consecrated_snowfield';
 const fog = 'session:solo-play';
 
-export async function verifyReturns(page, url, report) {
+export async function verifyReturns(page, url, report, version) {
   const panel = page.locator('#page');
   const action = (key, id) => panel.locator('[data-action="' + key + '"][data-id="' + id + '"]');
   const visit = args => page.goto(url + '?' + new URLSearchParams(args));
@@ -60,9 +61,10 @@ export async function verifyReturns(page, url, report) {
   await panel.locator('[data-action="served"]').click();
   await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
   assert.equal(await panel.locator('[data-action="end"]').count(), 0);
-  await panel.locator('.guide-alternative').filter({hasText: '查看分段走法 · 237 处'}).click();
+  const destinations = hasMixedRoutes(version, 85) ? 241 : 237;
+  await panel.locator('.guide-alternative').filter({hasText: '查看分段走法 · ' + destinations + ' 处'}).click();
   await action('end', grave).waitFor();
-  assert.equal(await panel.locator('[data-action="end"]').count(), 237);
+  assert.equal(await panel.locator('[data-action="end"]').count(), destinations);
   assert.match(await action('end', grave).innerText(), /分段走法/);
   await action('end', grave).click();
   const written = panel.locator('.waypoints');

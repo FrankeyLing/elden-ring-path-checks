@@ -253,7 +253,7 @@ async function verify(world, fulfilled) {
     assert.equal(result.meters ?? Infinity, dist[a][b], from + ' → ' + to);
     const range = graph.walkingRange(to, true, budget, world, fulfilled);
     assert(range.complete && range.costs.has(from) === (result.state === 'available'));
-    assert.equal(range.conditional.has(from), ['locked', 'terrain'].includes(result.state));
+    assert.equal(range.conditional.has(from), result.state === 'locked' || (result.state === 'terrain' && !result.guided));
     const sample = {from, to, state: result.state, meters: result.meters, legs: result.legs?.map(e => e.id)};
     if (expected !== undefined && hasMixedRoutes(programVersion)) {
       const legs = result.waypoints?.slice(0, -1);

@@ -385,6 +385,37 @@ test('guided previews expose both locks without recording them or changing the r
   assert.deepEqual(inspect(), first);
 });
 
+test('a written approach to a terrain fork stays guided in both pickers and has no measured total', () => {
+  const version = {snapshotId: 'test', rulesVersion: facts.version};
+  const flag = 'flag:1050390201';
+  const book = {schema: 1, ...version, routes: {road: ['fork', 'fort', 12, 1]},
+    pairs: {fork: {fort: 'road'}}, crater: {road: ['rim', 18, 2]},
+    restrictions: {gates: {rim: [flag]}, terrain: {medal: 'crater'}},
+    waypoints: {nodes: {}, edges: [['gap', 'fork']], directions: [['gate', 'fork', 'Turn east.', []]]}};
+  const api = graceNetwork(book, version, ['gate', 'gap', 'fork', 'fort'], null);
+  const query = {budget: 100, preference: 'balanced', facts: {...facts, fulfilled: new Set()}};
+  const preview = api.inspect('gate', 'fort', 100);
+  assert.deepEqual(preview, {state: 'terrain', guided: true, costs: {intact: null, crater: null}});
+  for (const reverse of [false, true]) {
+    const [start, end] = reverse ? ['fort', 'gate'] : ['gate', 'fort'];
+    const range = api.range(start, reverse, query);
+    assert(range.complete && range.guidedPreview.has(end));
+    assert(!range.guided.has(end) && !range.costs.has(end) && !range.conditional.has(end));
+    assert(!api.range(end, reverse, query).guidedPreview.has(start));
+    assert(!api.range(start, reverse, {...query, budget: 1}).complete);
+  }
+  assert.equal(api.inspect('fort', 'gate', 100).state, 'blocked');
+  assert.equal(api.inspect('gap', 'fort', 100).state, 'blocked');
+  assert(!api.range('fort', true, query).guidedPreview.has('gap'));
+  const steps = world => api.inspect('gate', 'fort', 100, world).waypoints;
+  assert.equal(steps('intact')[0].directions, 'Turn east.');
+  assert.equal(steps('intact')[1].requires, undefined);
+  assert.equal(steps('crater')[1].requires.length, 1);
+  assert.deepEqual(api.inspect('gate', 'fort', 100, undefined, new Set(), 'medal').costs, {crater: null});
+  assert(api.range('fort', true, query, undefined, 'medal').guidedPreview.has('gate'));
+  assert.equal(query.facts.fulfilled.size, 0);
+});
+
 test('a permanent switch retires a crossing in both pickers and preserves confirmed progress in previews', () => {
   const version = {snapshotId: 'test', rulesVersion: 'guide'};
   const flag = 'flag:21010500', claim = 'reward', door = 'flag:1045520800';

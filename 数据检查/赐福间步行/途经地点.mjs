@@ -819,6 +819,17 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   const roads = hasMixedRoutes(programVersion, 79) ? capitalRoads(book) : undefined;
   const ashen = roads && ashenNetwork(normal, roads, book.waypoints.ash.directions);
   const surface = new Set(mapped.filter(g => g.position.layer === 'M00').map(g => g.id));
+  // A terrain prompt must expand into a complete route within each offered world.
+  // 每个可选地形都必须独立提供完整走法，途中不能混用陨石坑出现前后的路段。
+  const alternatives = new Map();
+  if (!world && hasMixedRoutes(programVersion, 85)) {
+    for (const state of ['intact', 'crater']) {
+      const preview = previewLinks(graph, book, state, fulfilled, ids);
+      const regular = {...normal, preview};
+      const later = ashenNetwork(regular, roads, book.waypoints.ash.directions);
+      alternatives.set(state, {regular, later});
+    }
+  }
   const capital = {pairs: 0, crossings: 0, denied: 0};
   let viaLandmark = 0, conditionalGuides = 0, conditionalReferences = 0;
   const guides = {main: 0, shadow: 0};
@@ -844,8 +855,31 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       const reference = inAsh ? later : regular;
       const {free, open, preview, links, guided} = reference;
       if (roads?.check(result, inAsh, false)) capital.crossings++;
+      if (inAsh) capital.pairs++;
+      if (result.guided) {
+        assert.equal(result.state, 'terrain', label);
+        assert.equal(dist[i][j], Infinity, label);
+        assert(!range.conditional.has(to) && !guided.has(to), label);
+        const choices = {};
+        for (const [state, networks] of alternatives) {
+          const network = inAsh ? networks.later : networks.regular;
+          if (!reachable(from, network, partial).guided.has(to)) continue;
+          choices[state] = null;
+          const route = graph.inspect(from, to, budget, state, fulfilled);
+          const points = route.waypoints;
+          assert.equal(points?.[0].id, from, label);
+          assert.equal(points.at(-1).id, to, label);
+          for (const [index, point] of points.slice(0, -1).entries()) {
+            assert(point.walk || point.directions, label);
+            assert(network.preview.links.get(point.id).has(points[index + 1].id), label);
+          }
+          roads.check(route, inAsh, false);
+        }
+        assert(Object.keys(choices).length, label);
+        assert.deepEqual(result.costs, choices, label);
+        continue;
+      }
       if (inAsh) {
-        capital.pairs++;
         if (!reference.candidates.has(to)) {
           assert.equal(dist[i][j], Infinity, label);
           assert(!range.conditional.has(to), label);

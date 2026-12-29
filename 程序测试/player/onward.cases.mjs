@@ -9,7 +9,7 @@ const [door, seal] = gateIds();
 
 // Two short pickup walks meet separate graces. Their only connection is a written crossing.
 // 两段取物路线各自通往一处赐福，两处赐福之间只有一段文字走法。
-function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = false} = {}) {
+function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = false, fork = false} = {}) {
   const version = {snapshotId: 'b'.repeat(64), rulesVersion: 'test'};
   const position = {layer: 'M00', point: [1, 1]};
   const graces = [{id: 'tower', name: '高塔', position}, {id: 'bank', name: '河岸', position}];
@@ -20,6 +20,13 @@ function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = 
   const middle = measured
     ? {pairs: {tower: {bank: 'bridge'}}, routes: {bridge: ['tower', 'bank', 20, 0]}, crater: {bridge: ['detour', 40, 0]}}
     : {pairs: {}, routes: {}, crater: {}, waypoints: {nodes: {}, edges: [], directions: [['tower', 'bank', '过桥', []]]}};
+  if (fork) {
+    graces.push({id: 'fork', name: '岔口', position});
+    middle.waypoints.directions[0][1] = 'fork';
+    middle.pairs.fork = {bank: 'road'};
+    middle.routes.road = ['fork', 'bank', 20, 0];
+    middle.crater.road = ['rim', 40, 0];
+  }
   const network = graceNetwork({schema: 1, ...version, ...middle, restrictions: {terrain, gates, thresholds}},
     version, graces.map(g => g.id), null);
   const guide = {steps: [[0, 0, 0, '出发'], [0, 1, 0, '抵达']], levels: ['地表'], labels: []};
@@ -79,6 +86,15 @@ test('a terrain-specific pickup offers only its own world and no invented total 
   assert.equal((await plan([], 'crater')).state, 'locked');
   assert.equal((await plan([seal], 'crater')).state, 'guided');
   assert.equal((await trip({terrain: {head: 'intact', tail: 'crater'}})()).state, 'interrupted');
+});
+
+test('the pickup legs never become the total for a written crossing near the crater', async () => {
+  const plan = trip({fork: true});
+  const prompt = await plan();
+  assert.equal(prompt.guided, true);
+  assert.deepEqual(prompt.costs, {intact: null, crater: null});
+  assert.deepEqual(terrainChoices(prompt.costs, 5), [['intact', '陨石坑未出现'], ['crater', '陨石坑已出现']]);
+  for (const world of Object.keys(prompt.costs)) assert.equal((await plan([], world)).state, 'guided');
 });
 
 test('a measured terrain choice includes both pickup walks exactly once', async () => {

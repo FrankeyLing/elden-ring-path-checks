@@ -223,6 +223,14 @@ const caveMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.85': {
+    ...caveMeasurements,
+    registry: '76b3ff88ee2611ab6acf8a4ca2c8f6c6bf29ca7857a8fd7668c9a55a3fab8560',
+    crags: [...caveMeasurements.crags, ['grace-47ea92e25e735d', 0]],
+    jumps: new Set([...caveMeasurements.jumps, 'grace-969c9339276453']),
+    traces: [388, 'db00ecb96184074fc80e526b6d5a8d6a483f5225035643d637da4262df2e7553'],
+    passages: [388, '73c1a854bac6e4b3031ec30627247a9aad2900d0564147e0be059b0dbcb68789'],
+  },
   '1.0.0-alpha.84': {
     ...caveMeasurements,
     registry: 'da8aeb0322374a0de996e6d1fe3e000101f76bafa13c92e949546a1fb698fea7',
