@@ -18,7 +18,14 @@ export function verifyConnections(record, programVersion, webDigest) {
   const expected = {grace: names, item: names, transfers: missing.map(row => row.names)};
   if (direct) expected.direct = direct;
   if (!hasPassages(programVersion)) return assert.deepEqual(record, expected);
-  const {lift, passages, mixed, overviews, ...core} = record;
+  const {lift, passages, mixed, overviews, crossings, ...core} = record;
+  if (hasMixedRoutes(programVersion, 79)) {
+    assert.deepEqual(crossings, {
+      wind: ['grace_scadu_altus_main_scaduview_cross', 'directions:0', 'grace_scadu_altus_moorth_ruins'],
+      church: '步行到这里 · 125 米', capital: '步行到这里 · 228 米',
+      pickup: '全程步行\n步行 748 米\n传送 0 次',
+    });
+  } else assert.equal(crossings, undefined);
   assert.deepEqual(core, expected);
   if (hasMixedRoutes(programVersion)) verifyOverviews(overviews, programVersion, webDigest);
   else assert.equal(overviews, undefined);
@@ -322,6 +329,79 @@ async function checkOverland(page, url) {
   }
 }
 
+// Keep the same save across the two capital phases, including the earlier gate confirmation.
+// 本周目从旧王城进入灰城后保留开门记录，检查器用同一份存档核对两次规划。
+async function checkCrossings(open, url) {
+  const page = await open(phone);
+  const panel = page.locator('#page');
+  const go = params => page.goto(url + '?' + new URLSearchParams(params));
+  const trip = (from, destination) => go({page: 'explore', from, destination});
+  const seal = id => panel.locator('[data-action="seal"][data-id="' + id + '"]');
+  const walk = panel.locator('[data-action="destination"]');
+  const guide = panel.locator('.waypoints[data-overview="ready"]');
+  const ramp = 'grace_altus_plateau_capital_outskirts_capital_rampart';
+  const royal = 'grace_east_capital_rampart';
+  const ash = 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart';
+  const favor = {page: 'guide', from: 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands',
+    item: 'accessory_erdtree_s_favor_2', site: 'site-e753cda35f514585565a', source: 'src-729321ed16f90dae6c8e'};
+  async function blocked(id) {
+    await trip(ramp, id);
+    await panel.getByText(/所选地点与本周目记录的王城阶段不符/).waitFor();
+    assert.equal(await panel.locator('.waypoints,[data-action="destination"]').count(), 0);
+  }
+  try {
+    // A spiritspring landing needs Torrent even if the seal has been broken.
+    // 灵魂气流解除封印后也要骑灵马跳落，不能把这条返程列入全程步行。
+    await go({page: 'graces', from: 'grace_scadu_altus_main_scaduview_cross'});
+    const end = panel.locator('[data-action="end"][data-id="grace_scadu_altus_moorth_ruins"]');
+    await panel.locator('[data-action="served"]').click();
+    await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    assert.equal(await end.count(), 0);
+    await panel.locator('[data-action="overland"][aria-pressed]').click();
+    assert.match(await end.locator('.distance').innerText(), /分段走法/);
+    await end.click();
+    const mounted = await guide.innerText();
+    assert.match(mounted, /打破崖下的封印石堆.*骑乘灵马.*尚未实走.*灵魂气流/);
+    assert.match(mounted, /骑灵马朝正北.*气流东南侧.*落稳前不要下马/);
+    assert.equal(await walk.count(), 0);
+    const wind = await guide.locator('[data-action="waypoint"]').evaluateAll(nodes => nodes.map(n => n.dataset.id));
+
+    await trip('grace_shadow_keep_scadutree_base', 'grace_shadow_keep_tree_worship_sanctum');
+    const battle = seal('flag:2050480800');
+    await battle.waitFor();
+    assert.match(await panel.innerText(), /连续打倒三次化身.*礼树教堂北门的雾墙/);
+    assert.equal(await walk.count(), 0);
+    await battle.click();
+    const church = await walk.innerText();
+
+    await trip(ramp, royal);
+    await seal('flag:1045520500').click();
+    const capital = await walk.innerText();
+    await blocked(ash);
+    await go(favor);
+    await panel.getByText(/这条取物路线经过另一阶段的王城/).waitFor();
+    assert.equal(await panel.locator('[data-action="mode"],[data-action="step"],[data-action="claim"]').count(), 0);
+    await trip('grace_beside_great_bridge', 'grace_maliketh_black_blade');
+    await seal('flag:13000800').click();
+    await walk.waitFor();
+    await blocked(royal);
+    await trip(ramp, ash);
+    assert.match(await guide.innerText(), /封印和雾墙已解除/);
+    assert.doesNotMatch(await guide.innerText(), /玛利喀斯/);
+    assert.match(await guide.locator('.directions').innerText(), /上行约 57 米/);
+    await page.locator('#swap').click();
+    await guide.locator('.directions').filter({hasText: '下行约 57 米'}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('from'), ash);
+    await go(favor);
+    const mode = panel.locator('[data-action="mode"][data-id="walk"]:enabled');
+    const pickup = await mode.innerText();
+    assert.match(await panel.innerText(), /乘升降机到顶层长桥.*乘桥西的升降机下到灰城/s);
+    return {wind, church, capital, pickup};
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkConnections(open, url, programVersion, webDigest) {
   const overviews = hasMixedRoutes(programVersion) && await checkOverviews(open, url, programVersion, webDigest);
   const page = await open(phone);
@@ -360,6 +440,7 @@ export async function checkConnections(open, url, programVersion, webDigest) {
     result.lift = await climb(open, url);
     result.mixed = await transferBetweenWalks(open, url);
   }
+  if (hasMixedRoutes(programVersion, 79)) result.crossings = await checkCrossings(open, url);
   verifyConnections(result, programVersion, webDigest);
   return result;
 }

@@ -960,7 +960,28 @@ const riverSurvey = {
   },
 };
 
+const ashSurvey = {
+  ...riverSurvey, tool: '1.0.0-alpha.78',
+  directions: 210, approaches: 276, joins: 119, turns: 70,
+  restrictions: '69424cc43d44375105aaa8499d4bd24641ff1ae201c00544e5b777ecd5d224d9',
+  complete: '9f33c52bcd15a6100f762ac97a4e2f16f8ea657c6958310c40127edd7ce5852b',
+  fragments: [
+    ...riverSurvey.fragments,
+    ['walk-8ca100dd739470', {
+      from: 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart',
+      sha256: 'fa2a1135fd6bd3ad10edba0bd667750a54b7eeb7f1d4c43718d07a5c1c607222',
+      proof: '5778da315e02f55175870c5902b6025d78ac2c7d0028a0b370adcbd32a574daf',
+    }],
+  ],
+  verify(book) {
+    riverSurvey.verify(book);
+    checkCapitalBearings(book);
+    checkShadowReturns(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.79': ashSurvey,
   '1.0.0-alpha.78': riverSurvey,
   '1.0.0-alpha.77': mountedSurvey,
   '1.0.0-alpha.76': descentSurvey,
@@ -1792,6 +1813,10 @@ const movements = new Map([
   ['grace-25f5074b715623', {floors: ['m21_00_00_00', 'm61'], steps: [
     ['encounter_gate', [11853, -2345, 30262], /台阶下方.*走出教堂/, /三次幽影树的化身.*雾墙消失/, [12466.25, 431, 12007]],
   ]}],
+  ['grace-ca49b071e8892d', {floors: ['m61', 'm21_00_00_00'], steps: [
+    ['encounter_gate', [-11853, 2345, -30262], /雾墙消失.*浅水区.*南偏西.*教堂北门/,
+      /连续打倒三次幽影树的化身.*雾墙消失.*穿过教堂北门/, [-12466.25, -431, -12007]],
+  ]}],
   ['grace-b36198d0513e4b', keepCrossing(true)],
   ['grace-c446e7e681dd93', keepCrossing(false)],
   ['grace-74dd7321e06b30', beluratCrossing(true)],
@@ -2376,7 +2401,9 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         // 诺克隆的雾门事件编号与规划器核验的胜利旗标不同。
         if (id === 'grace-3fcfa9d8593b75') assert.deepEqual(gap.mechanism, {kind: 'nokronFog', flag: 12022855}, label);
         else if (id === 'grace-42bd89eb900728') assert.deepEqual(gap.mechanism, {kind: 'dragonPitFog'}, label);
-        else if (id === 'grace-25f5074b715623') assert.deepEqual(gap.mechanism, {kind: 'sanctumGate'}, label);
+        else if (id === 'grace-25f5074b715623' || id === 'grace-ca49b071e8892d') {
+          assert.deepEqual(gap.mechanism, {kind: 'sanctumGate'}, label);
+        }
         else assert.equal(gap.mechanism?.kind, 'gate', label);
       }
       if (id === 'grace-88fc42c297429f' || id === 'grace-1b2f29d7b9c660') {
@@ -3290,6 +3317,89 @@ export function checkRiverBearings(book) {
   assert.equal(exit.after.join, true);
 }
 
+// The two East Capital Ramparts share a name but have different lift access and grace IDs.
+// 两个时期的王城东边城墙同名。检查器按赐福编号核对各自的入口和乘梯条件。
+export function checkCapitalBearings({pairs, restrictions, waypoints}) {
+  const ramp = 'grace_altus_plateau_capital_outskirts_capital_rampart';
+  const old = 'grace_east_capital_rampart';
+  const east = 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart';
+  const {ash} = waypoints;
+  assert(ash.before.includes(old) && ash.after.includes(east));
+  assert(!ash.before.some(id => ash.after.includes(id)));
+  for (const [from, to, id] of [[ramp, old, 'grace-4eeeb297980a41'], [old, ramp, 'grace-dccede4ab636a7']]) {
+    assert.equal(pairs[from][to], id);
+    assert.deepEqual(restrictions.gates[id], ['flag:1045520500'], id);
+  }
+  for (const rows of [waypoints.edges, waypoints.directions]) {
+    assert(!rows.some(([a, b]) => (a === ramp && b === east) || (b === ramp && a === east)));
+  }
+  const phases = {pairs, waypoints: ash};
+  assert.equal(ash.directions.length, 2);
+  const checks = ['已击败“黑剑”玛利喀斯，王城已化灰。', '请在单人模式下确认城墙入口的封印和雾墙已解除。'];
+  const turn = ['walk-8ca100dd739470', 0, 69];
+  const enter = checkBearing(phases, ramp, east, checks,
+    /沿桥往西南.*门内台阶.*下层.*西侧拉杆.*停稳.*上行约 57 米.*东南.*右转的拐角/, undefined, turn);
+  const leave = checkBearing(phases, east, ramp, checks,
+    /拐角向西.*转向西北.*上层.*东侧拉杆.*停稳.*下行约 57 米.*西北下台阶.*沿桥向东北/, turn);
+  assert.deepEqual(enter, {after: leave.before});
+  assert.deepEqual(leave, {before: enter.after});
+  assert.equal(enter.after.anchor, 'a1fba66fd0de4d01d314e060');
+}
+
+// Five pickups start outside the capital. Their last floor determines the required phase.
+// 五处物品的取物路线都从禁域出发，经过两部升降机后才进入灰城。
+export async function checkAshPickups(edition, arrivals, catalog) {
+  const origin = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
+  const pickups = [
+    ['walk-1d0114fcc05f54', 'site-5b3b85f7849aec318c16', 'item_exalted_flesh', 539],
+    ['walk-5fdf241a1d6c70', 'site-84e049b7b80201896e48', 'item_soporific_grease', 618],
+    ['walk-791479bcdf593d', 'site-e753cda35f514585565a', 'accessory_erdtree_s_favor_2', 748],
+    ['walk-aaee4099729318', 'site-1a0a6cb4b24cbb497322', 'item_nascent_butterfly', 532],
+    ['walk-e3fcfb98678d63', 'site-4d9262d77cb43c3f3289', 'item_somber_smithing_stone_6', 610],
+  ];
+  assert.deepEqual(arrivals, pickups.map(([id]) => id));
+  const sites = new Map();
+  for (const {items, sites: rows} of catalog.sources) {
+    for (const {siteId, access, eligibleItems = items} of rows) {
+      if (!arrivals.includes(access.routeId)) continue;
+      assert(!sites.has(siteId), siteId);
+      sites.set(siteId, {access, eligibleItems});
+    }
+  }
+  assert.equal(sites.size, pickups.length);
+  for (const [routeId, siteId, item, meters] of pickups) {
+    assert.deepEqual(sites.get(siteId), {access: {routeId, origin, level: 'recorded', meters}, eligibleItems: [item]}, siteId);
+    const {trace, evidence} = await readTrack(edition, routeId, origin);
+    assert(evidence.canDepart && evidence.parts.every(p => p.reverse), routeId);
+    assert.equal(trace.guide.length, meters, routeId);
+    assert.deepEqual(trace.receipt.gaps.map(gap => gap.reason), ['event_lift', 'event_lift'], routeId);
+    assert.deepEqual(evidence.parts.map(p => p.floor), ['m60', 'm34_14_00_00', 'm11_05_00_00'], routeId);
+    assert.deepEqual(evidence.links, [link('event_lift', 111.9799, -1085.5), link('event_lift', -39.8119)], routeId);
+  }
+}
+
+// The foothill junction is shared. The mounted return starts two points before the uphill landing.
+// 山脚的接点可以共用。从崖顶骑马跳下时，起跳位置与上山落点相隔两个轨迹点。
+export function checkShadowReturns({pairs, restrictions, waypoints}) {
+  const tree = 'grace_shadow_keep_scadutree_base', chapel = 'grace_shadow_keep_tree_worship_sanctum';
+  for (const [from, to, id] of [[tree, chapel, 'grace-ca49b071e8892d'], [chapel, tree, 'grace-25f5074b715623']]) {
+    assert.equal(pairs[from][to], id);
+    assert.deepEqual(restrictions.gates[id], ['flag:2050480800'], id);
+    assert.equal(restrictions.returns[id], undefined, id);
+    assert(!waypoints.directions.some(([a, b]) => a === from && b === to), id);
+  }
+  const moorth = 'grace_scadu_altus_moorth_ruins', cross = 'grace_scadu_altus_main_scaduview_cross';
+  const low = ['walk-2974b34055cf1f', 0, 92], crest = 'walk-c3030a73c5b925';
+  const climb = checkBearing({pairs, waypoints}, moorth, cross,
+    ['须能骑乘灵马，并已打破封印灵魂气流的石堆。'], /向东绕上岩台.*往南打破石堆.*骑灵马.*南侧高地/, low, [crest, 0, 103]);
+  const drop = checkBearing({pairs, waypoints}, cross, moorth,
+    ['须已打破崖下的封印石堆，并能骑乘灵马托雷特。跳落位置按地形推算，尚未实走。看不清灵魂气流时请勿跳下。'],
+    /西北约两米到崖边.*面朝北.*灵魂气流.*骑灵马朝正北.*向前跳.*气流东南侧.*不要下马.*西北走约六米/, [crest, 0, 101], low);
+  assert.deepEqual(drop.after, climb.before);
+  assert.equal(drop.after.join, true);
+  assert.notEqual(drop.before.anchor, climb.after.anchor);
+}
+
 // Check the approach and the landing in travel order. Only the landing gets a new junction.
 // 按通行顺序核对指引前后的轨迹。新增的取物交点只能落在指引结束后接回的实线上。
 export function checkPickupDirections(directions) {
@@ -3507,7 +3617,13 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
   let original = waypoints;
   if (survey) {
     assert.equal(await digest(Buffer.from(JSON.stringify(waypoints))), survey.complete, 'passage directions');
-    const {edges, nodes, directions} = waypoints;
+    const {edges, nodes, ash} = waypoints;
+    const phased = hasMixedRoutes(edition.version.programVersion, 79);
+    assert.equal(ash !== undefined, phased, 'capital phases');
+    // Include phase-specific bearings in all anchor, turn and duplicate checks.
+    // 灰城指引也要逐条核对实线两端、转角和重复登记。
+    const directions = phased ? [...waypoints.directions, ...ash.directions] : waypoints.directions;
+    if (phased) await checkAshPickups(edition, ash.arrivals, catalog || await edition.registry('catalog'));
     const used = new Set(edges.flat());
     original = {edges, nodes: Object.fromEntries(Object.entries(nodes).filter(([id]) => used.has(id)))};
     assert.equal(Object.keys(nodes).length - Object.keys(original.nodes).length, survey.landmarks ?? 14, 'new landmarks');

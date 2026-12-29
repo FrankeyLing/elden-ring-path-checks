@@ -61,7 +61,7 @@ export async function verifyItinerary(open, url, report, capture) {
   // The gates in Belurat and Castle Ensis add possible starts. They must not
   // supply a walking distance until the player confirms the way is open.
   // 塔之镇和恩希斯城的门后新增了候选起点。玩家确认通行前，列表不得给出步行里程。
-  const pending = hasMixedRoutes(version, 69) ? 20 : hasMixedRoutes(version, 56) ? 18 : 0;
+  const pending = hasMixedRoutes(version, 79) ? 21 : hasMixedRoutes(version, 69) ? 20 : hasMixedRoutes(version, 56) ? 18 : 0;
   async function origins() {
     await count(ready + pending);
     const rows = await action('origin').evaluateAll(nodes => nodes.map(el => [el.dataset.id, el.innerText]));
@@ -81,6 +81,7 @@ export async function verifyItinerary(open, url, report, capture) {
       if (hasMixedRoutes(version, 69)) {
         assert(locked.has('grace_land_of_the_tower_belurat_tower_settlement_stagefront'));
       }
+      if (hasMixedRoutes(version, 79)) assert(locked.has('grace_shadow_keep_scadutree_base'));
       for (const text of locked.values()) {
         assert.match(text, hasMixedRoutes(version, 59) ? /步行前需确认通行条件/ : /步行需确认地形或封印/);
         assert.doesNotMatch(text, /步行 \d+ 米/);
@@ -201,7 +202,8 @@ export async function verifyCastle(open, url, report, capture) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
       // The two capital starts checked below are counted separately.
       // 下方单独核对王城的两个起点，汇总时再把它们计入分段走法和待确认条件。
-      const [guided, pending] = hasMixedRoutes(version, 78) ? [211, 75]
+      const [guided, pending] = hasMixedRoutes(version, 79) ? [216, 80]
+        : hasMixedRoutes(version, 78) ? [211, 75]
         : hasMixedRoutes(version, 76) ? [210, 75]
         : hasMixedRoutes(version, 75) ? [209, 74]
         : hasMixedRoutes(version, 71) ? [208, 73]
@@ -245,14 +247,16 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 76) ? [120, 118, 238]
+    const outgoing = hasMixedRoutes(version, 79) ? [120, 123, 243]
+      : hasMixedRoutes(version, 76) ? [120, 118, 238]
       : hasMixedRoutes(version, 75) ? [120, 117, 237]
       : hasMixedRoutes(version, 74) ? [120, 115, 235]
       : hasMixedRoutes(version, 71) ? [120, 113, 233]
       : hasMixedRoutes(version, 70) ? [120, 110, 230]
       : hasMixedRoutes(version, 69) ? [120, 101, 221]
       : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 78) ? [44, 171, 77]
+    const incoming = hasMixedRoutes(version, 79) ? [44, 176, 82]
+      : hasMixedRoutes(version, 78) ? [44, 171, 77]
       : hasMixedRoutes(version, 76) ? [44, 170, 77]
       : hasMixedRoutes(version, 75) ? [43, 170, 76]
       : hasMixedRoutes(version, 71) ? [43, 169, 75]

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
+  checkAshPickups, checkCapitalBearings, checkShadowReturns,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
@@ -92,6 +93,119 @@ test('驱暗地下墓地只能下行，林中兽径和蝎河地下墓地的返�
     const rows = structuredClone(directions);
     change(rows);
     assert.throws(() => check(rows), assert.AssertionError);
+  }
+});
+
+test('灰城入口的往返指引要保留各自的召梯方向，共用的走廊拐角必须位于灰城', () => {
+  const old = approvedApproaches({programVersion: '1.0.0-alpha.78'});
+  const current = approvedApproaches({programVersion: '1.0.0-alpha.79'});
+  const ramp = 'grace_altus_plateau_capital_outskirts_capital_rampart', royal = 'grace_east_capital_rampart';
+  const east = 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart';
+  const turn = {routeId: 'walk-8ca100dd739470', part: 0, point: 69, anchor: 'a1fba66fd0de4d01d314e060'};
+  assert.equal(current.size, 94);
+  assert.equal(current.get(turn.routeId).from, east);
+  current.delete(turn.routeId);
+  assert.deepEqual(current, old);
+  const gates = ['已击败“黑剑”玛利喀斯，王城已化灰。', '请在单人模式下确认城墙入口的封印和雾墙已解除。'];
+  const up = '沿桥往西南走到门内台阶，下层用西侧拉杆召梯。停稳后上行约 57 米，向东南走到右转的拐角。';
+  const down = '从拐角向西走，再转向西北。上层用东侧拉杆召梯，停稳后下行约 57 米。向西北下台阶，沿桥向东北走。';
+  const entry = 'grace-4eeeb297980a41', exit = 'grace-dccede4ab636a7';
+  const book = {
+    pairs: {[ramp]: {[royal]: entry}, [royal]: {[ramp]: exit}},
+    restrictions: {gates: {[entry]: ['flag:1045520500'], [exit]: ['flag:1045520500']}},
+    waypoints: {edges: [], directions: [], ash: {before: [royal], after: [east], directions: [
+      [ramp, east, up, gates, {after: turn}], [east, ramp, down, [...gates], {before: {...turn}}],
+    ]}},
+  };
+  checkCapitalBearings(book);
+  for (const change of [
+    (w, rows) => w.edges.push([ramp, east]), (w, rows) => w.directions.push(rows[0]),
+    w => w.ash.before.push(east), (w, rows) => rows[0][1] = royal,
+    (w, rows) => rows[0][3].shift(), (w, rows) => rows[1][3].pop(),
+    (w, rows) => rows[0][2] = up.replace('西侧', '东侧'), (w, rows) => rows[1][2] = down.replace('下行', '上行'),
+    (w, rows) => rows[1][4].before.anchor = 'other', (w, rows) => rows[0][4].before = turn,
+  ]) {
+    const copy = structuredClone(book);
+    change(copy.waypoints, copy.waypoints.ash.directions);
+    assert.throws(() => checkCapitalBearings(copy), assert.AssertionError);
+  }
+});
+
+test('从禁域进入灰城的五处取物点须保留各自的领取记录和两部升降机的方向', async () => {
+  const origin = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
+  const arrivals = [
+    ['walk-1d0114fcc05f54', 'site-5b3b85f7849aec318c16', 'item_exalted_flesh', 539],
+    ['walk-5fdf241a1d6c70', 'site-84e049b7b80201896e48', 'item_soporific_grease', 618],
+    ['walk-791479bcdf593d', 'site-e753cda35f514585565a', 'accessory_erdtree_s_favor_2', 748],
+    ['walk-aaee4099729318', 'site-1a0a6cb4b24cbb497322', 'item_nascent_butterfly', 532],
+    ['walk-e3fcfb98678d63', 'site-4d9262d77cb43c3f3289', 'item_somber_smithing_stone_6', 610],
+  ];
+  const ids = arrivals.map(row => row[0]);
+  const catalog = {sources: arrivals.map(([routeId, siteId, item, meters]) => ({
+    items: [item], sites: [{siteId, access: {routeId, meters, origin, level: 'recorded'}}],
+  }))};
+  const lift = {kind: 'event_lift', forward: true, reverse: false, meters: 0};
+  const proof = {
+    canDepart: true,
+    parts: ['m60', 'm34_14_00_00', 'm11_05_00_00'].map(floor => ({floor, reverse: true, anchors: [null]})),
+    links: [{...lift, rise: 111.9799, offsetY: -1085.5}, {...lift, rise: -39.8119}],
+  };
+  const edition = {
+    route: id => ({id, guide: {length: arrivals[ids.indexOf(id)][3]},
+      parts: [1085.5, 111.9799, 72.168].map(y => ({points: [[0, y, 0]]})),
+      receipt: {gaps: [{reason: 'event_lift'}, {reason: 'event_lift'}]}}),
+    connection: routeId => ({routeId, ...proof}),
+  };
+  await checkAshPickups(edition, ids, catalog);
+  await assert.rejects(checkAshPickups(edition, ids.slice(1), catalog), assert.AssertionError);
+  const wrong = structuredClone(catalog);
+  wrong.sources[1].sites[0].access.origin = 'grace_east_capital_rampart';
+  await assert.rejects(checkAshPickups(edition, ids, wrong), assert.AssertionError);
+  for (const mutate of [
+    p => p.parts[2].floor = 'm11_00_00_00', p => p.links[1].reverse = true,
+    p => p.links[0].kind = 'map_edge', p => p.canDepart = false,
+  ]) {
+    const copy = structuredClone(proof);
+    mutate(copy);
+    const trial = {...edition, connection: routeId => ({routeId, ...copy})};
+    await assert.rejects(checkAshPickups(trial, ids, catalog), assert.AssertionError);
+  }
+});
+
+test('教堂返程须先解封战场，穆斯废墟的骑乘返程须从崖顶的起跳点出发', () => {
+  const tree = 'grace_shadow_keep_scadutree_base', chapel = 'grace_shadow_keep_tree_worship_sanctum';
+  const id = 'grace-ca49b071e8892d', forward = 'grace-25f5074b715623';
+  const field = [12850.9642, 190.3355, 12436.0507], stairs = [383.5289, -240.43, 426.0245];
+  const gate = {kind: 'encounter_gate', forward: true, reverse: false, meters: 0, rise: .2345, offsetY: -431};
+  const detail = '雾墙消失后，从浅水区向南偏西穿过教堂北门。';
+  checkPassageStep(id, 0, gate, detail, field, stairs);
+  for (const change of [{reverse: true}, {kind: 'map_edge'}, {rise: -.2345}, {offsetY: 431}]) {
+    assert.throws(() => checkPassageStep(id, 0, {...gate, ...change}, detail, field, stairs));
+  }
+  assert.throws(() => checkPassageStep(id, 0, gate, detail, stairs, field));
+  const ruins = 'grace_scadu_altus_moorth_ruins', cross = 'grace_scadu_altus_main_scaduview_cross';
+  const low = {part: 0, point: 92, routeId: 'walk-2974b34055cf1f', anchor: 'low', join: true};
+  const high = {part: 0, point: 103, routeId: 'walk-c3030a73c5b925', anchor: 'landing'};
+  const book = {
+    pairs: {[tree]: {[chapel]: id}, [chapel]: {[tree]: forward}},
+    restrictions: {gates: {[id]: ['flag:2050480800'], [forward]: ['flag:2050480800']}, returns: {}},
+    waypoints: {directions: [
+      [ruins, cross, '向东绕上岩台，往南打破石堆。骑灵马跳上南侧高地。', ['须能骑乘灵马，并已打破封印灵魂气流的石堆。'],
+        {before: low, after: high}],
+      [cross, ruins, '向西北约两米到崖边。面朝北找灵魂气流，骑灵马朝正北向前跳到气流东南侧。不要下马，向西北走约六米。',
+        ['须已打破崖下的封印石堆，并能骑乘灵马托雷特。跳落位置按地形推算，尚未实走。看不清灵魂气流时请勿跳下。'],
+        {before: {...high, point: 101, anchor: 'departure'}, after: {...low}}],
+    ]},
+  };
+  checkShadowReturns(book);
+  for (const change of [
+    b => b.restrictions.gates[id] = [], b => b.restrictions.returns[forward] = 125,
+    b => b.pairs[cross] = {[ruins]: 'walk'}, b => b.waypoints.directions[1][3] = [],
+    b => b.waypoints.directions[1][4].before = high, b => b.waypoints.directions[1][4].after.join = false,
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkShadowReturns(copy), assert.AssertionError);
   }
 });
 

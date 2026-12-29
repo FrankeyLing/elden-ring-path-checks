@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
 import {classify} from './行程分类.mjs';
+import {hasMixedRoutes} from '../../试装/版本.mjs';
 
 const coast = 'grace_limgrave_main_coastal_cave';
 const church = 'grace_church_elleh', gate = 'grace_gatefront';
@@ -9,6 +10,53 @@ const graveyard = woods + 'forsaken_graveyard', trail = woods + 'woodland_trail'
 const darklight = 'grace_scadu_altus_main_darklight_catacombs';
 const scorpion = 'grace_shadow_realm_scorpion_river_catacombs';
 const ravine = 'grace_land_of_the_tower_rauh_base_ravine_north';
+
+// Reload archived progress as well as current progress. An old seal must not reopen the royal city.
+// 旧进度可能同时保留两个时期的记录。完成灰城转场后，原入口封印的记录不能再开放旧王城。
+async function checkCapital({edition, graph, book, budget, trip}) {
+  const ramp = 'grace_altus_plateau_capital_outskirts_capital_rampart';
+  const east = 'grace_leyndell_royal_capital_leyndell_ashen_capital_east_capital_rampart';
+  const early = 'grace_east_capital_rampart', lands = 'grace_mountaintops_of_the_giants_forbidden_lands_forbidden_lands';
+  const ash = book.waypoints.ash;
+  const warnings = ['已击败“黑剑”玛利喀斯，王城已化灰。', '请在单人模式下确认城墙入口的封印和雾墙已解除。'];
+  const before = 'leyndell:pre-ash', seal = 'flag:1045520500', after = 'flag:13000800';
+  for (const flags of [[], [before], [seal], [after], [before, seal, after]]) {
+    const progress = new Set(flags);
+    const current = graph.forCycle(progress);
+    const later = progress.has(after), royal = !later && flags.length > 0;
+    for (const id of ash.before) assert.equal(current.unavailable(id), later, id);
+    for (const id of ash.after) assert.equal(current.unavailable(id), royal, id);
+    assert(!current.unavailable(lands) && !current.unavailable(ramp));
+    for (const [a, b, meters] of [[ramp, early, 228], [early, ramp, 229]]) {
+      if (later) trip(a, b, 'unlisted', undefined, progress);
+      else if (progress.has(seal)) trip(a, b, 'available', meters, progress);
+      else assert.deepEqual(trip(a, b, 'locked', undefined, progress).gates, [seal]);
+    }
+    for (const [from, to] of [[ramp, east], [east, ramp]]) {
+      const route = trip(from, to, royal ? 'unlisted' : 'guided', undefined, progress);
+      if (!royal) assert.deepEqual(route.waypoints[0].requires, later ? warnings.slice(1) : warnings);
+    }
+    trip(early, east, 'unlisted', undefined, progress);
+    trip(east, early, 'unlisted', undefined, progress);
+    // The Forbidden Lands remain open even when a pickup beyond the lifts is hidden.
+    // 从禁域出发的跨区取物点要按最后一段的时期筛选，禁域赐福本身始终可选。
+    assert.equal(ash.arrivals.length, 5);
+    for (const id of ash.arrivals) {
+      const target = current.inspect(lands, lands, budget, undefined, progress, id);
+      assert.equal(target.state, royal ? 'blocked' : 'available', id);
+      const origins = current.walkingRange(lands, true, budget, undefined, progress, id);
+      assert(origins.complete && origins.costs.has(lands) === !royal, id);
+      if (royal) assert.equal(origins.costs.size + origins.conditional.size, 0, id);
+    }
+  }
+  const mark = ash.directions.find(([from]) => from === ramp)[4].after;
+  const track = await journey.readTrack(edition, 'walk-8ca100dd739470', east);
+  assert.equal(track.evidence.parts[0].floor, 'm11_05_00_00');
+  const turn = journey.trailStop(track, mark, true);
+  assert.deepEqual(turn, journey.trailStop(track, mark, false));
+  assert.deepEqual(turn.position, [-4.0547, 0.994, 0.7912]);
+  assert.equal(Math.round(turn.distance * 100), 12069);
+}
 
 // The climb has a landing between two jumps. The inbound descent cannot be played backwards.
 // 出洞时两次跳跃之间有一处落脚点。入洞的下坡轨迹不允许倒放。
@@ -39,18 +87,21 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
 
   // Both pickers must agree with the itinerary. A written crossing has no walking distance.
   // 正选终点、反查起点都要与行程一致。文字指引不计入步行里程。
-  function trip(from, to, status, meters) {
+  function trip(from, to, status, meters, progress) {
     const label = from + ' → ' + to;
-    const result = graph.inspect(from, to, budget, world, fulfilled);
+    const network = progress ? graph.forCycle(progress) : graph;
+    const query = progress ? {...options, facts: {...options.facts, fulfilled: progress}} : options;
+    const result = network.inspect(from, to, budget, world, query.facts.fulfilled);
     assert.equal(classify(result).status, status, label);
     assert.equal(result.meters, meters, label);
     for (const reverse of [false, true]) {
-      const reach = graph.range(reverse ? to : from, reverse, options, world);
+      const reach = network.range(reverse ? to : from, reverse, query, world);
       const other = reverse ? from : to;
       assert(reach.complete, label);
       assert.equal(reach.costs.get(other)?.meters, meters, label);
       assert.equal(reach.guided.has(other), status === 'guided', label);
-      assert(!reach.conditional.has(other) && !reach.guidedPreview.has(other), label);
+      assert.equal(reach.conditional.has(other), status === 'locked', label);
+      assert(!reach.guidedPreview.has(other), label);
     }
     if (status === 'guided') assert.deepEqual(result.waypoints.map(p => p.id), [from, to], label);
     return result;
@@ -68,6 +119,21 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
   }
 
   const guide = (from, to) => trip(from, to, 'guided').waypoints[0];
+  if (hasMixedRoutes(edition.version.programVersion, 79)) {
+    const base = 'grace_shadow_keep_scadutree_base', chapel = 'grace_shadow_keep_tree_worship_sanctum';
+    const flag = 'flag:2050480800', open = fulfilled.has(flag);
+    for (const [from, to, id] of [[base, chapel, 'grace-ca49b071e8892d'], [chapel, base, 'grace-25f5074b715623']]) {
+      const route = trip(from, to, open ? 'available' : 'locked', open ? 125 : undefined);
+      assert.deepEqual(route.gates, [flag], id);
+      if (open) assert.deepEqual(route.legs.map(leg => leg.id), [id]);
+    }
+    const cross = 'grace_scadu_altus_main_scaduview_cross', ruins = 'grace_scadu_altus_moorth_ruins';
+    const climb = guide(ruins, cross), drop = guide(cross, ruins);
+    assert.match(drop.requires[0], /封印石堆.*骑乘灵马.*尚未实走.*请勿跳下/);
+    assert.deepEqual(drop.trails.after, climb.trails.before);
+    assert.deepEqual([drop.trails.before.point, climb.trails.after.point], [101, 103]);
+    if (readTraces) await checkCapital({edition, graph, book, budget, trip});
+  }
   const down = guide(graveyard, trail), up = guide(trail, graveyard), through = guide(darklight, trail);
   for (const point of [down, up, through]) {
     assert.match(point.directions, /击败「拷问老者」约里.*两处谏言/);

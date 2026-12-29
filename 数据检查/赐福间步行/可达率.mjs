@@ -10,6 +10,7 @@ import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
 import {bridgeGates, checkTravel, checkWaypoints, laterGates, shadowKeepGate} from './途经地点.mjs';
 import {cave, caveReference, tripsFor} from './龙墓洞窟.mjs';
 import {checkExits} from './洞口与升降机.mjs';
+import {checkCapitalCycles} from './王城时期.mjs';
 
 const [pack, sha256, output] = process.argv.slice(2);
 assert(pack && output && /^[0-9a-f]{64}$/.test(sha256), 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -363,6 +364,9 @@ const report = {version, conditions: {}, mapped: ids.length, registered: catalog
 report.unlocated = catalog.graces.filter(g => !g.position).map(g => g.id);
 report.travel = checkTravel(graph, guide.travelPolicy, mapped, budget, programVersion);
 report.neighbours = neighbours();
+if (hasMixedRoutes(programVersion, 79)) {
+  report.capital = checkCapitalCycles({book, graph, version, mapped, budget, distances, programVersion});
+}
 const scenarios = new Map([['', new Set()]]);
 if (hasMixedRoutes(programVersion, 42)) {
   await checkpointRoutes(book, sites, programVersion);

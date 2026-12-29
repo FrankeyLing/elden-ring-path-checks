@@ -1,6 +1,7 @@
 import {hasMixedRoutes, hasRestoredGraces} from '../../试装/版本.mjs';
 import assert from 'node:assert/strict';
 import {bearingAudit} from './连续虚线.mjs';
+import {capitalRoads} from './王城时期.mjs';
 import * as journey from '@elden-ring-path/program/journey';
 import {ashenBridge, cave, caveReference, missing, requiredGates} from './龙墓洞窟.mjs';
 
@@ -694,6 +695,40 @@ function openDetours(links, directions) {
   return routes;
 }
 
+// Rebuild the ashen network separately so that an ordinary journey cannot borrow the lift.
+// 检查器单独建立灰城路网，防止普通行程借道灰城升降机。
+function ashenNetwork({links, open, preview}, roads, directions) {
+  const filter = (from, next) => [...next].filter(to => roads.admits(from, to));
+  const copy = source => new Map([...source].map(([from, next]) => [from, new Set(filter(from, next))]));
+  const options = copy(links), possible = copy(preview.links);
+  const free = new Map([...open].map(([from, next]) =>
+    [from, new Map(filter(from, next.keys()).map(to => [to, next.get(to)]))]));
+  for (const [from, to] of directions) {
+    assert(!possible.get(from).has(to) && !options.get(from).has(to), from + ' → ' + to);
+    options.get(from).add(to);
+    possible.get(from).add(to);
+  }
+  return {links: options, open: free, preview: {...preview, links: possible}};
+}
+
+function reachable(from, network, partial) {
+  const {links, open, preview} = network;
+  const free = new Set([from]);
+  if (open) for (const at of free) for (const next of open.get(at).keys()) free.add(next);
+  const seen = new Set([from]);
+  for (const at of seen) for (const next of links.get(at)) seen.add(next);
+  const guided = new Set([from]);
+  if (preview) for (const at of guided) for (const next of preview.links.get(at)) guided.add(next);
+  // Follow all known references separately so a missing guide cannot hide a gated walk.
+  // 单独遍历含地名的参考路线，检查缺少走法时带条件的轨迹是否仍可见。
+  const candidates = seen.union(guided);
+  if (partial) for (const at of candidates) {
+    for (const next of links.get(at)) candidates.add(next);
+    for (const next of preview.links.get(at)) candidates.add(next);
+  }
+  return {...network, free, guided, candidates};
+}
+
 // Check each fixed terrain independently. A preview must list every unconfirmed gate.
 // 每种地形单独复验。预览须列出尚未确认的全部封印。
 export function checkWaypoints({graph, book, mapped, direct, dist, budget, world, fulfilled, programVersion}) {
@@ -759,6 +794,11 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   }
   const preview = mixed ? previewLinks(graph, book, world, fulfilled, ids) : undefined;
   const partial = hasMixedRoutes(programVersion, 37);
+  const normal = {links, open, preview};
+  const roads = hasMixedRoutes(programVersion, 79) ? capitalRoads(book) : undefined;
+  const ashen = roads && ashenNetwork(normal, roads, book.waypoints.ash.directions);
+  const surface = new Set(mapped.filter(g => g.position.layer === 'M00').map(g => g.id));
+  const capital = {pairs: 0, crossings: 0, denied: 0};
   let viaLandmark = 0, conditionalGuides = 0, conditionalReferences = 0;
   const guides = {main: 0, shadow: 0};
   const withRequirements = {main: 0, shadow: 0};
@@ -766,19 +806,11 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   const totals = {main: 0, shadow: 0};
   const realm = i => mapped[i].position.layer === 'M10' ? 'shadow' : 'main';
   for (const [i, from] of ids.entries()) {
-    const free = new Set([from]);
-    if (open) for (const at of free) for (const next of open.get(at).keys()) free.add(next);
-    const seen = new Set([from]);
-    for (const at of seen) for (const next of links.get(at)) seen.add(next);
-    const guided = new Set([from]);
-    if (preview) for (const at of guided) for (const next of preview.links.get(at)) guided.add(next);
-    // Follow all known references separately so a missing guide cannot hide a gated walk.
-    // 单独遍历含地名的参考路线，检查缺少走法时带条件的轨迹是否仍可见。
-    const candidates = seen.union(guided);
-    if (partial) for (const at of candidates) {
-      for (const next of links.get(at)) candidates.add(next);
-      for (const next of preview.links.get(at)) candidates.add(next);
-    }
+    const regular = reachable(from, normal, partial);
+    const later = ashen && surface.has(from) && reachable(from, ashen, partial);
+    // Include unreachable destinations as negative cases, including the other East Capital Rampart.
+    // 即使两个时期的东边城墙互不相通，也要把两个方向都列入检查。
+    const candidates = later ? regular.candidates.union(roads.later.has(from) ? surface : roads.later) : regular.candidates;
     const range = graph.walkingRange(from, false, budget, world, fulfilled);
     assert(range.complete);
     for (const to of candidates) {
@@ -787,6 +819,20 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       const j = position.get(to);
       assert.equal(realm(i), realm(j), label);
       const result = graph.inspect(from, to, budget, world, fulfilled);
+      const inAsh = later && roads.anchored(from, to);
+      const reference = inAsh ? later : regular;
+      const {free, open, preview, links, guided} = reference;
+      if (roads?.check(result, inAsh, false)) capital.crossings++;
+      if (inAsh) {
+        capital.pairs++;
+        if (!reference.candidates.has(to)) {
+          assert.equal(dist[i][j], Infinity, label);
+          assert(!range.conditional.has(to), label);
+          assert.deepEqual(result, {state: 'blocked'}, label);
+          capital.denied++;
+          continue;
+        }
+      }
       bearings.inspect(result.waypoints);
       const conditionalWalk = range.conditional.has(to);
       if (conditionalWalk) assert(['locked', 'terrain'].includes(result.state), label);
@@ -896,13 +942,19 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
     }
   }
   assert(viaLandmark > 0);
+  if (roads) {
+    const other = surface.size - roads.later.size;
+    assert.equal(capital.pairs, surface.size * (surface.size - 1) - other * (other - 1));
+    assert(capital.crossings && capital.denied);
+  }
   const byLayer = bearings.report();
   if (hasMixedRoutes(programVersion, 52)) {
     for (const [layer, row] of Object.entries(byLayer)) {
       assert.equal(row.consecutive, 0, layer + ' ' + JSON.stringify(row.samples[0]));
     }
   }
-  return {...totals, bearings: byLayer, viaLandmark, ...(open ? {detours} : {}), ...(mixed ? {conditionalGuides} : {}),
+  return {...totals, bearings: byLayer, viaLandmark, ...(roads ? {capital} : {}),
+    ...(open ? {detours} : {}), ...(mixed ? {conditionalGuides} : {}),
     ...(partial ? {conditionalReferences} : {}),
     ...(directions.length ? {guides, withRequirements, mounted} : {})};
 }
