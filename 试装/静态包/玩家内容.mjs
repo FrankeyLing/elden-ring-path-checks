@@ -523,13 +523,142 @@ const graveSurvey = {
   ],
 };
 
+const snowfieldSurvey = {
+  ...graveSurvey,
+  tool: '1.0.0-alpha.64',
+  notices: [149, '1cf98f82b7cc5b2038f0fec9ee58f437e71d134e6b2ce62c2e6f73a275193e56'],
+  restrictions: 'b01eaa3229887ebc7a479500485b2091d87548525c9df117bddf27a48909d6de',
+};
+const replacedLandings = new Set(['walk-5e08b96cfe19fe', 'walk-c21a1d6b1b0525']);
+
 const surveys = {
-  '1.0.0-alpha.65': {
-    ...graveSurvey,
-    tool: '1.0.0-alpha.64',
-    notices: [149, '1cf98f82b7cc5b2038f0fec9ee58f437e71d134e6b2ce62c2e6f73a275193e56'],
-    restrictions: 'b01eaa3229887ebc7a479500485b2091d87548525c9df117bddf27a48909d6de',
+  '1.0.0-alpha.66': {
+    ...snowfieldSurvey,
+    tool: '1.0.0-alpha.65',
+    directions: 157, approaches: 187, joins: 45, turns: 40,
+    notices: [150, 'f05b89f296bbe41890aac5813ff4197ba26ce75778dc9d303eb299c9004688d2'],
+    complete: '8baac32404467532ff18f5a4052375e867596c340f92e01a4d4e01c2d6274bb8',
+    restrictions: 'f6bdc247698c1dde1bd3634ca3c525ec564ed62a2ddfc81d95b0cc1d330493ef',
+    fragments: [
+      ...snowfieldSurvey.fragments.filter(([id]) => !replacedLandings.has(id)),
+      ['walk-16ff235ef3ddc0', {
+        from: 'grace_rauh_viaduct_minor_tower',
+        sha256: '7abdac9f795b447b7afd23a386025714931957e5cb3c04b79ae73be5e78c0896',
+        proof: '8b4d5518c4d3c9edd9fe3ba2045795f7195477b1127e345da20bc7ada797a901',
+      }],
+      ['walk-195ac4d8189dc2', {
+        from: 'grace_rauh_ancient_ruins_west',
+        sha256: 'bbedcf147e28a59599859f67a70b0b9d66b6c89039eeab949e784c8d652b67e8',
+        proof: '0c5fa66bdd0e07bfc39ecc20886da58372ca1395f2e5490cce9690fe64c6a37f',
+      }],
+      ['walk-2974b34055cf1f', {
+        from: 'grace_scadu_altus_moorth_ruins',
+        sha256: 'b09fd337c177044bb623d241f6d7d11aa424629e35f8703146163076fe8178b9',
+        proof: '83cc632a67090a13ebd8a6bf3a68bf2a295dda724e7c447447d8b59d0707724e',
+      }],
+      ['walk-332c168f3d85cb', {
+        from: 'grace_scadu_altus_moorth_ruins',
+        sha256: '076dd7dca4779c94988b5a4efbe768f46adae25528f3bd437dea7b07c14fe101',
+        proof: 'bd5f623e4f7a2173bb641e3113205d0dde27f7d2dbff8caaa8e3612b09d0d821',
+      }],
+      ['walk-3e5bc1d11477a2', {
+        from: 'grace_land_of_the_tower_rauh_base_ravine_north',
+        sha256: 'd67c927f801453e63d56729503719d6fe4c6542b6b8a7e39f7fb85c1648b6e89',
+        proof: 'cc4484e3c6c9d5f2229c332a845f399b374ec382ef14fd70df29efc9802864c0',
+      }],
+      ['walk-40f56030faa95c', {
+        from: 'grace_fort_gael_north',
+        sha256: 'bb4a04bc2d1f15f0c214b2f6c56185c362b7467de251512cc1e72ca226fa7e61',
+        proof: '8cd379baf358230d0bc41cb513f4ac1c9ef5c06584874469146056496cd58dea',
+      }],
+      ['walk-4887556b1a6bff', {
+        from: 'grace_scadu_altus_highroad_cross',
+        sha256: '788ed8066c7327082590c10cb033994c34397cc226768d585de8bacc41ae1e05',
+        proof: '7ef7af444ff733d81335b8caf96c8d51824c45f0c93979017c2ea019f800fac8',
+      }],
+      ['walk-4a599773e64971', {
+        from: 'grace_rauh_ancient_ruins_west',
+        sha256: 'b9f1bde36faed2eebc3c727bb8f55672833355fba0b5b848b9d42a09d9798fc7',
+        proof: '720079e67d143c095a9b36aa8c79b8cab1fae8a99b91c2a5537368c37291381d',
+      }],
+      ['walk-59d65e402b800c', {
+        from: 'grace_liurnia_of_the_lakes_main_eastern_liurnia_lake_shore',
+        sha256: '01ea573307c246681e68b8f3239c846cc6e05c8b94f0b8f362e637020fcff6ab',
+        proof: '6afd92ee000e53a9bd7e4d06da4b70022899364352120be2d893c41f26722242',
+      }],
+      ['walk-5b126e5aa2329d', {
+        from: 'grace_liurnia_of_the_lakes_main_gate_town_north',
+        sha256: '34ba674df790423a228bb05ae9402f848a7814d542bb7a6ad8e0a59e004e7766',
+        proof: 'efd9c2566569e332b13f2c9dae5d5ac0ca1314566a62251bf508e751eec346b9',
+      }],
+      ['walk-5d55614975434c', {
+        from: 'grace_land_of_the_tower_ancient_ruins_of_rauh_ancient_ruins_grand_stairway',
+        sha256: '667677a1369cad9de6c978314ee7508195ecf3f992b76b7cf000637580a903c8',
+        proof: '3041b494d14e2296cb0555d65563dd6679da992e5d11af1408c33a25dd3d1840',
+      }],
+      ['walk-893a13dc5fd691', {
+        from: 'grace_castle_front',
+        sha256: '84d95ce85157120b1138cba7005faa45470bc6d9594c1326d19655c5be3a54ac',
+        proof: 'e1f79ba40b3b52ec36d2113ac484dba637ca5fa83c9c33e571b32112797fa493',
+      }],
+      ['walk-8b2b36fa98da9b', {
+        from: 'grace_scadu_altus_main_darklight_catacombs',
+        sha256: '2cd2c569b69604d595be39231148a8e69ac5ceb6a5bf0b28bce043700a23956a',
+        proof: '02eeb61f798a69c02aad2a1fbfad5bd9cfb62cc6762441bc2b76247723ebda8b',
+      }],
+      ['walk-a1e7a4718c8b01', {
+        from: 'grace_caelid_swamp_of_aeonia_aeonia_swamp_shore',
+        sha256: '6945c2c200ecff719e1c7b064e040ef49c96d7983c940ff4b40231ccb70b57ed',
+        proof: '9740ab38120e701513a6118d92a35dcbfcfbb3bf82547f54e996bef2627470e3',
+      }],
+      ['walk-b2f5ba0ae04431', {
+        from: 'grace_astray_from_caelid_highway_north',
+        sha256: 'e6ec82ac2ffbedd8e1e637efa515372dd2c4a73ef7517f9760f3590bf3c9ef09',
+        proof: 'c8aa02116cb0d2f412acaf2aa6cc7d62a858d37f6ea00d5f14a4c5780f0f8a96',
+      }],
+      ['walk-b35668b77b96cd', {
+        from: 'grace_rauh_ancient_ruins_east',
+        sha256: 'beb474c0bce5fc25fff2c89482b4359b38aa844c89d47aa82c5c97c1a12bb7c4',
+        proof: 'e2c05810c9bab04a30d424ee6c4d9d43c18bf9a42ab7d06ea2686a39653a9274',
+      }],
+      ['walk-b5893d87c56c43', {
+        from: 'grace_shadow_realm_scorpion_river_catacombs',
+        sha256: '7c66a7c350bb435bf8c03c4cba83fc88c1a9b5ca276bc50fa5a0c990957dd5f9',
+        proof: '478868e68762b7986f8d9ed8b22200bcb834f607edd59587d09b83ed57c10465',
+      }],
+      ['walk-c3030a73c5b925', {
+        from: 'grace_scadu_altus_main_scaduview_cross',
+        sha256: '684e3aa6b8e9ce9f2cca68f710d5a29d6a9afc0b74b29127f87110579855520d',
+        proof: 'f0a110c4b75bcfbcf56f79bafdc97560f76cb56394fa6fe97fb44f67203ea88a',
+      }],
+      ['walk-e08cd324dbf049', {
+        from: 'grace_liurnia_of_the_lakes_main_gate_town_bridge',
+        sha256: 'cf3cccf5576a68845b459a9c5bcd260ddca6106016fba176b1d77e6a8ded7e2d',
+        proof: '37806f56c8f1026ce5d2ef1fdc5380a820ee3293cda47738cb5679add7a3d984',
+      }],
+      ['walk-e5bfe59f8bbca9', {
+        from: 'grace_rauh_ancient_ruins_east',
+        sha256: 'd4945f720825c2054f8651c93b219c030a15b9f81e30825c3de67717ab93d0a4',
+        proof: 'a0c7dcc8e17e520a6dea86dab75c7b745c587b1a6526ff89de4f8fb965f61ae7',
+      }],
+      ['walk-e7b9493042909a', {
+        from: 'grace_gravesite_plain_foot_of_the_jagged_peak_foot_of_the_jagged_peak',
+        sha256: 'eb6a8f1a73c21afa1a13cb0b223ef00c6fee1df09a3b7294c579ffc4dd25d992',
+        proof: 'd5d45e81ae4df2d80a3028a82c5b16faa564c7b0a539483a1dd7995f057a0a2f',
+      }],
+      ['walk-e7ccc358b4717b', {
+        from: 'grace_gravesite_plain_jagged_peak_jagged_peak_mountainside',
+        sha256: '3f965f8a2f973d873761dfbcc052dc037edf2a6c941ecf3d96bd8c4092f7e5b2',
+        proof: '7b244e0a6655683f91a4d16198ab99ee046772982abe51ce8a6d82cd421c203f',
+      }],
+      ['walk-ed490ccb16d457', {
+        from: 'grace_caelid_main_gaol_cave',
+        sha256: 'aa42be60d6087afc3446e54f86a0b9b6e6093d34ecd55e97055e3c18ca733447',
+        proof: 'f5090e35ce82d46df96ad6fae4a49945e77e32cd9ce2adc7b342dfc5806f3671',
+      }],
+    ],
   },
+  '1.0.0-alpha.65': snowfieldSurvey,
   '1.0.0-alpha.64': graveSurvey,
   '1.0.0-alpha.63': {
     ...manorSurvey,

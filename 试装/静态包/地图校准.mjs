@@ -152,16 +152,24 @@ const graveMeasurements = {
   passages: [363, 'f2fc712c7b975edc9cb5f025148c5a423b7b8b5d8adb288dc59a739d74fab012'],
 };
 
+const snowfieldMeasurements = {
+  ...graveMeasurements,
+  registry: 'a485d4933e2ecabd10a29ffd5dfac6dc666c65ce4aefc5e3de28afdd0516e162',
+  sills: [...graveMeasurements.sills,
+    {room: 'm31_12_00_00', field: 'm60', shift: [12928, 0, 14464], span: [-7596, 7325, -24744]}],
+  shifts: [121, '57ca364d0b318a233872a202978a23978137f905a33702a7a86a0a597eb9fbaa'],
+  traces: [368, '94036c4ac4daadd425f18f176fbb01d4f25ab03684fb65d03eba4d031d7e7dc3'],
+  passages: [368, 'a263337f22e33f334710d2d187effa56b988123ec31894c97e41095a8515a6b8'],
+};
+
 const measurements = {
-  '1.0.0-alpha.65': {
-    ...graveMeasurements,
-    registry: 'a485d4933e2ecabd10a29ffd5dfac6dc666c65ce4aefc5e3de28afdd0516e162',
-    sills: [...graveMeasurements.sills,
-      {room: 'm31_12_00_00', field: 'm60', shift: [12928, 0, 14464], span: [-7596, 7325, -24744]}],
-    shifts: [121, '57ca364d0b318a233872a202978a23978137f905a33702a7a86a0a597eb9fbaa'],
-    traces: [368, '94036c4ac4daadd425f18f176fbb01d4f25ab03684fb65d03eba4d031d7e7dc3'],
-    passages: [368, 'a263337f22e33f334710d2d187effa56b988123ec31894c97e41095a8515a6b8'],
+  '1.0.0-alpha.66': {
+    ...snowfieldMeasurements,
+    registry: 'fe1ace792680611976157222ebfab2bc6ca3c49af2dd9a651d39ff417b4e6e22',
+    traces: [369, 'b3cd8516d3327e0a1c8843143938258f59f2444737852c7543069781ada2c175'],
+    passages: [369, '29030ee2996d9ec22098b64ce7cc2fc91907439e48b37f910ef41554e641d45e'],
   },
+  '1.0.0-alpha.65': snowfieldMeasurements,
   '1.0.0-alpha.64': graveMeasurements,
   '1.0.0-alpha.63': descentMeasurements,
   '1.0.0-alpha.62': manorMeasurements,

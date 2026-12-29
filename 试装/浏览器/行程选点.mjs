@@ -219,7 +219,7 @@ async function verifyGuidedPreview(open, url, report, version) {
   const panel = page.locator('#page');
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
-    const outgoing = tutorial ? [120, 91, 211] : [119, 87, 206];
+    const outgoing = hasMixedRoutes(version, 66) ? [120, 92, 212] : tutorial ? [120, 91, 211] : [119, 87, 206];
     const incoming = tutorial ? [40, 141, 50] : [40, 140, 49];
     const [solid, guided, pending] = reverse ? incoming : outgoing;
     const query = reverse ? {destination: fork} : {from: grave};
@@ -341,6 +341,28 @@ export async function verifyDescent(open, url, report) {
     assert.equal(await panel.locator('[data-action="seal"]').count(), 1);
     assert.equal(new URL(page.url()).searchParams.get('from'), side);
     report.cases.push('dragon-temple-reselection');
+  }
+  if (hasMixedRoutes(version, 66)) {
+    // Only the descent starts at the locked call lever.
+    // 下行路线才会从未启用的召梯拉杆旁出发。
+    const upper = 'grace_altus_plateau_main_abandoned_coffin';
+    const lower = 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar';
+    const lever = seal('flag:39200514'), battle = seal('flag:39200800');
+    await page.goto(url + '?page=explore&from=' + upper + '&destination=' + lower);
+    await lever.waitFor();
+    await battle.waitFor();
+    await battle.click();
+    await battle.waitFor({state: 'detached'});
+    await page.locator('#swap').click();
+    await page.waitForURL(target => target.searchParams.get('from') === lower);
+    await lever.waitFor({state: 'detached'});
+    await panel.locator('[data-action="destination"]').waitFor();
+    await page.locator('#swap').click();
+    await lever.waitFor();
+    assert.equal(await battle.count(), 0);
+    await lever.click();
+    await panel.locator('[data-action="destination"]').waitFor();
+    report.cases.push('makar-lift-return');
   }
   await page.close();
 }

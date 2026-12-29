@@ -42,6 +42,7 @@ export function laterGates(version) {
     'flag:35000504', 'frenzied-flame:floor-intact', 'flag:16008546', 'session:solo-play');
   if (hasMixedRoutes(version, 64)) added.push('flag:1042368540', 'flag:13000570');
   if (hasMixedRoutes(version, 65)) added.push('flag:18000542', 'flag:18000850', 'flag:1050560570');
+  if (hasMixedRoutes(version, 66)) added.push('flag:39200514');
   return added;
 }
 
@@ -283,10 +284,13 @@ function checkSeals(graph, book, world, budget, version) {
     // The extended trail now covers the gravestone descent up to the eastern bank.
     // 延长后的轨迹已覆盖墓碑下落，文字指引从东侧河岸开始。
     const bank = hasMixedRoutes(version, 56);
-    assert.match(hint.directions, bank ? /最后一排墓碑.*河岸.*升降机.*下行约 110 米.*下层井口/ : /逐层.*墓碑.*升降机/);
+    const northExit = hasMixedRoutes(version, 66);
+    const bankText = northExit ? /最后一排墓碑.*河岸.*升降机.*下行约 110 米.*平台北侧.*向东绕过障碍.*向北/ :
+      /最后一排墓碑.*河岸.*升降机.*下行约 110 米.*下层井口/;
+    assert.match(hint.directions, bank ? bankText : /逐层.*墓碑.*升降机/);
     assert.deepEqual(hint.requires, []);
     assert.equal(hint.trails.before.routeId, bank ? 'walk-de9260b66e71bf' : 'walk-b9d2b04523193a');
-    assert.equal(hint.trails.after.routeId, 'walk-5e08b96cfe19fe');
+    assert.equal(hint.trails.after.routeId, northExit ? 'walk-8b2b36fa98da9b' : 'walk-5e08b96cfe19fe');
   }
   if (hasMixedRoutes(version, 50)) {
     const first = 'grace_enir_ilim_first_rise', spiral = 'grace_enir_ilim_spiral_rise';
@@ -601,6 +605,12 @@ function checkSeals(graph, book, world, budget, version) {
       cases.push(['session:solo-play', '联机雾墙', from,
         'grace_mountaintops_main_cave_of_forlorn', true, ['flag:1050560570']]);
     }
+  }
+  if (hasMixedRoutes(version, 66)) {
+    // The upper lever stays locked until the player visits the lower landing.
+    // 玩家从战场一侧启用下层机关后，才能在弃置棺材一侧召回升降机。
+    cases.push(['flag:39200800', '马卡尔', 'grace_altus_plateau_main_abandoned_coffin',
+      'grace_liurnia_of_the_lakes_ruin_strewn_precipice_magma_wyrm_makar', false, ['flag:39200514'], []]);
   }
   for (const [flag, label, a, b, oneWay, preceding = [], back] of cases) {
     assert(all.has(flag) && labels.get(flag)?.includes(label), flag);
