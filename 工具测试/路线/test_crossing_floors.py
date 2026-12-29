@@ -106,6 +106,35 @@ class CrossingFloors(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 terminal_grace(row | change, {"shack": place})
 
+    def test_post_battle_terminal_requires_the_matching_event_and_warning(self):
+        place = {"point": ["M00", 6443.603, 3173.897], "epoch": None, "entity": 1053521950, "requiresFlag": 1252520800}
+        event = [0, 9005810, 1252520800, 1053520000, 1053520950, 1053521950, 1084227584]
+        end = {"position": [13611.603, 1878.65, 13466.103], "map": "m60_53_52_00",
+               "entity": place["entity"], "activation": event}
+        row = {"from": "chain", "to": "arena", "trails": {"before": {}}, "terminal": end,
+               "requires": ["已击败火焰巨人，战场入口的雾墙已解除。"]}
+        back = row | {"from": "arena", "to": "chain", "trails": {"after": {}}}
+
+        def verify(direction, target=place):
+            return terminal_grace(direction, {"arena": target}, graces={"arena": ["火焰巨人"]})
+
+        for direction in (row, back):
+            self.assertEqual(verify(direction), "arena")
+            for i, value in enumerate(event):
+                changed = event[:i] + [value + 1] + event[i + 1:]
+                with self.subTest(index=i), self.assertRaises(ValueError):
+                    verify(direction | {"terminal": end | {"activation": changed}})
+            for warning in ([], ["已击败首领。"], ["已击败葛瑞克，战场入口的雾墙已解除。"]):
+                with self.subTest(warning=warning), self.assertRaises(ValueError):
+                    verify(direction | {"requires": warning})
+            for flag in (1252520801, None):
+                with self.subTest(flag=flag), self.assertRaises(ValueError):
+                    verify(direction, place | {"requiresFlag": flag})
+            with self.assertRaises(ValueError):
+                verify(direction | {"terminal": {key: v for key, v in end.items() if key != "activation"}})
+            with self.assertRaises(ValueError):
+                terminal_grace(direction, {"arena": place})
+
     def test_reject_mismatched_or_incomplete_tiles(self):
         for tiles in (None, [INTERIOR], [INTERIOR, "m60_01_03_00"]):
             trace = crossing()
