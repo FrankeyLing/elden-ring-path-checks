@@ -10,7 +10,11 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.80` uses authoring tools `1.0.0-alpha.79`. The reader checks 405 walking passages and 212 written directions. It verifies 279 references to measured tracks, including 119 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+Program `1.0.0-alpha.81` uses authoring tools `1.0.0-alpha.80`. The reader checks 407 walking passages and 213 written directions. It verifies 281 references to measured tracks, including 119 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+
+The return from the Church of Dragon Communion to Coastal Cave covers 483 metres in 28 steps. The reader checks both arena gates, the warning against using the return portal and the intermediate landings on both sets of rock steps. Leaving the Cave of the Forlorn requires the seal to be open and multiplayer to have ended. The 478-metre route has 20 steps. The reader checks the two jumps up the ice ledges and uses one vertical reference across each cave entrance. The full elevation ranges are 56 metres for Coastal Cave and 18 metres for the Cave of the Forlorn.
+
+The return from Giant-Conquering Hero’s Grave to Giants’ Gravepost requires an open door, an active lift and Torrent’s double jump. The reader checks the eastbound crossing and the detour to the snowy ledge above the one-way drop. This section remains a written direction between two measured tracks.
 
 Starting with program `1.0.0-alpha.80`, the full reader compares every walk ending at a grace with each onward walk or pickup available on the same terrain. The reader uses the first and last three-dimensional points of the drawn tracks. A gap greater than 0.10 metres fails the check. When both tracks specify a map frame, the layer and origin must agree. The counts in `junctions.walks` and `junctions.pickups` include authorised returns and crater variants. Approach-only fragments are excluded.
 
@@ -20,7 +24,13 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.80` 配套使用制作工具 `1.0.0-alpha.79`。完整回读会核对 405 个实线路段、212 个方向的文字指引和 279 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 119 处允许转向取物的接点。
+程序包 `1.0.0-alpha.81` 配套使用制作工具 `1.0.0-alpha.80`。完整回读会核对 407 个实线路段、213 个方向的文字指引和 281 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 119 处允许转向取物的接点。
+
+从龙飨教堂返回海岸洞窟的路线全长 483 米，共 28 步。检查器会核对亚人首领战场的两道门、经过返回点时避免传送的提示，以及两处岩阶的中间落脚点。玩家从安身洞窟返回化圣雪原（深处）前，须先用两把石剑钥匙解除洞口封印，并结束多人联机。这段路全长 478 米，共 20 步。检查器会依次核对冰洞内两次跳跃的落点。
+
+检查器将洞内外的高度换算到同一坐标系后，再计算全程最高点和最低点之间的高差。海岸洞窟和安身洞窟两条返程的高差分别为 56 米和 18 米。
+
+从巨人战争的英雄墓地返回巨人墓碑前，玩家须先确认墓门已打开、升降机已启用，并且能骑灵马二段跳。检查器会核对文字指引中向东跨越裂谷的方向和雪坡上的落点。返程要从单向落差上方绕回实线。
 
 从程序版本 `1.0.0-alpha.80` 起，检查器会逐一核对每处赐福的实线接缝。每条到达赐福的实线都要与同一地形状态下从这里出发的赐福间路线和取物路线接合。检查器按实际绘出的三维坐标计算上一段终点与下一段起点之间的距离。距离超过 0.10 米就会导致验收失败。如果两段都标明了地图坐标系，位面和原点也必须一致。
 

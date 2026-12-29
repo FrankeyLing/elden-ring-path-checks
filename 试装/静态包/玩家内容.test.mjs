@@ -3,6 +3,7 @@ import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
+  checkCaveReturns, checkForlornExit, checkIslandReturn,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
@@ -367,6 +368,30 @@ test('巨人山顶早期的两条单向指引须保留二段跳和战场解封�
       change(copy.waypoints.directions[i], copy);
       assert.throws(() => checkMountainBearings(copy), assert.AssertionError);
     }
+  }
+});
+
+test('The mounted return rejoins the trail above the drop / 骑乘返程从单向落差上方接回巨人墓碑', () => {
+  const book = {...mountainBook(), graveReturn: true};
+  const {directions} = book.waypoints;
+  const [post, grave, , , {after}] = directions[0];
+  assert.throws(() => checkMountainBearings(book));
+  directions.push([grave, post,
+    '乘升降机上行，穿过墓门，等联机雾墙消失。从裂谷西岸骑灵马二段跳到东岸。向东偏北跳上两米高的石台，再向东偏南二段跳上三米高的岩台。跳到稍低的雪坡，往西北绕行，跳上一米高的岩台。',
+    ['墓门已打开，升降机已启用。须能召唤灵马托雷特并使用二段跳。落点按地形推算，尚未实走。'],
+    {before: after, after: {routeId: 'walk-027e86bc40e26d', part: 0, point: 55, landmark: '雪坡西北侧的岩台'}}]);
+  checkMountainBearings(book);
+  assert.throws(() => checkMountainBearings({...book, graveReturn: false}));
+  for (const change of [
+    row => { row[2] = row[2].replace('东偏南', '西偏南'); },
+    row => { row[3] = ['升降机已启用。']; },
+    row => { row[4].after = directions[0][4].before; },
+    (_, copy) => { copy.pairs[grave] = {[post]: 'direct'}; },
+    (_, copy) => { copy.waypoints.edges.push([post, grave]); },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy.waypoints.directions.at(-1), copy);
+    assert.throws(() => checkMountainBearings(copy), assert.AssertionError);
   }
 });
 
@@ -1253,6 +1278,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.78', '1.0.0-alpha.77', '1.0.0-alpha.76'],
     ['1.0.0-alpha.79', '1.0.0-alpha.78', '1.0.0-alpha.77'],
     ['1.0.0-alpha.80', '1.0.0-alpha.79', '1.0.0-alpha.78'],
+    ['1.0.0-alpha.81', '1.0.0-alpha.80', '1.0.0-alpha.79'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
@@ -1452,6 +1478,101 @@ test('A local fog gate and ladder retain their own frame, direction and height',
 
 // Keep the measured endpoints of each walk. The test distances use only the line between those points.
 // 测试只保留各段的实测首尾点，距离按每段首尾点之间的直线重算。
+test('Both caves require independent return approvals / 两座洞窟各按来回两个方向核对门禁', () => {
+  const island = 'grace_limgrave_main_church_of_dragon_communion', coast = 'grace_limgrave_main_coastal_cave';
+  const cave = 'grace_mountaintops_main_cave_of_forlorn', snow = 'grace_inner_consecrated_snowfield';
+  const fromIsland = 'grace-94cabe8eefedbe', toIsland = 'grace-21f89d5e72007a';
+  const exit = 'grace-b169304db833e3', enter = 'grace-ed75c00aeebb94';
+  const book = {
+    pairs: {[island]: {[coast]: fromIsland}, [coast]: {[island]: toIsland}, [cave]: {[snow]: exit}, [snow]: {[cave]: enter}},
+    waypoints: {directions: [], edges: []},
+    restrictions: {returns: {}, gates: {
+      [fromIsland]: ['flag:31150800'], [toIsland]: ['flag:31150800'],
+      [exit]: ['flag:1050560570', 'session:solo-play'], [enter]: ['flag:1050560570', 'session:solo-play'],
+    }},
+    notices: {
+      [fromIsland]: '击败两名亚人首领。不要使用返回点。尚未实走。联机时可能遇到雾墙。',
+      [exit]: '用两把石剑钥匙解除封印并结束多人联机。尚未实走。',
+    },
+  };
+  checkCaveReturns(book);
+  for (const change of [
+    b => { b.pairs[island][coast] = toIsland; },
+    b => { b.restrictions.returns[enter] = 478; },
+    b => { b.restrictions.gates[exit].pop(); },
+    b => { b.restrictions.gates[exit].shift(); },
+    b => { b.restrictions.gates[fromIsland] = []; },
+    b => { b.notices[fromIsland] = b.notices[fromIsland].replace('不要使用', '使用'); },
+    b => { b.waypoints.directions.push([cave, snow]); },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkCaveReturns(copy), assert.AssertionError);
+  }
+});
+
+// Use the measured step endpoints, omitting the intervening terrain and unrelated guide text.
+// 保留每次跨越的起落点，省去中间的地面轨迹和无关指引。
+function caveReturn(id, length, count, actions) {
+  const steps = Array.from({length: count}, () => []), parts = [{}], gaps = [];
+  for (const [i, [index, kind, rise, start, end, detail, warning, middle]] of actions.entries()) {
+    const link = {kind, rise, forward: true, reverse: false, meters: 0};
+    const check = (row, text = detail, point = end) => checkPassageStep(id, i, row, text, start, point);
+    check(link);
+    assert.throws(() => check({...link, reverse: true}));
+    assert.throws(() => check(link, '原路返回'));
+    assert.throws(() => check(link, detail, [end[0] + .01, ...end.slice(1)]));
+    steps[index] = [i, 1, 0, '', detail, '', warning, '衔接'];
+    parts.push({points: [end]});
+    gaps.push({detail, ...(middle && {footholds: [middle, end]})});
+  }
+  return {id, parts, receipt: {gaps}, guide: {length, steps}};
+}
+
+test('The island return avoids the warp and stops before the climb / 从海岛返回时绕过传送点，在岩阶下方站稳', () => {
+  const walk = caveReturn('grace-94cabe8eefedbe', 483, 28, [
+    [6, 'map_edge', -.0122, [10637.9385, 1.8351, 9122.8827], [13.9545, 1.8229, -221.1865],
+      '从海岛北侧进洞，向下走。', '联机雾墙挡路时结束多人联机。'],
+    [11, 'stone_steps', -2.1982, [-5.1252, -21.6497, -181.6435], [-4.2, -23.8479, -177.2],
+      '向北偏西轻跳到低约 1.5 米的岩台。站稳后朝东北轻跳到低约 0.7 米的通道。', '洞顶较低，分两次跳以免撞到洞顶。', [-5.975, -23.1238, -179.4]],
+    [14, 'encounter_gate', -.0261, [-5.7989, -28.1359, -148.4221], [-4.9741, -28.162, -147.0503],
+      '两名亚人首领均已击败，从后门朝东北进入大厅。', '经过返回点时不要确认传送。'],
+    [18, 'encounter_gate', .141, [19.2368, -28.462, -77.6807], [19.6072, -28.321, -75.7153],
+      '从大厅北侧穿出，走到两级石阶下。', '若有雾墙，请确认两名亚人首领均已击败。'],
+    [20, 'stone_steps', 2.2157, [19.6072, -28.321, -75.7153], [20.9497, -26.1053, -72.6887],
+      '原地起跳后向北移约 1 米落到小平台。站稳后朝东北跳约 2 米到上层岩道。', '第二跳从小平台靠战场的一侧起跳。', [19.816, -27.3284, -74.5451]],
+  ]);
+  walk.parts[4].points.push(walk.parts[4].points[0]);
+  walk.guide.steps[19] = [4, 0, 6, '对准小平台', '在石阶下方站稳，面朝北方。'];
+  checkIslandReturn(walk);
+  for (const mutate of [
+    copy => { copy.guide.steps[14][6] = '确认传送。'; },
+    copy => { copy.parts[4].points[1] = [0, 0, 0]; },
+    copy => { copy.receipt.gaps[4].footholds.shift(); },
+    copy => { copy.receipt.gaps[1].footholds.reverse(); },
+  ]) {
+    const copy = structuredClone(walk);
+    mutate(copy);
+    assert.throws(() => checkIslandReturn(copy), assert.AssertionError);
+  }
+});
+
+test('The ice ledge precedes the sealed doorway / 安身洞窟的两跳须先落在冰洞岩台再到洞口', () => {
+  const walk = caveReturn('grace-b169304db833e3', 478, 20, [
+    [2, 'stone_steps', 2.0755, [-47.848, 1249.1584, 56.846], [-49.0757, 1251.2339, 52.9075],
+      '朝西南跳约 2.6 米，落在西侧凸出的岩台。站稳后向南偏东跳约 2 米到上层通道。',
+      '第一跳落地后先站稳，再转向洞口。', [-49.61, 1249.9502768862626, 54.915]],
+    [4, 'stone_steps', .7325, [-55.1038, 1255.3088, 42.5906], [12872.1366, 1256.0413, 14504.1162],
+      '确认封印已经解除，向南偏西上行约 3 米，走上雪地。', '联机雾墙挡路时结束多人联机。'],
+  ]);
+  checkForlornExit(walk);
+  const wrong = structuredClone(walk);
+  wrong.receipt.gaps[0].footholds.pop();
+  assert.throws(() => checkForlornExit(wrong));
+  walk.guide.steps[4][6] = '';
+  assert.throws(() => checkForlornExit(walk));
+});
+
 function shortenedPassage(id, floors, points, meters, relief, joins) {
   const frames = new Map(), graces = {};
   const parts = points.map((span, i) => {

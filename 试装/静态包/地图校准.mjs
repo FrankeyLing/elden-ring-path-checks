@@ -202,18 +202,27 @@ const mountainMeasurements = {
   passages: [376, '90ac445fff7d2738bc96b20b9f028d472fa0b8efff73b50d63e6efe6f1d911bd'],
 };
 
+const returnMeasurements = {
+  ...mountainMeasurements,
+  // The return jump starts on another ledge in the same coordinate frame.
+  // 大道下的洞窟进出共用同一坐标系。出洞时起跳点变了，所以单独核对出洞的位移。
+  sills: mountainMeasurements.sills.map(s => s.room === 'm31_17_00_00'
+    ? {...s, exitSpan: [43750, 8386, -1250]} : s),
+  registry: '3a5b24f97b0139ac4a568196ab737a464e4ed9b5107a389b756f46bb5f85619f',
+  shifts: [124, '76753757e7fdbcf96231912fab48e42fe3a8f34892b006178e69665892455fa7'],
+  traces: [382, '7fd88635e79e37a748213c40c6341319bf74569d5b39e277ad58b366da2cd827'],
+  passages: [382, '4f3fe5c17c4c7b339b0008f3fb9cb999d454bd3d3b0484a4a7e01a251a8c4367'],
+};
+
 const measurements = {
-  '1.0.0-alpha.80': {
-    ...mountainMeasurements,
-    // The return jump starts on another ledge in the same coordinate frame.
-    // 大道下的洞窟进出共用同一坐标系。出洞时起跳点变了，所以单独核对出洞的位移。
-    sills: mountainMeasurements.sills.map(s => s.room === 'm31_17_00_00'
-      ? {...s, exitSpan: [43750, 8386, -1250]} : s),
-    registry: '3a5b24f97b0139ac4a568196ab737a464e4ed9b5107a389b756f46bb5f85619f',
-    shifts: [124, '76753757e7fdbcf96231912fab48e42fe3a8f34892b006178e69665892455fa7'],
-    traces: [382, '7fd88635e79e37a748213c40c6341319bf74569d5b39e277ad58b366da2cd827'],
-    passages: [382, '4f3fe5c17c4c7b339b0008f3fb9cb999d454bd3d3b0484a4a7e01a251a8c4367'],
+  '1.0.0-alpha.81': {
+    ...returnMeasurements,
+    registry: 'cbe69e04273e914193a8c135b94d4cd9d00f34798e7740a632bef72dbe57dfc6',
+    shifts: [126, '17ba8f43e73b00501d28a26c495a579e6d38ba5211fa6f8b5917e0f7d5120c31'],
+    traces: [384, '3595798cf10430f90b502dc9a2d309790715bb0328bcbe08ca8727bff14dd8f3'],
+    passages: [384, '0e698049ac9553178c5a65f205849ccf4f17f80bbc02b876f72de27aa363a27d'],
   },
+  '1.0.0-alpha.80': returnMeasurements,
   '1.0.0-alpha.79': {
     ...mountainMeasurements,
     registry: '20c556703f80c93dca2dd61372d4f4bd19dee2d34ef545de320c861aaf8b783b',

@@ -189,7 +189,8 @@ function checkSeals(graph, book, world, budget, version) {
   const keep = hasMixedRoutes(version, 37);
   const coast = keep || version === '1.0.0-alpha.36';
   if (coast) cases.push(
-    ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave', 'grace_limgrave_main_church_of_dragon_communion', true],
+    ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave',
+      'grace_limgrave_main_church_of_dragon_communion', !hasMixedRoutes(version, 81)],
     ['flag:32070560', '盖尔坑道后门', 'grace_caelid_gael_tunnel', 'grace_limgrave_rear_gael_tunnel_entrance'],
   );
   if (keep) cases.push(
@@ -629,8 +630,11 @@ function checkSeals(graph, book, world, budget, version) {
     cases.push(['session:solo-play', '联机雾墙', 'grace_altus_plateau_main_windmill_village',
       'grace_altus_plateau_mt_gelmir_bridge_of_iniquity', true]);
     for (const from of ['grace_consecrated_snowfield', 'grace_inner_consecrated_snowfield']) {
+      // Only the inner snowfield has a direct exit track. The other return takes two legs.
+      // 出洞实线只通往化圣雪原（深处）。返回化圣雪原要从深处接上第二段路。
+      const exit = hasMixedRoutes(version, 81) && from === 'grace_inner_consecrated_snowfield';
       cases.push(['session:solo-play', '联机雾墙', from,
-        'grace_mountaintops_main_cave_of_forlorn', true, ['flag:1050560570']]);
+        'grace_mountaintops_main_cave_of_forlorn', !exit, ['flag:1050560570']]);
     }
   }
   if (hasMixedRoutes(version, 66)) {

@@ -1001,6 +1001,17 @@ const returnSurvey = {
 };
 
 const surveys = {
+  '1.0.0-alpha.81': {
+    ...returnSurvey, tool: '1.0.0-alpha.80',
+    directions: 213, approaches: 281,
+    complete: '7c646628a4a9c2041f972ebe9ceb7b9448b47f6ac8c6d317cba72cd88efafd28',
+    restrictions: 'f342150814b073d6f26b69b65a810af09f8b836c2741dbbdef1baa771a4f4517',
+    notices: [162, 'cf300098202bb53fc928e6d600cfe093173d545f6bcfc7709aecdfcf0e2d9972'],
+    verify(book) {
+      returnSurvey.verify({...book, graveReturn: true});
+      checkCaveReturns(book);
+    },
+  },
   '1.0.0-alpha.80': returnSurvey,
   '1.0.0-alpha.79': ashSurvey,
   '1.0.0-alpha.78': riverSurvey,
@@ -1508,7 +1519,7 @@ function entranceLift(index, up) {
 // Both approaches use one surveyed doorway and the same two intermediate footholds.
 // 两条雪原来路共用洞口接缝与洞内两处中间落脚点。
 const forlorn = {
-  floors: ['m60', 'm31_12_00_00', 'm31_12_00_00'], continuousRelief: true,
+  floors: ['m60', 'm31_12_00_00', 'm31_12_00_00'], sill: 0, continuousRelief: true,
   steps: [
     ['stone_steps', [7596, -7325, 24744], /白雾消散.*往北下行.*安身洞窟/, null, [-12928, 0, -14464]],
     ['stone_steps', [1540, -19771, 39198], /往北分级下行.*下降约 2 米.*平地/],
@@ -1524,6 +1535,23 @@ const beachExit = {
   ],
 };
 const movements = new Map([
+  ['grace-94cabe8eefedbe', {
+    floors: ['m60', ...Array(5).fill('m31_15_00_00')], sill: 0, encounter: 'coastalFog',
+    continuousRelief: true, verifyGuide: checkIslandReturn, steps: [
+      ['map_edge', [160, -122, -692], /海岛北侧.*进洞.*向下走/, null, [-10624, 0, -9344]],
+      ['stone_steps', [9252, -21982, 44435], /北偏西轻跳.*低约 1\.5 米.*站稳.*东北轻跳.*低约 0\.7 米/],
+      ['encounter_gate', [8248, -261, 13718], /两名亚人首领均已击败.*后门.*东北进入大厅/],
+      ['encounter_gate', [3704, 1410, 19654], /大厅北侧.*穿出.*两级石阶下/],
+      ['stone_steps', [13425, 22157, 30266], /原地起跳后向北移约 1 米.*小平台.*站稳.*东北跳约 2 米.*上层岩道/],
+    ],
+  }],
+  ['grace-b169304db833e3', {
+    floors: ['m31_12_00_00', 'm31_12_00_00', 'm60'], sill: 1,
+    continuousRelief: true, verifyGuide: checkForlornExit, steps: [
+      ['stone_steps', [-12277, 20755, -39385], /西南跳约 2\.6 米.*西侧凸出.*站稳.*南偏东跳约 2 米.*上层通道/],
+      ['stone_steps', [-7596, 7325, -24744], /封印已经解除.*南偏西上行约 3 米.*雪地/, null, [12928, 0, 14464]],
+    ],
+  }],
   ['grace-3463d8183ecc55', beachExit],
   ['grace-dc87b370c1f5d4', beachExit],
   ['grace-4131fd612d7094', {floor: 'm18_00_00_00', singleLanding: true, steps: [
@@ -2296,6 +2324,44 @@ export function checkBank(sign, link, detail, end, start) {
   assert.doesNotMatch(detail, /灵马|托雷特|骑马|二段跳/);
 }
 
+// A return may cross the same doorway yet use different ledges on either side of it.
+// 返程穿过同一处门槛时，玩家可能要在不同的岩台上起跳或落脚。
+function checkCaveSteps({id, guide, receipt}, length, count, transfers) {
+  assert.deepEqual([guide.length, guide.steps.length], [length, count], id);
+  const indices = guide.steps.flatMap((step, i) => step.at(-1) === '衔接' ? [i] : []);
+  assert.deepEqual(indices, transfers, id);
+  const rows = indices.map(i => guide.steps[i]);
+  assert.deepEqual(rows.map(step => step[4]), receipt.gaps.map(gap => gap.detail), id);
+  return rows;
+}
+
+function checkRockStep({id, parts, receipt}, index, middle) {
+  assert.deepEqual(receipt.gaps[index].footholds, [middle, parts[index + 1].points[0]], id);
+}
+
+export function checkIslandReturn(walk) {
+  const {id} = walk;
+  const [door, down, enter, leave, climb] = checkCaveSteps(walk, 483, 28, [6, 11, 14, 18, 20]);
+  assert.match(door[6], /联机雾墙.*结束多人联机/, id);
+  checkRockStep(walk, 1, [-5.975, -23.1238, -179.4]);
+  assert.match(down[6], /洞顶较低.*分两次.*撞到洞顶/, id);
+  assert.match(enter[6], /返回点.*不要确认传送/, id);
+  assert.match(leave[6], /雾墙.*两名亚人首领均已击败/, id);
+  const [stop, next] = stationarySteps(walk, 4, id);
+  assert.match(stop[4], /石阶下方站稳.*面朝北方/, id);
+  assert.equal(next, climb, id);
+  checkRockStep(walk, 4, [19.816, -27.3284, -74.5451]);
+  assert.match(climb[6], /第二跳.*小平台靠战场的一侧起跳/, id);
+}
+
+export function checkForlornExit(walk) {
+  const {id} = walk;
+  const [jump, door] = checkCaveSteps(walk, 478, 20, [2, 4]);
+  checkRockStep(walk, 0, [-49.61, 1249.9502768862626, 54.915]);
+  assert.match(jump[6], /第一跳落地后.*站稳.*再转向洞口/, id);
+  assert.match(door[6], /联机雾墙.*结束多人联机/, id);
+}
+
 export function checkHighroadExit({id, guide, receipt}, approval) {
   assert.equal(guide.length, 754, id);
   assert.equal(guide.steps.length, 31, id);
@@ -2360,7 +2426,7 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
     // A jump through a doorway can change frames. Never draw a line between unrelated coordinates.
     // 越过门槛时可能切换坐标系。此时只标出两侧的落脚点，不能直接连线。
     const shifted = approval.offsets?.[i]?.some(value => value !== 0);
-    if (movement === forlorn && i === 0) {
+    if (movement?.sill === i) {
       assert.deepEqual(approval.offsets[i], movement.steps[i][4], label);
       assert.notDeepEqual(parts[i].frame, parts[i + 1].frame, label);
     }
@@ -2463,7 +2529,7 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
         else if (id === 'grace-25f5074b715623' || id === 'grace-ca49b071e8892d') {
           assert.deepEqual(gap.mechanism, {kind: 'sanctumGate'}, label);
         }
-        else assert.equal(gap.mechanism?.kind, 'gate', label);
+        else assert.equal(gap.mechanism?.kind, movement.encounter ?? 'gate', label);
       }
       if (id === 'grace-88fc42c297429f' || id === 'grace-1b2f29d7b9c660') {
         const [, , , action, cue, exit] = walk.guide.steps.find(step => step[0] === i && step.at(-1) === '衔接');
@@ -3168,6 +3234,23 @@ function checkGuardedPassage({pairs, restrictions, notices, waypoints}, from, to
   assert.match(notices[id], warning, id);
 }
 
+// The two caves now have distinct return routes. Keep the entrance restrictions on both directions.
+// 两座洞窟分别登记了返程。来回都须满足各自洞口的条件。
+export function checkCaveReturns(book) {
+  for (const [from, to, id, inward, gates, warning] of [
+    ['grace_limgrave_main_church_of_dragon_communion', 'grace_limgrave_main_coastal_cave',
+      'grace-94cabe8eefedbe', coastId, ['flag:31150800'], /击败两名亚人首领.*不要使用.*返回点.*尚未实走.*联机.*雾墙/],
+    ['grace_mountaintops_main_cave_of_forlorn', 'grace_inner_consecrated_snowfield',
+      'grace-b169304db833e3', 'grace-ed75c00aeebb94', ['flag:1050560570', 'session:solo-play'],
+      /两把石剑钥匙.*解除.*封印.*结束多人联机.*尚未实走/],
+  ]) {
+    checkGuardedPassage(book, from, to, id, gates, warning);
+    assert.equal(book.pairs[to]?.[from], inward, id);
+    assert.deepEqual(book.restrictions.gates[inward], gates, inward);
+    assert.equal(book.restrictions.returns[inward], undefined, inward);
+  }
+}
+
 // The festival blocks the same doorway independently of the two bosses.
 // 即使已经击败两位首领，祭典开场也会单独封住这道门。
 export function checkRedmanePassages(book) {
@@ -3292,9 +3375,22 @@ function checkOneWayBearing(book, from, to, requirement, cue, approach, landing)
 }
 
 export function checkMountainBearings(book) {
-  checkOneWayBearing(book, 'grace_giants_gravepost', 'grace_mountaintops_main_giant_conquering_hero_s_grave',
-    '能召唤灵马托雷特并使用二段跳。', /单向落差.*裂谷东岸.*西岸.*灵马.*二段跳.*推开大门.*联机雾墙.*升降机下行.*向西走/,
+  const post = 'grace_giants_gravepost', grave = 'grace_mountaintops_main_giant_conquering_hero_s_grave';
+  const enter = book.graveReturn ? checkBearing : checkOneWayBearing;
+  const inward = enter(book, post, grave,
+    ['能召唤灵马托雷特并使用二段跳。'], /单向落差.*裂谷东岸.*西岸.*灵马.*二段跳.*推开大门.*联机雾墙.*升降机下行.*向西走/,
     ['walk-027e86bc40e26d', 3, 13], ['walk-7df4a13fa6c612', 0, 7]);
+  // The return uses a higher shelf to rejoin the trail above the one-way drop.
+  // 回程从北侧雪坡绕到单向落差上方，接回巨人墓碑的实线。
+  if (book.graveReturn) {
+    assert(!book.waypoints.edges.some(([a, b]) => a === post && b === grave || a === grave && b === post), grave);
+    const outward = checkBearing(book, grave, post,
+      ['墓门已打开，升降机已启用。须能召唤灵马托雷特并使用二段跳。落点按地形推算，尚未实走。'],
+      /升降机上行.*穿过墓门.*联机雾墙.*裂谷西岸.*灵马二段跳到东岸.*东偏北.*两米.*东偏南.*二段跳.*三米.*稍低的雪坡.*西北绕行.*一米/,
+      ['walk-7df4a13fa6c612', 0, 7], ['walk-027e86bc40e26d', 0, 55]);
+    assert.deepEqual(outward.before, inward.after, grave);
+    assert.equal(outward.after.landmark, '雪坡西北侧的岩台', post);
+  }
   const foot = 'grace_foot_of_forge', pot = 'grace_forge_of_giants';
   const giant = 'grace_mountaintops_of_the_giants_flame_peak_fire_giant';
   const gate = ['已击败火焰巨人，战场入口的雾墙已解除。'];
@@ -3684,7 +3780,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
-  survey?.verify?.({pairs: walks.pairs, restrictions, waypoints, catalog});
+  survey?.verify?.({pairs: walks.pairs, notices: walks.notices, restrictions, waypoints, catalog});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
   if (hasMixedRoutes(edition.version.programVersion, 57)) {
     const book = {...walks, restrictions, waypoints};

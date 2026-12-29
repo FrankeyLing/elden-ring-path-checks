@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
 import {classify} from './行程分类.mjs';
 import {hasMixedRoutes} from '../../试装/版本.mjs';
+import {checkReturns} from './洞窟返程.mjs';
 
 const coast = 'grace_limgrave_main_coastal_cave';
 const church = 'grace_church_elleh', gate = 'grace_gatefront';
@@ -119,6 +120,9 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
   }
 
   const guide = (from, to) => trip(from, to, 'guided').waypoints[0];
+  if (hasMixedRoutes(edition.version.programVersion, 81)) {
+    await checkReturns({edition, book, trip, fulfilled, readTraces});
+  }
   if (hasMixedRoutes(edition.version.programVersion, 79)) {
     const base = 'grace_shadow_keep_scadutree_base', chapel = 'grace_shadow_keep_tree_worship_sanctum';
     const flag = 'flag:2050480800', open = fulfilled.has(flag);

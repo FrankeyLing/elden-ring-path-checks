@@ -4,6 +4,7 @@ import {graceNetwork} from '@elden-ring-path/program/journey';
 import {journeyAudit} from './行程分类.mjs';
 import {boundaryCounts, recordBoundary} from './跨区.mjs';
 import {openTrial} from '../../辅助/试装.mjs';
+import {hasMixedRoutes} from '../../试装/版本.mjs';
 
 const [pack, pin, output] = process.argv.slice(2);
 assert(pack && pin && output, 'Expected PACK MANIFEST_SHA256 REPORT');
@@ -54,8 +55,8 @@ const groups = Map.groupBy(mapped, g => g.position.layer);
 
 // A one-way drop can leave a grace reachable in just one direction. Exclude the fixed point.
 // 单向落差可能让赐福只能进或只能出。统计时排除已经选定的赐福。
-function choices(id, reverse, group) {
-  const result = graph.range(id, reverse, query);
+function choices(id, reverse, group, options = query) {
+  const result = graph.range(id, reverse, options);
   assert(result.complete, id);
   const solid = new Set(), guided = new Set();
   const preview = result.guidedPreview ?? new Set();
@@ -101,6 +102,28 @@ for (const [layer, group] of groups) {
       incoming: reverse.counts, outgoing: outbound.counts, boundary});
   }
   journeys[layer] = audit.report(group.length);
+}
+
+// A gate can unlock a listed walk without adding an origin. Keep terrain unspecified in both runs.
+// 确认通行条件后，原先列出的步行路线可以开放。两次核对都不指定陨石坑状态。
+if (hasMixedRoutes(edition.version.programVersion, 81)) {
+  const fulfilled = new Set(Object.values(book.restrictions.gates).flat());
+  const open = {...query, facts: {...facts, fulfilled}};
+  const surface = groups.get('M00');
+  for (const [id, reverse, ready, unlocked, solid, overland] of [
+    ['grace_limgrave_main_church_of_dragon_communion', false, 0, 119, 120, 243],
+    ['grace_limgrave_main_coastal_cave', true, 52, 116, 117, 226],
+    ['grace_mountaintops_main_cave_of_forlorn', false, 0, 6, 6, 237],
+    ['grace_inner_consecrated_snowfield', true, 5, 6, 6, 220],
+    ['grace_mountaintops_main_giant_conquering_hero_s_grave', false, 0, 0, 0, 237],
+    ['grace_altus_plateau_main_shaded_castle_inner_gate', true, 1, 2, 2, 225],
+    ['grace_altus_plateau_main_shaded_castle_ramparts', true, 1, 2, 2, 225],
+    ['grace_altus_highway_junction', true, 21, 44, 44, 225],
+  ]) {
+    const entry = entries.find(g => g.id === id);
+    assert.deepEqual(reverse ? entry.incoming : entry.outgoing, {ready, solid, overland}, id);
+    assert.deepEqual(choices(id, reverse, surface, open).counts, {ready: unlocked, solid, overland}, id);
+  }
 }
 
 const summary = {};

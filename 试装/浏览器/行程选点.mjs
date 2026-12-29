@@ -1,4 +1,5 @@
 import {observeLines} from './混合行程.mjs';
+import {verifyReturns} from './洞窟返程.mjs';
 import {hasMixedRoutes, hasRestoredGraces} from '../版本.mjs';
 import assert from 'node:assert/strict';
 
@@ -161,6 +162,7 @@ function pickerCounts(version, history) {
 const castleOrigins = [
   [64, 181, 50], [65, 182, 51], [68, 184, 51], [69, 191, 58], [70, 205, 71],
   [71, 208, 73], [75, 209, 74], [76, 210, 75], [78, 211, 75], [79, 216, 80], [80, 218, 81],
+  [81, 221, 84],
 ];
 
 // Solid, guided and gated counts for the two ends of a mixed journey.
@@ -174,6 +176,7 @@ const junctionOrigins = [
   [64, 40, 140, 49], [65, 40, 141, 50], [67, 42, 141, 52], [68, 42, 143, 52],
   [69, 43, 149, 59], [70, 43, 166, 73], [71, 43, 169, 75], [75, 43, 170, 76],
   [76, 44, 170, 77], [78, 44, 171, 77], [79, 44, 176, 82], [80, 44, 178, 83],
+  [81, 44, 181, 86],
 ];
 
 export async function verifyCastle(open, url, report, capture) {
@@ -294,6 +297,7 @@ async function verifyGuidedPreview(open, url, report, version) {
   }
   report.cases.push('mixed-gate-pickers');
   if (hasMixedRoutes(version, 78)) await verifyExitChoices(page, url, report, version);
+  if (hasMixedRoutes(version, 81)) await verifyReturns(page, url, report);
   await page.close();
 }
 
@@ -322,12 +326,16 @@ async function verifyExitChoices(page, url, report, version) {
   assert.match(await panel.innerText(), /分两次跳上洞口的岩坡[\s\S]*落到中间石阶[\s\S]*走出海岸洞窟/);
   await page.goto(url + '?page=graces&destination=' + coast);
   const highroad = hasMixedRoutes(version, 80);
-  await filter('served', 'origin', highroad ? 116 : 115);
+  const [origins] = pickerCounts(version, [[78, 115], [80, 116], [81, 117]]);
+  await filter('served', 'origin', origins);
   if (highroad) {
     assert.match(await row('origin', 'grace_limgrave_main_highroad_cave').locator('.distance').innerText(), /^步行 /);
   }
   assert.equal(await row('origin', church).locator('.distance').innerText(), '步行 817 米');
-  assert.equal(await row('origin', island).count(), 0);
+  if (hasMixedRoutes(version, 81)) {
+    assert.match(await row('origin', island).innerText(), /击败两名亚人首领/);
+    assert.match(await panel.getByRole('status').innerText(), /可步行 52 处 · 需确认条件 65 处/);
+  } else assert.equal(await row('origin', island).count(), 0);
   report.cases.push('coastal-exit');
 
   // Verify each written leg from the list where the player selects it.
