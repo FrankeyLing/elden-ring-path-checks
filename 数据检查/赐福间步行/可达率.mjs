@@ -3,6 +3,7 @@ import {writeFile} from 'node:fs/promises';
 import {openTrial} from '../../辅助/试装.mjs';
 import {openCatalog} from '@elden-ring-path/program/catalog';
 import {graceNetwork, loadPath, planPickup, readLeg} from '@elden-ring-path/program/journey';
+import {classify} from './行程分类.mjs';
 import {checkpoint, checkpointRoutes} from '../取物地点步行/检查站铁门.mjs';
 import {programVersion} from '../../辅助/程序包.mjs';
 import {hasMixedRoutes, hasWaypoints} from '../../试装/版本.mjs';
@@ -64,11 +65,7 @@ function neighbours() {
     for (const [i, {id: to}] of nearby.entries()) {
       const result = graph.inspect(from, to, budget);
       assert.notEqual(result.state, 'budget', from + ' → ' + to);
-      let status = result.state;
-      if (status === 'blocked') {
-        const legs = result.waypoints?.slice(0, -1);
-        status = !legs ? 'unlisted' : legs.every(p => p.walk || p.directions) ? 'guided' : 'landmarks';
-      }
+      const {status} = classify(result);
       counts[i][status] = (counts[i][status] ?? 0) + 1;
       records.push({from, to, rank: i + 1, status, meters: result.meters});
     }

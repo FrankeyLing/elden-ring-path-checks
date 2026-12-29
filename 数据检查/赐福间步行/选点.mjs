@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {graceNetwork} from '@elden-ring-path/program/journey';
+import {journeyAudit} from './行程分类.mjs';
 import {boundaryCounts, recordBoundary} from './跨区.mjs';
 import {openTrial} from '../../辅助/试装.mjs';
 
@@ -68,8 +69,9 @@ function choices(id, reverse, group) {
   return {solid, guided, preview, ready: result.costs, counts: {ready, solid: solid.size, overland: solid.size + guided.size}};
 }
 
-const entries = [];
+const entries = [], journeys = {};
 for (const [layer, group] of groups) {
+  const audit = journeyAudit();
   const forward = new Map(group.map(({id}) => [id, choices(id, false, group)]));
   for (const {id, name, area} of group) {
     const tile = tileOf(id);
@@ -80,6 +82,7 @@ for (const [layer, group] of groups) {
     const reverse = choices(id, true, group);
     const outbound = forward.get(id);
     for (const [other, result] of forward) {
+      if (other !== id) audit.inspect(graph.inspect(id, other, query.budget), outbound, other);
       assert.equal(reverse.ready.has(other), result.ready.has(id), other + ' → ' + id);
       assert.equal(reverse.solid.has(other), result.solid.has(id), other + ' → ' + id);
       assert.equal(reverse.guided.has(other), result.guided.has(id), other + ' → ' + id);
@@ -97,6 +100,7 @@ for (const [layer, group] of groups) {
     entries.push({id, name, area, layer, tile, kind: kinds.get(tile),
       incoming: reverse.counts, outgoing: outbound.counts, boundary});
   }
+  journeys[layer] = audit.report(group.length);
 }
 
 const summary = {};
@@ -113,6 +117,6 @@ for (const {incoming, outgoing, previews} of scenes.values()) {
   else if (previews) access.preview++;
   else access.none++;
 }
-const report = {pin, summary, entries, access, scenes: Object.fromEntries(scenes)};
+const report = {pin, summary, journeys, entries, access, scenes: Object.fromEntries(scenes)};
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
 console.log(summary, access);

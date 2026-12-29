@@ -7,7 +7,7 @@
 目录编译需要 Node.js 22.18 或更新版本。请在检查仓和工具仓分别安装同一版本的 `@elden-ring-path/program`。测试从检查仓读取程序包，编译命令从工具仓读取程序包。下例使用本地保存的程序安装包。
 
 ```powershell
-$package = (Resolve-Path ./elden-ring-path-program-1.0.0-alpha.68.tgz).Path
+$package = (Resolve-Path ./elden-ring-path-program-1.0.0-alpha.69.tgz).Path
 npm install --prefix . --offline --ignore-scripts --no-save --package-lock=false --no-fund --no-audit $package
 npm install --prefix ../tools --offline --ignore-scripts --no-save --package-lock=false --no-fund --no-audit $package
 ```

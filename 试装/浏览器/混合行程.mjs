@@ -447,7 +447,31 @@ async function checkUnlockedView(page) {
   }, initial);
 }
 
+// Check each gap against the destination of that leg, including consecutive gaps.
+// 连续缺两段走法时，逐行核对提示中的下一处地点。
+async function checkUnverifiedLegs(open, url) {
+  const page = await open({width: 360, height: 780});
+  try {
+    const query = new URLSearchParams({page: 'explore', from: 'grace_church_of_bud',
+      destination: 'grace_belurat_theatre_divine_beast'});
+    await page.goto(url + '?' + query);
+    const block = page.locator('.waypoints');
+    assert.equal(await block.locator('strong').first().innerText(), '途经地点参考');
+    assert.match(await block.locator('.passage-summary').innerText(), /2 段缺少走法/);
+    const rows = block.locator('li');
+    const notes = rows.locator('.trail-note').filter({hasText: '走法未核实'});
+    assert.deepEqual(await notes.allTextContents(), [
+      '前往「劳弗古遗迹（东方）」的走法未核实。', '前往「高架桥的小塔」的走法未核实。',
+    ]);
+    assert.equal(await rows.last().locator('.trail-note').count(), 0);
+    assert(await block.locator('[data-action="travel-walk"]').count() > 0);
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkOverviews(open, url, version, webDigest) {
+  if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url);
   const legacy = original(version, webDigest);
   const results = [];
   for (const trip of overviewTrips(version)) {

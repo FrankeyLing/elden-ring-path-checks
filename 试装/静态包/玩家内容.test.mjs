@@ -662,6 +662,8 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.44', '1.0.0-alpha.43', '1.0.0-alpha.42'],
     ['1.0.0-alpha.45', '1.0.0-alpha.44', '1.0.0-alpha.43'],
     ['1.0.0-alpha.46', '1.0.0-alpha.45', '1.0.0-alpha.44'],
+    ['1.0.0-alpha.69', '1.0.0-alpha.68', '1.0.0-alpha.67'],
+    ['1.0.0-alpha.68', '1.0.0-alpha.67', '1.0.0-alpha.68'],
     ['1.0.0-alpha.58', '1.0.0-alpha.57', '1.0.0-alpha.56'],
     ['1.0.0-alpha.57', '1.0.0-alpha.56', '1.0.0-alpha.55'],
     ['1.0.0-alpha.56', '1.0.0-alpha.55', '1.0.0-alpha.54'],
@@ -1189,4 +1191,31 @@ test('a visible turn needs a measured arrival or departure, even with different 
   assert.equal(checkTurns([first, ['b', 'a'], ['b', 'unknown']], graces), 0);
   graces.c[3][0] = 'M01';
   assert.equal(checkTurns([first, last], graces), 0);
+});
+
+test('塔之镇返程的两次跳跃和下梯必须按通行方向核对', () => {
+  const id = 'grace-0efce11e69aef0';
+  const steps = [
+    ['native_transfer', [-2.1682, -1.1981, 1.0936], '朝西北跳约 2.4 米，落到低约 1.2 米的瓦顶。'],
+    ['native_transfer', [-1.5594, 1.3471, .536], '朝西偏北助跑，跳过约 1.6 米，落到高约 1.35 米的屋檐上。'],
+    ['ladder', [.9062, -5.9991, -.4226], '在梯顶等攀爬提示，沿梯子向下约 6 米。'],
+  ];
+  const base = [0, 0, 0];
+  for (const [i, [kind, target, cue]] of steps.entries()) {
+    const link = {kind, forward: true, reverse: false, meters: 0, rise: target[1]};
+    checkPassageStep(id, i, link, cue, base, target);
+    assert.throws(() => checkPassageStep(id, i, link, cue, target, base));
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, cue, base, target));
+    assert.throws(() => checkPassageStep(id, i, link, steps[(i + 1) % steps.length][2], base, target));
+  }
+});
+
+test('罪人桥往丰饶森林必须经窄岩台分两次跳下', () => {
+  const id = 'grace-0a23e785105a6f';
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: -13.4643};
+  const start = [10353.4556, 805.6771, 13855.5881], end = [10358.6522, 792.2128, 13855.8015];
+  const cue = '朝东南短跳约 1.7 米到低约 2.1 米的窄岩台。站稳后转向东偏北，再跳约 4.4 米到低约 11.4 米的岩坡。';
+  checkPassageStep(id, 0, link, cue, start, end);
+  assert.throws(() => checkPassageStep(id, 0, link, '从崖顶直接跳到岩坡。', start, end));
+  assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, cue, start, end));
 });

@@ -60,7 +60,7 @@ export async function verifyItinerary(open, url, report, capture) {
   // The gates in Belurat and Castle Ensis add possible starts. They must not
   // supply a walking distance until the player confirms the way is open.
   // 塔之镇和恩希斯城的门后新增了候选起点。玩家确认通行前，列表不得给出步行里程。
-  const pending = hasMixedRoutes(version, 56) ? 18 : 0;
+  const pending = hasMixedRoutes(version, 69) ? 20 : hasMixedRoutes(version, 56) ? 18 : 0;
   async function origins() {
     await count(ready + pending);
     const rows = await action('origin').evaluateAll(nodes => nodes.map(el => [el.dataset.id, el.innerText]));
@@ -77,6 +77,9 @@ export async function verifyItinerary(open, url, report, capture) {
       }
       const locked = new Map(rows.slice(ready));
       assert(locked.has('grace_belurat_tower_settlement') && locked.has('grace_castle_lord_chamber'));
+      if (hasMixedRoutes(version, 69)) {
+        assert(locked.has('grace_land_of_the_tower_belurat_tower_settlement_stagefront'));
+      }
       for (const text of locked.values()) {
         assert.match(text, hasMixedRoutes(version, 59) ? /步行前需确认通行条件/ : /步行需确认地形或封印/);
         assert.doesNotMatch(text, /步行 \d+ 米/);
@@ -195,7 +198,8 @@ export async function verifyCastle(open, url, report, capture) {
     assert.match(await from(hill).innerText(), /分段走法/);
     if (returnWalk) {
       assert.equal(await from(hill).locator('.distance').innerText(), '分段走法 · 不用快速旅行');
-      const [guided, pending] = hasMixedRoutes(version, 68) ? [184, 51]
+      const [guided, pending] = hasMixedRoutes(version, 69) ? [191, 58]
+        : hasMixedRoutes(version, 68) ? [184, 51]
         : hasMixedRoutes(version, 65) ? [182, 51] : [181, 50];
       if (hasMixedRoutes(version, 68)) {
         for (const shack of ['grace_caelid_greyoll_s_dragonbarrow_isolated_merchant_shack',
@@ -233,8 +237,10 @@ async function verifyGuidedPreview(open, url, report, version) {
   const status = panel.getByRole('status');
   for (const reverse of [false, true]) {
     const extra = Number(hasMixedRoutes(version, 66)) + (hasMixedRoutes(version, 67) ? 2 : 0);
-    const outgoing = hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
-    const incoming = hasMixedRoutes(version, 68) ? [42, 143, 52]
+    const outgoing = hasMixedRoutes(version, 69) ? [120, 101, 221]
+      : hasMixedRoutes(version, 68) ? [120, 97, 217] : tutorial ? [120, 91 + extra, 211 + extra] : [119, 87, 206];
+    const incoming = hasMixedRoutes(version, 69) ? [43, 149, 59]
+      : hasMixedRoutes(version, 68) ? [42, 143, 52]
       : hasMixedRoutes(version, 67) ? [42, 141, 52] : tutorial ? [40, 141, 50] : [40, 140, 49];
     const [solid, guided, pending] = reverse ? incoming : outgoing;
     const query = reverse ? {destination: fork} : {from: grave};

@@ -665,17 +665,50 @@ const capitalSurvey = {
   restrictions: '53fccc79367eab2a4831c835b05db06fc08325314bd3640d27cc5ec4db619a56',
 };
 
-const surveys = {
-  '1.0.0-alpha.68': {
-    ...capitalSurvey,
-    tool: '1.0.0-alpha.67',
-    directions: 163, approaches: 193, turns: 44,
-    verify(book) {
-      capitalSurvey.verify?.(book);
-      checkTerminalBearings(book);
-    },
-    complete: '170d3afbb1915ca91d1579b8ab5682c926a45917539b07d62cc6b296c2bc95ba',
+const terminalSurvey = {
+  ...capitalSurvey,
+  tool: '1.0.0-alpha.67',
+  directions: 163, approaches: 193, turns: 44,
+  verify(book) {
+    capitalSurvey.verify?.(book);
+    checkTerminalBearings(book);
   },
+  complete: '170d3afbb1915ca91d1579b8ab5682c926a45917539b07d62cc6b296c2bc95ba',
+};
+
+const surveys = {
+  '1.0.0-alpha.69': {
+    ...terminalSurvey,
+    tool: '1.0.0-alpha.68',
+    edges: 104, directions: 175, approaches: 213, joins: 50, turns: 49,
+    notices: [155, 'f86e44ffe254cc13cf777cd176bdf64e7e5ce86f7f2920204c720b1d9d083d93'],
+    restrictions: '4d92c2af8962bed0cb3bff1c596a8c7b193abefe2689f6209583579ece1ddfa1',
+    complete: '4cadcb79680550d650904b55681e8bb902020663cd90aa8df59fff492e63df21',
+    references: '27e9d0f5bfe80ae465b0083f085888e9de0e25c5ebf90350a65d3445438fc3ae',
+    fragments: [
+      ...terminalSurvey.fragments,
+      ['walk-6f6907fde3f80b', {
+        from: 'grace_mountaintops_main_consecrated_snowfield_catacombs',
+        sha256: 'ec611bb6770eea825624b728ac18f857515ffb89af3ca913094ff80e91aa2c03',
+        proof: '0e61ad12ba09e3e7b8b73b5822fc0300c4aa1dd18de099b65b8e13894d74fade',
+      }],
+      ['walk-aa776c8a29f583', {
+        from: 'grace_scadu_altus_abyssal_woods_divided_falls',
+        sha256: '6e8673edc2c352d5f396a9d9a98784fbd0286c6cfefb03360b7b9ed5f3c9a6b7',
+        proof: 'ca431395867b28877bf8e5901ca85eb84164f86dac57ad793b0cfee625957375',
+      }],
+      ['walk-bd676a88fb2399', {
+        from: 'grace_rauh_ancient_ruins_base',
+        sha256: '24c0fe21f33f23b617656f482e4896c733d609a668e35da32a0b0c2f944cfe02',
+        proof: '0bb1980a1c12f2d069d52e7288591c1835c45fd8faeee5e5c27e94012c64fdcf',
+      }],
+    ],
+    verify(book) {
+      terminalSurvey.verify(book);
+      checkCliffRoutes(book);
+    },
+  },
+  '1.0.0-alpha.68': terminalSurvey,
   '1.0.0-alpha.67': capitalSurvey,
   '1.0.0-alpha.66': makarSurvey,
   '1.0.0-alpha.65': snowfieldSurvey,
@@ -1293,6 +1326,11 @@ const movements = new Map([
     ['stone_steps', [17010, -74922, -8040], /东偏南.*7\.5 米的石沿.*跳约 1\.9 米/],
     ['stone_steps', [13240, -94300, -7400], /东南.*9\.4 米的街道.*跳约 1\.5 米/],
   ]}],
+  // The ledge below the bridge road only permits a short jump before turning east.
+  // 木桥山路下的窄岩台只能容下短跳，站稳后才能向东偏北跳到岩坡。
+  ['grace-0a23e785105a6f', {floor: 'm60', continuousRelief: true, steps: [
+    ['stone_steps', [51966, -134643, 2134], /东南.*短跳约 1\.7 米.*2\.1 米的窄岩台.*站稳后转向东偏北.*4\.4 米.*11\.4 米的岩坡/],
+  ]}],
   // The rock shelf breaks the cliff into two separate jumps west of Windmill Village.
   // 风车村西侧的悬崖有一层岩台，玩家要分两次跳到崖下。
   ['grace-a2c2c02f23261a', {floor: 'm60', continuousRelief: true, steps: [
@@ -1479,6 +1517,13 @@ const movements = new Map([
     ['ladder', [-9062, 59991, 4226], /梯底.*攀爬提示.*向上约 6 米/, /梯底.*攀爬提示.*向上约 6 米/],
     ['native_transfer', [15594, -13471, -5360], /东略偏南.*跳约 1\.6 米.*低约 1\.4 米.*瓦顶/, /东略偏南.*低约 1\.4 米/],
     ['native_transfer', [21682, 11981, -10936], /东南助跑.*跳约 2\.4 米.*高约 1\.2 米.*屋顶/, /东南助跑.*高约 1\.2 米/],
+  ]}],
+  // The return crosses both roof gaps before descending the ladder.
+  // 返程先从屋顶跳下到屋脊，再跳上屋檐，最后从梯顶下行。
+  ['grace-0efce11e69aef0', {floor: 'm20_00_00_00', steps: [
+    ['native_transfer', [-21682, -11981, 10936], /西北跳约 2\.4 米.*低约 1\.2 米.*瓦顶/, /西北.*低约 1\.2 米/],
+    ['native_transfer', [-15594, 13471, 5360], /西偏北助跑.*1\.6 米.*高约 1\.35 米.*屋檐/, /西偏北助跑.*高约 1\.35 米/],
+    ['ladder', [9062, -59991, -4226], /梯顶.*攀爬提示.*向下约 6 米/, /梯顶.*攀爬提示.*向下约 6 米/],
   ]}],
   ['grace-a0e8fbf2d69a24', {floor: 'm20_01_00_00', steps: [
     ['stone_steps', [-9507, -181, -12703], /东偏南.*转身向西/, /4\.7 米.*5\.5 米/],
@@ -1992,6 +2037,15 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion})
           assert.match(step[5], /两层岩台.*直落地面会坠亡/, label);
           assert.match(step[6], /看不到两层岩台.*停在城垛/, label);
         }
+      }
+      if (id === 'grace-0a23e785105a6f') {
+        assert.deepEqual(gap.footholds, [[10354.5021, 803.5928, 13854.2739], start], label);
+        const step = walk.guide.steps.find(s => s[0] === i && s.at(-1) === '衔接');
+        assert.equal(step[4], gap.detail, label);
+        assert.doesNotMatch(step[4], /助跑|冲刺/, label);
+        assert.match(step[5], /分两次跳下.*无法沿原路爬回/, label);
+        assert.match(step[6], /看不清.*窄岩台.*停在崖边/, label);
+        assert(walk.guide.steps.some(s => s[0] === 0 && /联机雾墙.*单人状态/.test(s[5])), label);
       }
       if (id === 'grace-a2c2c02f23261a') {
         assert.deepEqual(gap.footholds, [[10314.5291, 844.0451, 14048.111], start], label);
@@ -2766,6 +2820,64 @@ function checkTerminalBearings({pairs, waypoints}) {
       assert(entry[3].some(text => text.includes('单向落差')), to);
       assert(!reverse, from);
     }
+  }
+}
+
+// Check direction-specific landings separately from the legacy place-name graph.
+// 区分地名参考和实际通行方向，逐项核对正反走法的落脚点。
+function checkCliffRoutes({pairs, restrictions, waypoints: {edges, directions}}) {
+  const bearing = (a, b) => directions.find(([from, to]) => from === a && to === b);
+  const stop = trail => [trail.routeId, trail.part, trail.point];
+  const town = 'grace_land_of_the_tower_belurat_tower_settlement_';
+  const stage = town + 'stagefront', altar = town + 'small_private_altar';
+  for (const [from, to, id] of [
+    [stage, altar, 'grace-0efce11e69aef0'],
+    [altar, stage, 'grace-22ec85ca95a142'],
+  ]) {
+    assert.equal(pairs[from]?.[to], id, id);
+    assert.equal(restrictions.gates[id], undefined, id);
+    assert(!bearing(from, to), id);
+  }
+
+  const cliff = 'grace_stormveil_cliffside', gate = 'grace_stormveil_main_gate';
+  assert(!pairs[cliff]?.[gate] && !bearing(cliff, gate), cliff);
+  assert(!edges.some(([a, b]) => a === cliff && b === gate), cliff);
+  const cellar = bearing(cliff, 'grace_stormveil_rampart_tower');
+  assert.match(cellar[2], /暗室.*生锈钥匙.*开门.*长梯.*木道/);
+  assert.match(cellar[3].join(''), /生锈钥匙.*酒窖/);
+  assert.deepEqual(stop(cellar[4].before), ['walk-1eb8e66f66c011', 2, 25]);
+  assert.deepEqual(stop(cellar[4].after), ['walk-7ce1d98d7e4404', 0, 24]);
+
+  // The bridge approach changes on the descent. Only the upper landing is shared.
+  // 从高处返回石桥时会绕到桥南侧，因此只有长梯顶端的落脚点相同。
+  const camp = 'grace_altus_plateau_mt_gelmir_';
+  const first = camp + 'first_mt_gelmir_campsite', ninth = camp + 'ninth_mt_gelmir_campsite';
+  const up = bearing(first, ninth)[4], down = bearing(ninth, first)[4];
+  assert.deepEqual(stop(up.before), ['walk-d6ac6e134dcb20', 1, 11]);
+  assert.deepEqual(stop(down.after), ['walk-d6ac6e134dcb20', 0, 43]);
+  assert.deepEqual(up.after, down.before);
+
+  const bridge = camp + 'bridge_of_iniquity', bower = 'grace_altus_plateau_main_bower_of_bounty';
+  const descent = 'grace-0a23e785105a6f';
+  assert.equal(pairs[bridge]?.[bower], descent);
+  assert.deepEqual(restrictions.gates[descent], ['session:solo-play']);
+  assert(!pairs[bower]?.[bridge] && !bearing(bower, bridge) && !bearing(bridge, bower), descent);
+
+  const coast = 'grace_gravesite_plain_cerulean_coast_';
+  const ledge = bearing(coast + 'finger_ruins_of_rhia', coast + 'cerulean_coast_cross');
+  assert.match(ledge[2], /朝南跳上.*低岩沿.*往西上坡/);
+  assert.deepEqual(stop(ledge[4].before), ['walk-291e5ac3901375', 0, 74]);
+  assert.deepEqual(stop(ledge[4].after), ['walk-86039c8637b7a4', 0, 30]);
+  assert.equal(ledge[4].after.join, true);
+
+  for (const [from, to, requirement] of [
+    ['grace_crumbling_beast_grave', 'grace_crumbling_beast_grave_depths', /只能下跳/],
+    ['grace_scadu_altus_abyssal_woods_divided_falls', 'grace_scadu_altus_midra_s_manse_manse_hall', /单向落差.*无法骑乘/],
+  ]) {
+    const entry = bearing(from, to);
+    assert.match(entry[3].join(''), requirement, to);
+    assert(entry[4].before && entry[4].after, to);
+    assert(!bearing(to, from) && !pairs[to]?.[from], to);
   }
 }
 
