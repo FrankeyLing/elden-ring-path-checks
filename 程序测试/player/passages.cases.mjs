@@ -2,7 +2,7 @@ import {source as program} from '../../源码.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const {gateFor} = await import(program('core/dist/journey/index.js'));
-const {entranceFor, gapApproach, passagePrompt, routeGrant} = await import(program('player/platform/passages.js'));
+const {academyKey, academyPassage, entranceFor, gapApproach, passagePrompt, routeGrant} = await import(program('player/platform/passages.js'));
 const {previewReasons} = await import(program('player/platform/sharing.js'));
 const {gateStatus} = await import(program('player/platform/onward.js'));
 const {cycle} = await import(program('player/platform/cycle.js'));
@@ -294,4 +294,55 @@ test('a gate cost must not hide a key pickup or a second kind of key', () => {
   assert.deepEqual(grant.details.needs, [portal]);
   assert.deepEqual(reward.needs, [portal]);
   assert.equal(routeGrant(detail, []).grant.action, cost + pickup);
+});
+
+const academy = 'grace_main_academy_gate';
+const east = 'grace_liurnia_of_the_lakes_bellum_highway_east_raya_lucaria_gate';
+const south = 'grace_liurnia_of_the_lakes_main_south_raya_lucaria_gate';
+const outside = {costs: new Map(), conditional: new Set()};
+const inside = {costs: new Map([[academy, {meters: 0, transfers: 0}]]), conditional: new Set()};
+const library = {costs: new Map(), conditional: new Set([academy])};
+const unusedRange = () => assert.fail('a seal beside the selected grace needs no approach search');
+
+test('the two seal landings have distinct directions and use the lake key / 分别核对四个传送落点和湖区钥匙', () => {
+  assert.deepEqual(academyKey, {item:'item_academy_glintstone_key', source:'src-4062eb33cec581f99da3'});
+  for (const [id, arrive, leave] of [[south, /北偏东.*西北/, /东南.*南偏西/], [east, /南偏东.*西南/, /东北.*西北/]]) {
+    const entry = academyPassage(id, academy, outside, inside, unusedRange);
+    const exit = academyPassage(academy, id, inside, outside, unusedRange);
+    assert.match(entry[0].enter, arrive);
+    assert.match(exit[1].leave, leave);
+    for (const stage of [...entry, ...exit]) {
+      assert.equal(stage.from, stage.to);
+      assert.equal(stage.meters, undefined);
+    }
+  }
+  assert.equal(academyPassage('a', 'b', outside, outside, unusedRange), undefined);
+  assert.equal(academyPassage('a', 'b', inside, library, unusedRange), undefined);
+});
+
+test('a seal only links legs offered in that direction / 封印两侧按行进方向查路', () => {
+  const reach = {complete:true, costs:new Map([[east, {meters: 151.8, transfers: 0}]]), conditional:new Set([south]),
+    guided:new Set(), guidedPreview:new Set()};
+  const call = (from, to, a, b) => academyPassage(from, to, a, b, (id, reverse) => {
+    assert.equal(id, 'lake');
+    assert.equal(reverse, from === 'library');
+    return reach;
+  });
+  const legs = rows => rows.map(({from, to}) => [from, to]);
+  const inbound = call('lake', 'library', outside, library);
+  assert.deepEqual(legs(inbound), [['lake',east],['lake',south],[academy,'library']]);
+  assert.equal(inbound[0].meters,152);
+  assert(inbound[1].conditional);
+  reach.costs.clear();
+  reach.guided.add(east);
+  const outbound = call('library', 'lake', library, outside);
+  assert.deepEqual(legs(outbound), [['library',academy],[east,'lake'],[south,'lake']]);
+  assert(outbound[1].guided && outbound[1].meters === undefined);
+  reach.guided.clear();
+  reach.conditional.clear();
+  assert.equal(call('library', 'lake', library, outside), undefined);
+  reach.guidedPreview.add(south);
+  assert.deepEqual(legs(call('library', 'lake', library, outside)), [['library',academy],[south,'lake']]);
+  reach.complete=false;
+  assert.equal(call('library', 'lake', library, outside), undefined);
 });

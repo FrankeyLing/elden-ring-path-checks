@@ -1128,30 +1128,71 @@ const churchSurvey = {
   },
 };
 
-const surveys = {
-  '1.0.0-alpha.89': {
-    ...churchSurvey, tool: '1.0.0-alpha.87',
-    directions: 216, approaches: 287, turns: 79,
-    complete: '4c371cb87ee33af1e27761410b516f0f23d4518473738a7c596ebaf12db6c70d',
-    verify(book) {
-      churchSurvey.verify(book);
-      const cave = 'grace_caelid_main_gaol_cave';
-      const {directions} = book.waypoints;
-      const exits = directions.filter(([from]) => from === cave);
-      assert.equal(exits.length, 3);
-      for (const [, to, text, requires, {before, after}] of exits) {
-        const incoming = directions.find(([start, end]) => start === to && end === cave);
-        assert.deepEqual(incoming[4], {before: after, after: before});
-        assert.match(text, /向南|朝南/);
-        assert.match(text, /窄石沿.*短跳.*尚未在游戏中实测/);
-        assert.match(requires.join(''), /两把石剑钥匙.*联机雾墙/);
-      }
-      const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
-      assert(!directions.some(([from, to]) => from === west && to === east));
-      const descent = directions.find(([from, to]) => from === east && to === west);
-      assert.equal(descent[4].after.anchor, 'e2fa959dc65819c6ff340dcf');
-    },
+const gaolSurvey = {
+  ...churchSurvey, tool: '1.0.0-alpha.87',
+  directions: 216, approaches: 287, turns: 79,
+  complete: '4c371cb87ee33af1e27761410b516f0f23d4518473738a7c596ebaf12db6c70d',
+  verify(book) {
+    churchSurvey.verify(book);
+    const cave = 'grace_caelid_main_gaol_cave';
+    const {directions} = book.waypoints;
+    const exits = directions.filter(([from]) => from === cave);
+    assert.equal(exits.length, 3);
+    for (const [, to, text, requires, {before, after}] of exits) {
+      const incoming = directions.find(([start, end]) => start === to && end === cave);
+      assert.deepEqual(incoming[4], {before: after, after: before});
+      assert.match(text, /向南|朝南/);
+      assert.match(text, /窄石沿.*短跳.*尚未在游戏中实测/);
+      assert.match(requires.join(''), /两把石剑钥匙.*联机雾墙/);
+    }
+    const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
+    assert(!directions.some(([from, to]) => from === west && to === east));
+    const descent = directions.find(([from, to]) => from === east && to === west);
+    assert.equal(descent[4].after.anchor, 'e2fa959dc65819c6ff340dcf');
   },
+};
+
+// Return trips from the cave reach a lower shelf than the inbound trails.
+// 出洞时会落到更低的西岸岩台，因此返程只复用洞内实线。
+const abandonedCaveSurvey = {
+  ...gaolSurvey, tool: '1.0.0-alpha.88',
+  directions: 218, approaches: 291, joins: 120, turns: 81,
+  complete: 'b25b15bc068794feca8a62ec2aba23333d2ece7e167535f2ee35b6c4b040baec',
+  fragments: [
+    ...gaolSurvey.fragments,
+    ['walk-a968f5b4a61799', {
+      from: 'grace_smoldering_wall',
+      sha256: 'f557f138ed4da0223ab3da352a918c0e35168454617a92e6ff81c01eac4f4e98',
+      proof: '6d4d4aaadd5c0067fea5995b60977a57056152cc977782603874cb7d14ed477f',
+    }],
+    ['walk-bc019e472f0931', {
+      from: 'grace_caelid_highway_south',
+      sha256: '8a5cdab2527bc431c6ff9c9268219fc57215182162306e33e751aac58f8ab6ea',
+      proof: '5dbe7b1ebdb6b54324b5a185ac510fc442728be3fb074f64e3074ec5f32f2f18',
+    }],
+  ],
+  verify(book) {
+    gaolSurvey.verify(book);
+    const cave = 'grace_caelid_main_abandoned_cave';
+    const inside = ['walk-e880c44f61e7c6', 0, 4];
+    for (const [to, upper, lower] of [
+      ['grace_smoldering_wall', ['walk-9b04ac95327069', 0, 62], ['walk-a968f5b4a61799', 0, 86]],
+      ['grace_caelid_highway_south', ['walk-6997a0317a5a9d', 0, 257], ['walk-bc019e472f0931', 0, 294]],
+    ]) {
+      const incoming = checkBearing(book, to, cave, [], /树枝.*东岸洞口.*坡底.*猩红腐败/, upper, inside);
+      const exit = checkBearing(book, cave, to, ['如果入口出现联机雾墙，请先结束联机。'],
+        /窄石沿.*步行通过低矮处.*跳出洞口.*粗树枝.*西岸岩台.*尚未查明.*尚未在游戏中实测/, inside, lower);
+      assert.deepEqual(exit.before, incoming.after);
+      assert.equal(exit.after.join, true);
+      assert.equal(exit.after.anchor, 'cf150d5c3cf5431d35d10826');
+      assert.notEqual(exit.after.anchor, incoming.before.anchor);
+    }
+  },
+};
+
+const surveys = {
+  '1.0.0-alpha.90': abandonedCaveSurvey,
+  '1.0.0-alpha.89': gaolSurvey,
   '1.0.0-alpha.88': churchSurvey,
   '1.0.0-alpha.87': promenadeSurvey,
   '1.0.0-alpha.86': academyAndSewerSurvey,
