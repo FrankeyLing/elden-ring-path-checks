@@ -240,6 +240,13 @@ const academyAndSewerMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.88': {
+    ...academyAndSewerMeasurements,
+    registry: '6cd7681bde987a656df0b71a5aaa4f8fe843231989e063fe4ac152e6993fcf1c',
+    crags: [...academyAndSewerMeasurements.crags, ['grace-bf0fcc058bf38e', 0, 4]],
+    traces: [392, '7c8bbda27b3e44f1f740d14d5446469d36221a75e7d2cbe76a3a88b9656123c1'],
+    passages: [392, '3cfd11f083dfdb63b81d85b0851d563db30095aaabfd4f9b20b5203742323dbb'],
+  },
   '1.0.0-alpha.87': {
     ...academyAndSewerMeasurements,
     registry: '090cd41469f4d7ddce448d86511839922bcf63bd3dd1ba265b66e61e6704a688',

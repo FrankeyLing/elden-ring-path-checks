@@ -144,6 +144,37 @@ class DirectionTrails(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incompatible outdoor tiles"):
             register(chain, {extra[1]: dict(layer="M00", point=[-7169, 16640])})
 
+    def test_waygate_stops_at_interaction(self):
+        key = "walk-gate"
+        end = [3, 0, 0]
+        trace = dict(id=key, origin="a", version="v", guide=dict(length=3),
+                     parts=[dict(points=[[0, 0, 0], end])],
+                     receipt=dict(map="hall", endMap="hall", end=end, gaps=[]))
+        proof = dict(routeId=key, digest=content_digest(trace), parts=[dict(anchors=["a", "pad"])])
+        entry = dict(start="a", condition="接通升降机",
+                     trail=dict(routeId=key, part=0, point=1, anchor="pad", landmark="传送门", source=proof["digest"]),
+                     stance=dict(actor=17, foot=end, button=9140),
+                     gate=dict(kind="waygate", scope="mapOnly", direction="sourceToTarget",
+                               source=dict(actor=17, grace="a", map="hall"), target=dict(actor=21, grace="b"),
+                               proof=dict(map="hall", args=[0, 90005605, 17, 3874, 21])))
+        record = dict(trace=trace, sources={"hall": "measured"}, proof=proof, entrance=entry)
+        book = dict(routes={}, snapshotId="v", waypoints=dict(directions=[]))
+        graces = {"a": ["a", "", "", ["M00", 4, 5]], "b": ["b", "", "", ["M00", 8, 9]]}
+        registries = {"grace-walks": book, "player-guide": {"graces": graces}}
+        frames = {"hall": dict(layer="M00", point=[4, 5])}
+        self.assertEqual(register_approaches([record], registries, {}, frames), {key: trace})
+        self.assertEqual(book["routes"], {})
+        for name, field, value in (("stance", "foot", [2, 0, 0]), ("stance", "button", 0),
+                                   ("trail", "anchor", "elsewhere"), ("trail", "join", True),
+                                   ("gate", "direction", "targetToSource"), ("gate", "target", dict(actor=42, grace="b"))):
+            changed = deepcopy(record)
+            changed["entrance"][name][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                register_approaches([changed], registries, {}, frames)
+        book["waypoints"]["directions"].append(["a", "b", "walk", [], {"before": entry["trail"]}])
+        with self.assertRaisesRegex(ValueError, "Waygate cannot supply"):
+            register_approaches([record], registries, {}, frames)
+
     def test_standalone_approach(self):
         key = "walk-low"
         trace = dict(id=key, origin="a", version="v", guide=dict(length=3),

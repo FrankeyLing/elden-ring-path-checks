@@ -103,6 +103,17 @@ test('an entrance explanation requires a complete search with no other start', (
   assert.equal(originEntrance(id, {...empty, costs: new Map([['elsewhere', {meters: 0}]])}), undefined);
 });
 
+test('the origin picker follows the capital transition / 未选起点时按本周目进度选择桥面', () => {
+  const empty = {complete: true, costs: new Map(), conditional: new Set()};
+  const tower = 'grace_caelid_greyoll_s_dragonbarrow_isolated_divine_tower';
+  const opened = new Set(['leyndell:pre-ash', 'flag:11000600']);
+  assert.equal(originEntrance(tower, empty).start, 'grace_leyndell_royal_capital_main_divine_bridge');
+  assert.equal(originEntrance(tower, empty, {opened}).trail.routeId, 'walk-7a3d5dc88295dd');
+  opened.add('flag:13000800');
+  assert.equal(originEntrance(tower, empty, {opened}).trail.routeId, 'walk-9a6b7a47bd5391');
+  assert.equal(originEntrance(tower, {...empty, complete: false}, {opened}), undefined);
+});
+
 test('only the ashen bridge uses the return tower instruction', () => {
   const empty = {complete: true, costs: new Map(), conditional: new Set()};
   assert.equal(originEntrance('grace_leyndell_royal_capital_main_divine_bridge', empty), undefined);

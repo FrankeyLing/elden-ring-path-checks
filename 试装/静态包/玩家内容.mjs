@@ -1089,16 +1089,46 @@ const academyAndSewerSurvey = {
   },
 };
 
+const promenadeSurvey = {
+  ...academyAndSewerSurvey, tool: '1.0.0-alpha.85', elevations: 2975,
+  restrictions: 'b7fdaad76cc95b230617e6c158b8db1c2ca6ac5ddb73a33b80c0eda1babed3a7',
+  notices: [169, '436b3e8aa9a94846f3c92d026ec7b5df6a1710a0be582bec96238581d32a84f5'],
+  verify(book) {
+    academyAndSewerSurvey.verify(book);
+    checkHaligtreeLift(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.87': {
-    ...academyAndSewerSurvey, tool: '1.0.0-alpha.85', elevations: 2975,
-    restrictions: 'b7fdaad76cc95b230617e6c158b8db1c2ca6ac5ddb73a33b80c0eda1babed3a7',
-    notices: [169, '436b3e8aa9a94846f3c92d026ec7b5df6a1710a0be582bec96238581d32a84f5'],
+  '1.0.0-alpha.88': {
+    ...promenadeSurvey, tool: '1.0.0-alpha.86', elevations: 2976,
+    notices: [170, '662ff6e3b252c5077bc4cba6b08907ad75ddb4017e5aa9e894c7642986a04f4b'],
+    fragments: [
+      ...promenadeSurvey.fragments,
+      ['walk-7a3d5dc88295dd', {
+        from: 'grace_leyndell_royal_capital_main_divine_bridge',
+        sha256: '25554fa05ba3fff186f6c71cc1f25b349ba91fedc2828f8129d5c3143aee557d',
+        proof: 'a84cba7422139b217bc4cc2a902efc9b3f3771efa3d4d4cdb2482c6abdbda087',
+        entrance: {part: 0, point: 35, anchor: 'a25b69a71ecbc776a80a262c', meters: 80},
+      }],
+      ['walk-9a6b7a47bd5391', {
+        from: 'grace_leyndell_royal_capital_leyndell_ashen_capital_divine_bridge',
+        sha256: 'f19ce959cbd955d926811788151beb59ce170beb4e2282000e700b32cb27d054',
+        proof: 'b3371e38ab6411019b3418e963fbb1aace3c248d9077976ae662868bf22df1e4',
+        entrance: {part: 0, point: 29, anchor: '595663d05fddf42ad0971cc2', meters: 76},
+      }],
+    ],
     verify(book) {
-      academyAndSewerSurvey.verify(book);
-      checkHaligtreeLift(book);
+      promenadeSurvey.verify(book);
+      const from = 'grace_elphael_drainage_channel', to = 'grace_elphael_haligtree_roots';
+      const id = 'grace-bf0fcc058bf38e';
+      assert.equal(book.pairs[from][to], id);
+      assert.deepEqual(book.routes[id], [from, to, 223, 110]);
+      assert.equal(book.pairs[to][from], 'grace-3bd19a5779c44b');
+      assert.match(book.notices[id], /教堂屋顶.*横梁.*东侧平台.*西北.*升降机下行.*单向落差/);
     },
   },
+  '1.0.0-alpha.87': promenadeSurvey,
   '1.0.0-alpha.86': academyAndSewerSurvey,
   '1.0.0-alpha.85': {
     ...peakSurvey, tool: '1.0.0-alpha.83', elevations: 2972,
@@ -1687,6 +1717,22 @@ const academyReturn = 'grace-9c80130937db58';
 const sewerReturn = 'grace-fc2ff4404555e1';
 const haligtreeLift = 'grace-4b67dd93f95474';
 const movements = new Map([
+  ['grace-bf0fcc058bf38e', {
+    floor: 'm15_00_00_00', reversible: [0, 4], singleLanding: true,
+    lifts: {9: ['乘升降机下行', /停稳后从西偏南一侧离开.*往西走/, /教堂地面往西南走.*升降机上站/]},
+    steps: [
+      ['native_transfer', [5523, -21255, 38491], /朝北.*4 米.*洞口低约 2 米.*跳到树枝/],
+      ['native_transfer', [5310, -43804, 7793], /树枝北端.*东北.*4 米.*落到石梁/],
+      ['native_transfer', [-6360, -35687, 20139], /朝北稍偏西.*树枝.*石梁低约 3\.6 米/],
+      ['stone_steps', [-34375, -30561, -12283], /西稍偏南跳约 3\.7 米.*低约 3 米.*斜面/],
+      ['native_transfer', [25235, -22441, 21104], /东北.*屋面低约 2 米.*跳上屋顶/],
+      ['stone_steps', [20614, -97960, 27804], /洞口朝东北.*横梁.*低约 10 米.*落地就停/],
+      ['stone_steps', [-34084, -57635, 8860], /朝西稍偏北.*宝箱旁的高台低约 6 米.*腐败眷属/],
+      ['stone_steps', [42072, -44946, 13201], /东南角.*朝东稍偏北.*跳约 4\.4 米.*低约 4\.5 米/],
+      ['stone_steps', [-30564, -57997, 29919], /朝西北跳约 4\.3 米.*低约 5\.8 米.*教堂地面/],
+      ['event_lift', [-89500, -615038, -41498], /井口西北侧的拉杆召梯.*停稳.*下行约 62 米/],
+    ],
+  }],
   [haligtreeLift, {
     floor: 'm15_00_00_00', verifyGuide: checkHaligtreeLiftSteps,
     lifts: {0: ['乘捷径升降机上行', /停稳后.*西侧离开.*往北走/, /首次启用.*下层登上平台/]},
@@ -4190,7 +4236,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
-  survey?.verify?.({pairs: walks.pairs, notices: walks.notices, restrictions, waypoints, catalog});
+  survey?.verify?.({...walks, restrictions, waypoints, catalog});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
   if (hasMixedRoutes(edition.version.programVersion, 57)) {
     const book = {...walks, restrictions, waypoints};
@@ -4250,6 +4296,17 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
     if (survey.turns !== undefined) {
       const {graces} = await edition.registry('player-guide');
       assert.equal(checkTurns(directions, graces, waypoints.switches), survey.turns, 'surveyed turns');
+    }
+    // A portal preview stops at the button and must not contribute a walking connection.
+    // 传送门预览止于按键处，不能引用到赐福间的步行指引中。
+    for (const [routeId, {from, entrance}] of fragments) {
+      if (!entrance) continue;
+      assert(unused.delete(routeId), routeId);
+      const track = await readTrack(edition, routeId, from);
+      const {meters, ...anchor} = entrance;
+      const stop = {routeId, ...anchor, landmark: '神授桥传送门'};
+      assert.equal(Math.round(trailStop(track, stop, false).distance), meters, routeId);
+      assert.equal(track.trace.parts[0].points.length, anchor.point + 1, routeId);
     }
     assert.equal(unused.size, 0, 'orphan approach');
     assert.equal(joins, survey.joins ?? 0, 'pickup junctions');
@@ -4401,8 +4458,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     hasRestoredGraces(manifest.programVersion));
   const bookmarks = await checkBookmarks(edition, old, routes, sources);
   const variants = checkGraces(routes, graces);
-  // Surveyed fragments must be referenced by directions alone.
-  // 只有文字指引可以引用独立实测的局部路线。
+  // Reserve the surveyed fragments for direction text and entrance previews.
+  // 独立实测的局部路线只供文字指引和入口预览使用。
   for (const [key, {from}] of candidate.fragments) {
     assert(!routes.has(key) && !baseline.entries.has(key), key);
     routes.set(key, from);

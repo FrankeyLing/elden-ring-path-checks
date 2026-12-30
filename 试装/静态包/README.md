@@ -10,7 +10,7 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.87` uses authoring tools `1.0.0-alpha.85`. The reader checks 414 walking passages and 213 written directions. It verifies 281 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 96 independent approach tracks.
+Program `1.0.0-alpha.88` uses authoring tools `1.0.0-alpha.86`. The reader checks 415 walking passages and 213 written directions. It verifies 281 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 98 independent approach tracks, including two previews that end at the Divine Bridge waygate.
 
 The return from Haligtree Promenade to Haligtree Town requires defeating Loretta. The nine steps include waiting for invasion fog to clear and boarding the shortcut lift from the lower landing on first use. The reader checks both landings, the 66-metre ascent and the exit to the west. The lift contributes to the 72-metre elevation range but adds nothing to the 197 metres on foot.
 
@@ -32,7 +32,7 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.87` 配套使用制作工具 `1.0.0-alpha.85`。完整回读会核对 414 个实线路段、213 个方向的文字指引和 281 处实线引用。检查器会校验 96 段独立轨迹及其通行凭据，并核对 118 处允许转向取物的接点。
+程序包 `1.0.0-alpha.88` 配套使用制作工具 `1.0.0-alpha.86`。完整回读会核对 415 个实线路段、213 个方向的文字指引和 281 处实线引用。检查器会校验 98 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 118 处允许转向取物的接点。
 
 玩家须先击败罗蕾塔，才能从圣树城大舞台返回圣树镇。全程共 9 步，手册会提醒玩家等入侵结束、雾墙消失后再走。首次启用捷径升降机时，玩家要从下层登上平台。检查器会核对两端的站位、上行方向和上站西侧的出口。升降机上行约 66 米，这段高度计入全程 72 米的高差，不计入 197 米的步行距离。
 

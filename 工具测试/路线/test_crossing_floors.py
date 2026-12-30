@@ -77,6 +77,48 @@ class CrossingFloors(unittest.TestCase):
         trace["guide"]["length"] = 1
         self.assertEqual(publish(trace)["parts"][0]["anchors"], [None, None])
 
+    def test_local_lift_requires_both_fixed_floors_and_the_direction_of_travel(self):
+        trace = crossing()
+        gap = trace["receipt"]["gaps"][0]
+        lift = {"kind": "lift", "ascend": False, "floorFrom": [1, 4, 0], "floorTo": [1, 0, 0]}
+        gap["mechanism"] = lift
+        self.assertEqual(publish(trace)["links"][0]["rise"], -4)
+        for field, value in (("floorFrom", [1, 4, 1]), ("floorTo", [1, 1, 0]), ("ascend", True)):
+            gap["mechanism"] = lift | {field: value}
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "walk endpoints|lift direction"):
+                publish(trace)
+
+    def test_cross_map_lift_uses_the_mechanism_frame_at_either_end(self):
+        trace = crossing()
+        gap = trace["receipt"]["gaps"][0]
+        gap.update(fromMap=INTERIOR, toMap=OUTDOORS, frameOffset=[10, 100, -5])
+        trace["guide"]["relief"] = 104
+        for tile, start, end in ((OUTDOORS, [11, 104, -5], [1, 0, 0]),
+                                 (INTERIOR, [1, 4, 0], [-9, -100, 5])):
+            with self.subTest(tile=tile):
+                gap["mechanism"] = {"kind": "lift", "map": tile, "ascend": False,
+                                    "floorFrom": start, "floorTo": end}
+                self.assertEqual(publish(trace)["links"][0]["rise"], -104)
+                gap["mechanism"]["floorTo"] = start
+                with self.assertRaisesRegex(ValueError, "walk endpoints"):
+                    publish(trace)
+
+    def test_jump_must_land_on_the_next_walk_after_its_last_leg(self):
+        trace = crossing()
+        gap = trace["receipt"]["gaps"][0]
+        # A jump can include a ledge before the final landing on the next map.
+        # 跨图跳跃可以先借中间的台阶落脚，再跳到下一段步道。
+        gap.update(reason="stone_steps", frameOffset=[4, 0, 0])
+        jumps = {"kind": "leap", "departure": [1, 4, 0], "legs": [{"point": [0, 2, 0]}, {"point": [-3, 0, 0]}]}
+        gap["stones"] = jumps
+        link, = publish(trace)["links"]
+        self.assertFalse(link["reverse"])
+        self.assertEqual(link["meters"], 0)
+        for change in ({"departure": [1, 3, 0]}, {"legs": []}, {"legs": [{"point": [1, 0, 0]}]}):
+            gap["stones"] = jumps | change
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "walk endpoints|jump landing"):
+                publish(trace)
+
     def test_notice_stays_with_the_reviewed_direction(self):
         notices = {}
         trace = crossing()

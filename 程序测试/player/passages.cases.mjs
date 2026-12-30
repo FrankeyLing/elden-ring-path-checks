@@ -215,6 +215,27 @@ test('special entrances retain their cost and access after the capital changes',
   assert.match(tower.text, /灰城.*归还塔.*神授桥/);
 });
 
+test('the selected bridge sets the approach to the isolated tower / 选中的神授桥与传送门轨迹必须配对', () => {
+  const tower = 'grace_caelid_greyoll_s_dragonbarrow_isolated_divine_tower';
+  const royal = 'grace_leyndell_royal_capital_main_divine_bridge';
+  const ash = 'grace_leyndell_royal_capital_leyndell_ashen_capital_divine_bridge';
+  const opened = ['leyndell:pre-ash', 'flag:13000800'];
+  const before = entranceFor(tower, {from: royal, opened});
+  const after = entranceFor(tower, {from: ash});
+  assert.equal(before.start, royal);
+  assert.equal(after.start, ash);
+  assert.deepEqual(before.trail, {routeId: 'walk-7a3d5dc88295dd', part: 0, point: 35,
+    anchor: 'a25b69a71ecbc776a80a262c', landmark: '神授桥传送门'});
+  assert.deepEqual(after.trail, {routeId: 'walk-9a6b7a47bd5391', part: 0, point: 29,
+    anchor: '595663d05fddf42ad0971cc2', landmark: '神授桥传送门'});
+  assert.match(before.text, /城寨一楼.*乘升降机上桥/);
+  assert.match(after.text, /升降机已经停用.*归还塔/);
+  for (const note of [before, after]) assert.match(note.text, /传送到塔外.*玛莲妮亚的大卢恩/);
+  assert.equal(entranceFor(tower, {from: 'grace_gatefront', opened}), after);
+  assert.equal(entranceFor(tower, {from: royal, isolated: false}), undefined);
+  assert.equal(entranceFor(royal, {from: tower, isolated: false}), undefined);
+});
+
 test('the Limgrave tower points to the bridge grace and explains the warp and door', () => {
   const tower = entranceFor('grace_limgrave_stormhill_divine_tower_of_limgrave');
   assert.equal(tower.start, 'grace_limgrave_stormhill_limgrave_tower_bridge');

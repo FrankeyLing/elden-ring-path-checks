@@ -678,6 +678,41 @@ function observeEntranceStop() {
   };
 }
 
+// The two bridges share a name. Check the departure ID and the measured end of the line.
+// 两座神授桥同名，须同时核对起点编号及实线终点。
+async function checkTowerEntrance(page, url, visit) {
+  const tower = 'grace_caelid_greyoll_s_dragonbarrow_isolated_divine_tower';
+  const royal = 'grace_leyndell_royal_capital_main_divine_bridge';
+  const ash = 'grace_leyndell_royal_capital_leyndell_ashen_capital_divine_bridge';
+  const panel = page.locator('#page');
+  async function approach(from) {
+    const earlier = from === royal;
+    const box = panel.locator('.callout').filter({hasText: earlier ? '王城 · 使用神授桥' : '灰城 · 使用神授桥'});
+    await box.waitFor();
+    assert(await box.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.deepEqual(await box.locator('[data-action="waypoint"]').evaluateAll(items =>
+      items.map(el => el.dataset.id)), [from, from]);
+    await checkEntranceTrail(page, '神授桥传送门', [earlier ? 36 : 30], {
+      id: earlier ? 'walk-7a3d5dc88295dd' : 'walk-9a6b7a47bd5391',
+      point: [-453.6879, earlier ? 32.1209 : 32.1208, -344.5778], crossings: [],
+    });
+  }
+  for (const bridge of [royal, ash]) {
+    await visit(bridge, tower);
+    await approach(bridge);
+    assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
+  }
+  // Confirm the transition through a real walk, then reopen the picker with no selected departure.
+  // 用真实行程确认化灰进度，再从没有指定起点的选点页复验。
+  await visit('grace_beside_great_bridge', 'grace_maliketh_black_blade');
+  const gate = panel.locator('[data-action="seal"][data-id="flag:13000800"]');
+  await gate.click();
+  await gate.waitFor({state: 'detached'});
+  await page.goto(url + '?page=graces&destination=' + tower);
+  await panel.locator('[data-action="served"]').click();
+  await approach(ash);
+}
+
 // Preview a non-walking entrance without replacing the player's trip.
 // 预览需要乘石棺抵达的入口，返回后应保留原行程。
 export async function verifyEntrance(open, url, report, version) {
@@ -727,6 +762,10 @@ export async function verifyEntrance(open, url, report, version) {
         id: 'walk-f935ae4217e8b8', point: [86.07, 79.0527, -480.106], crossings: ['map_edge'],
       });
       report.cases.push('arena-entrances');
+    }
+    if (hasMixedRoutes(version, 88)) {
+      await checkTowerEntrance(page, url, visit);
+      report.cases.push('isolated-tower-entrance');
     }
     await visit(bridge, tower);
     await checkEntranceTrail(page, '断桥传送门', [36]);

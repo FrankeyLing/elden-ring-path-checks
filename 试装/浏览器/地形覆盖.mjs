@@ -59,6 +59,28 @@ async function scan({checkPalette, checkJoins}) {
   const overview = await sample({});
   const entrance = await sample({windows: [doorway]});
   const follow = await sample({indoor: true, foreground: 'room', low: -6, high: 6});
+
+  // Keep the backing fixed and expand only the room bounds for a full-canvas reference.
+  // 固定纸纹的覆盖范围，只放宽室内的边界，取得整幅合成的对照图。
+  const full = [-256, -256, 512, 512];
+  const bounds = {plain: full, room: [10, 10, 152, 90], tower: [165, 40, 185, 60]};
+  const tight = tiles.map(t => ({...t, bounds: bounds[t.id] ?? t.bounds}));
+  const wide = tight.map(t => t.kind === 'scene' ? {...t, bounds: full} : t);
+  for (const options of [
+    {windows: [doorway]},
+    {indoor: true, foreground: 'room', low: -6, high: 6},
+    {left: 78.25, top: 6.25, scale: 8.125},
+    {left: 152.1, top: 8.5, scale: 8.125},
+    {left: 220, scale: 8.125},
+  ]) {
+    for (const cool of [true, false]) {
+      const view = {localRaster: true, cool, ...options};
+      const reference = read(await draw({...view, tiles: wide}));
+      const actual = read(await draw({...view, tiles: tight}));
+      const index = actual.findIndex((v, i) => v !== reference[i]);
+      if (index !== -1) throw new Error('Room bounds changed pixel ' + Math.floor(index / 4) + ' ' + JSON.stringify(view));
+    }
+  }
   for (const {id: release} of tiles) worker.postMessage({release});
 
   // Move each strip under the same screen pixel so the grain is identical in every sample.
