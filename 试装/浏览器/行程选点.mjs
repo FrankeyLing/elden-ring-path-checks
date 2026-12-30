@@ -369,7 +369,7 @@ async function verifyExitChoices(page, url, report, version) {
   if (hasMixedRoutes(version, 83)) await verifyRhia(picker);
   if (hasMixedRoutes(version, 84)) await verifyDragonTemple(picker);
   if (hasMixedRoutes(version, 85)) {
-    await verifyVerticalRoutes(picker);
+    await verifyVerticalRoutes(picker, hasMixedRoutes(version, 86));
     await verifyHaight(picker);
   }
 }
@@ -466,7 +466,7 @@ async function verifyRhia(picker) {
   report.cases.push('rhia-climb', 'rhia-coast-return');
 }
 
-async function verifyVerticalRoutes(picker) {
+async function verifyVerticalRoutes(picker, hasReturns) {
   const {page, url, panel, row, guide, filter, report} = picker;
   const visit = from => page.goto(url + '?page=graces&from=' + from);
   const status = panel.getByRole('status');
@@ -480,17 +480,50 @@ async function verifyVerticalRoutes(picker) {
     return openWalk(picker, from, to, meters, count);
   }
 
-  const academy = await selectWalk('grace_church_of_cuckoo', 'grace_schoolhouse_classroom', 309, 17);
+  const church = 'grace_church_of_cuckoo', classroom = 'grace_schoolhouse_classroom';
+  const swap = page.locator('#swap');
+  const academy = await selectWalk(church, classroom, 309, 17);
   assert.match(await academy.nth(2).innerText(), /向东跨到墓地小径.*约 1\.3 米/s);
   assert.match(await academy.nth(13).innerText(), /乘大水车上行.*向西跳上去.*上升约 31 米.*西南角/s);
   report.cases.push('academy-waterwheel');
+  if (hasReturns) {
+    assert.match(await academy.first().innerText(), /返程时.*水车西侧.*下层墓地换乘/);
+    await swap.click();
+    const back = await openWalk(picker, classroom, church, 402, 20);
+    assert.match(await back.nth(3).innerText(), /乘大水车下到北侧墓地.*向北跳上去/s);
+    assert.match(await back.nth(7).innerText(), /换乘东侧上行踏板.*向南跳.*上升约 42 米/s);
+    assert.match(await back.nth(16).innerText(), /向西跳上教堂入口的小径.*约 1\.3 米/s);
+    await back.nth(3).click();
+    await panel.getByText(/随踏板下降约 80 米.*向北跳上岩台/).waitFor();
+    await panel.locator('[data-action="all"]').click();
+    await back.first().waitFor();
+    await swap.click();
+    await openWalk(picker, church, classroom, 309, 17);
+    assert.match(await academy.nth(13).innerText(), /乘大水车上行/);
+    report.cases.push('academy-wheel-return');
+  }
 
   const sewer = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
-  const descent = await selectWalk(sewer + 'underground_roadside', sewer + 'forsaken_depths', 951, 61);
+  const road = sewer + 'underground_roadside', depths = sewer + 'forsaken_depths';
+  const descent = await selectWalk(road, depths, 951, 61);
   assert.match(await descent.nth(38).innerText(), /从木台跳向南偏东的管顶.*约 3\.8 米.*低约 1\.2 米/s);
   assert.match(await descent.nth(56).innerText(), /顺长梯下到活壶房间.*下行约 10 米/s);
   assert.match(await descent.nth(58).innerText(), /乘升降机下行.*拉杆呼梯.*下行约 140 米/s);
   report.cases.push('forsaken-depths-descent');
+  if (hasReturns) {
+    await swap.click();
+    const back = await openWalk(picker, depths, road, 238, 14);
+    assert.match(await back.nth(1).innerText(), /乘升降机上行.*拉杆呼梯.*上行约 140 米/s);
+    assert.match(await back.nth(3).innerText(), /沿长梯爬出活壶房间.*爬升约 10 米/s);
+    assert.match(await back.nth(6).innerText(), /向东南推开单扇铁门.*从管道这一侧推开铁门/s);
+    assert.match(await back.nth(10).innerText(), /爬上木台.*向上爬约 15 米/s);
+    assert.match(await back.nth(11).innerText(), /从内侧推开双扇门/);
+    await swap.click();
+    await openWalk(picker, road, depths, 951, 61);
+    assert.match(await descent.nth(38).innerText(), /从木台跳向南偏东的管顶/);
+    report.cases.push('forsaken-depths-return');
+    await verifyReturnGates(picker, church, sewer, road);
+  }
 
   // Torrent is essential for all three jumps. The summit belongs only in the guided list.
   // 登顶要骑灵马连续借用三股气流，山顶只能列入分段走法。
@@ -506,6 +539,47 @@ async function verifyVerticalRoutes(picker) {
   assert.match(await guide.innerText(), /骑乘灵马托雷特.*三股灵魂气流/s);
   assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
   report.cases.push('jagged-peak-ascent');
+}
+
+async function verifyReturnGates(picker, church, sewer, road) {
+  const {page, url, panel, row, report} = picker;
+  const visit = (from, destination) => page.goto(url + '?' + new URLSearchParams({page: 'explore', from, destination}));
+  const actions = panel.locator('[data-action="destination"], [data-action="step"]');
+  for (const [from, to, boss, name, meters, count, step, action] of [
+    ['grace_debate_parlor', church, 'flag:14000850', '拉达冈的红狼', 594, 31, 19, /换乘东侧上行踏板.*上升约 42 米/s],
+    [sewer + 'cathedral_of_the_forsaken', road, 'flag:35000800', '蒙格', 391, 20, 18, /从木台走向双扇门.*从内侧推开双扇门/s],
+  ]) {
+    await visit(from, to);
+    const gate = row('seal', boss);
+    await gate.waitFor();
+    assert((await panel.innerText()).includes(name));
+    assert.equal(await actions.count(), 0);
+    await gate.click();
+    const steps = await openWalk(picker, from, to, meters, count);
+    assert.match(await steps.nth(step - 1).innerText(), action);
+  }
+  report.cases.push('return-boss-gates');
+
+  // Victory persists across trips, but the floor can collapse on the first descent.
+  // 本周目的战胜记录会保留。首次下井时石板可能塌陷，每次出发前都应重新核对。
+  const flame = sewer + 'frenzied_flame_proscription';
+  const seal = row('seal', 'flag:35000504'), floor = row('seal', 'frenzied-flame:floor-intact');
+  await visit(road, flame);
+  await seal.waitFor();
+  assert.deepEqual(await panel.locator('[data-action="seal"]').allInnerTexts(), ['确认蒙葛特封印已解除', '本次确认石板完整']);
+  await seal.click();
+  await seal.waitFor({state: 'detached'});
+  assert.equal(await actions.count(), 0);
+  await floor.click();
+  await openWalk(picker, road, flame, 1298, 87);
+  await page.locator('#swap').click();
+  await panel.getByText('暂未收录从「癫火封印」步行到「地底大道旁」的完整路线。').waitFor();
+  assert.equal(await actions.count(), 0);
+  await page.locator('#swap').click();
+  await floor.waitFor();
+  assert.deepEqual(await panel.locator('[data-action="seal"]').allInnerTexts(), ['本次确认石板完整']);
+  assert.equal(await actions.count(), 0);
+  report.cases.push('frenzied-flame-floor');
 }
 
 // Check the first walk separately. The written legs leave the trip total unknown.

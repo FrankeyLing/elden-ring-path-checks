@@ -5,6 +5,7 @@ import {
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
+  checkAcademyAndSewerReturns, checkAcademyReturnSteps, checkSewerReturnSteps,
   checkAcademyAscent, checkAcademySteps, checkSewerDescent, checkSewerSteps, checkJaggedAscent,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
@@ -1285,6 +1286,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.83', '1.0.0-alpha.81', '1.0.0-alpha.80'],
     ['1.0.0-alpha.84', '1.0.0-alpha.82', '1.0.0-alpha.81'],
     ['1.0.0-alpha.85', '1.0.0-alpha.83', '1.0.0-alpha.82'],
+    ['1.0.0-alpha.86', '1.0.0-alpha.84', '1.0.0-alpha.83'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
@@ -1653,13 +1655,13 @@ test('The climb from Rhia replaces the written link and preserves both pickups /
 
 // Use the measured step endpoints, omitting the intervening terrain and unrelated guide text.
 // 保留每次跨越的起落点，省去中间的地面轨迹和无关指引。
-function returnWalk(id, length, count, actions) {
+function returnWalk(id, length, count, actions, reversible = []) {
   const steps = Array.from({length: count}, () => []), parts = [{}], gaps = [];
   for (const [i, [index, kind, rise, start, end, detail, warning, middle]] of actions.entries()) {
-    const link = {kind, rise, forward: true, reverse: false, meters: 0};
+    const link = {kind, rise, forward: true, reverse: reversible.includes(i), meters: 0};
     const check = (row, text = detail, point = end) => checkPassageStep(id, i, row, text, start, point);
     check(link);
-    assert.throws(() => check({...link, reverse: true}));
+    assert.throws(() => check({...link, reverse: !link.reverse}));
     assert.throws(() => check({...link, meters: 1}));
     assert.throws(() => check(link, '骑马' + detail));
     assert.throws(() => check(link, '原路返回'));
@@ -2286,5 +2288,80 @@ test('The wheel adds elevation without adding walking distance / 水车上升计
   checkAcademySteps(walk);
   for (const override of [{length: 340}, {relief: 23}]) {
     assert.throws(() => checkAcademySteps({...walk, guide: {...walk.guide, ...override}}), assert.AssertionError);
+  }
+});
+
+test('Both returns need independent traces / 学院和下水道的返程都使用独立轨迹', () => {
+  const church = 'grace_church_of_cuckoo', school = 'grace_schoolhouse_classroom';
+  const prefix = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
+  const road = prefix + 'underground_roadside', depths = prefix + 'forsaken_depths';
+  const up = 'grace-47ea92e25e735d', back = 'grace-9c80130937db58';
+  const down = 'grace-969c9339276453', climb = 'grace-fc2ff4404555e1';
+  const book = {
+    pairs: {[church]: {[school]: up}, [school]: {[church]: back}, [road]: {[depths]: down}, [depths]: {[road]: climb}},
+    restrictions: {gates: {}, returns: {}}, waypoints: {edges: [], directions: []},
+    notices: {
+      [up]: '从墓地过桥，沿右侧小径找大水车东侧踏板。返程在水车西侧乘下行踏板，到下层墓地换乘。尚未实走。',
+      [back]: '从水车西侧乘下行踏板到下层墓地，换乘东侧上行踏板，在中层岩沿离开，返回教堂。尚未实走。',
+      [down]: '从地栅缺口下去，绕过铁栅门。注意单向落差，沿长梯到活壶房间乘升降机下行。尚未实走。',
+      [climb]: '乘升降机到活壶房间，从破口下方穿过管道铁门，爬长梯，从木台内侧推开双扇门，回到地底大道旁。尚未实走。',
+    },
+  };
+  checkAcademyAndSewerReturns(book);
+  for (const change of [
+    b => { b.pairs[school][church] = up; },
+    b => { delete b.pairs[depths][road]; },
+    b => { b.restrictions.returns[down] = 951; },
+    b => { b.waypoints.directions.push([school, church]); },
+    b => { b.notices[up] += '仅收录上行走法。'; },
+    b => { b.notices[back] = b.notices[up]; },
+    b => { b.notices[climb] = b.notices[down]; },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkAcademyAndSewerReturns(copy), assert.AssertionError);
+  }
+});
+
+test('Change paddles in the lower cemetery / 在下层墓地从西侧下行踏板换到东侧上行踏板', () => {
+  const walk = returnWalk('grace-9c80130937db58', 402, 20, [
+    [3, 'event_lift', -79.8688, [79.752, 90.3604, -159.3741], [76.3435, 10.4916, -149.8325],
+      '下行踏板转平后向北跳，走到西北角找墓碑。'],
+    [7, 'event_lift', 41.5158, [116.9201, 14.7977, -145.7783], [119.9488, 56.3135, -148.3114],
+      '等上行踏板靠近时向南跳，上升约 42 米，站到靠东的一侧。'],
+    [16, 'native_transfer', .3579, [1.4801, 59.6896, -120.2742], [.1514, 60.0475, -120.3479],
+      '朝西跳约 1.3 米，落到高约半米的小径。'],
+  ], [2]);
+  walk.guide.relief = 84;
+  const steps = walk.guide.steps;
+  steps[2][5] = '在水车西侧面朝北，等下行踏板。';
+  steps[6][5] = '在下层墓地东端面朝南，等上行踏板。';
+  steps[16][5] = '向西上坡，向北进入教堂。';
+  checkAcademyReturnSteps(walk);
+  [steps[2][5], steps[6][5]] = [steps[6][5], steps[2][5]];
+  assert.throws(() => checkAcademyReturnSteps(walk), assert.AssertionError);
+});
+
+test('The return passes below the pipe opening / 从弃置恶兆的底层返程须从管道破口下方经过', () => {
+  const walk = returnWalk('grace-fc2ff4404555e1', 238, 14, [
+    [1, 'event_lift', 140.2929, [-62.0827, -278.8344, -157.2582], [-66.4503, -138.5415, -166.5647],
+      '如果平台在上层，先拉动拉杆呼梯。站到平台中央，上行约 140 米。'],
+    [3, 'ladder', 10.0095, [-65.2881, -138.5366, -174.5906], [-64.581, -128.5271, -175.2977],
+      '沿梯子爬升约 10 米，在梯顶站稳。'],
+    [10, 'ladder', 14.906, [-100.5579, -113.467, -201.8251], [-101.265, -98.561, -201.118],
+      '沿贴墙的长梯向上爬约 15 米，留意小恶魔。'],
+  ]);
+  walk.guide.relief = 181;
+  const steps = walk.guide.steps;
+  steps[3][5] = '进入东南侧的排水管。';
+  steps[5][3] = '从破口下方经过';
+  steps[6][4] = '面朝东南，从管道这一侧推开铁门。';
+  steps[10][5] = '在木台站稳，沿木板道走向双扇门。';
+  steps[11][4] = '往西北走，从内侧推开双扇门。';
+  checkSewerReturnSteps(walk);
+  for (const [step, column] of [[5, 3], [6, 4], [11, 4]]) {
+    const copy = structuredClone(walk);
+    copy.guide.steps[step][column] = '原路返回。';
+    assert.throws(() => checkSewerReturnSteps(copy), assert.AssertionError);
   }
 });

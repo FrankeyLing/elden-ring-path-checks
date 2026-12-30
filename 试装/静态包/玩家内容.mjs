@@ -1041,7 +1041,7 @@ const revisedElevations = new Map([
 ]);
 
 const templeSurvey = {
-  ...rhiaSurvey, tool: '1.0.0-alpha.82',
+  ...rhiaSurvey, tool: '1.0.0-alpha.82', elevations: 2970,
   routes: rhiaSurvey.routes.map(([id, route]) => {
     if (!revisedElevations.has(id)) return [id, route];
     const [relief, sha256] = revisedElevations.get(id);
@@ -1057,28 +1057,43 @@ const templeSurvey = {
 
 const mountainside = 'grace_gravesite_plain_jagged_peak_jagged_peak_mountainside';
 const summit = 'grace_gravesite_plain_jagged_peak_jagged_peak_summit';
+const peakSurvey = {
+  ...templeSurvey,
+  directions: 213, approaches: 281, turns: 73,
+  complete: 'bbaa72f2f5ed71ca4d45fa9993415c347cc3a38ec54e2628cdd4300731df1ad3',
+  fragments: [
+    ...templeSurvey.fragments,
+    ['walk-372225838642a2', {
+      from: mountainside,
+      sha256: 'e0c111444b3eb1a3cd15dd7fc2decb16682c9daa13b45009e2b26e11151c01ab',
+      proof: '6bd860ffdf80c89668d30cb447ab249c6a1e11a7682148ae7873252b752846b4',
+    }],
+    ['walk-dade05eed9cf9c', {
+      from: summit,
+      sha256: '1a31d06d0133df76bcefd40525beded19f646044b7a003408ae403f052c87771',
+      proof: 'b2f77dcbe4aea0a8ebbb3cbfeea1504edddaaf381d1ef7a1aad7b29b7052fe1d',
+    }],
+  ],
+  verify(book) {
+    templeSurvey.verify(book);
+    checkJaggedAscent(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.85': {
-    ...templeSurvey, tool: '1.0.0-alpha.83',
-    directions: 213, approaches: 281, turns: 73,
-    complete: 'bbaa72f2f5ed71ca4d45fa9993415c347cc3a38ec54e2628cdd4300731df1ad3',
-    notices: [166, '1cdd04e176479218cfb3dde5e09b69d4afb5003ce27fbef7b2ac7bd681ae20ef'],
-    fragments: [
-      ...templeSurvey.fragments,
-      ['walk-372225838642a2', {
-        from: mountainside,
-        sha256: 'e0c111444b3eb1a3cd15dd7fc2decb16682c9daa13b45009e2b26e11151c01ab',
-        proof: '6bd860ffdf80c89668d30cb447ab249c6a1e11a7682148ae7873252b752846b4',
-      }],
-      ['walk-dade05eed9cf9c', {
-        from: summit,
-        sha256: '1a31d06d0133df76bcefd40525beded19f646044b7a003408ae403f052c87771',
-        proof: 'b2f77dcbe4aea0a8ebbb3cbfeea1504edddaaf381d1ef7a1aad7b29b7052fe1d',
-      }],
-    ],
+  '1.0.0-alpha.86': {
+    ...peakSurvey, tool: '1.0.0-alpha.84', elevations: 2974,
+    notices: [168, 'f9fa74c59bd304a76204e0d60a1bd1c9bbb228e07ffd0d44d2696926fec022d7'],
     verify(book) {
-      templeSurvey.verify(book);
-      checkJaggedAscent(book);
+      peakSurvey.verify(book);
+      checkAcademyAndSewerReturns(book);
+    },
+  },
+  '1.0.0-alpha.85': {
+    ...peakSurvey, tool: '1.0.0-alpha.83', elevations: 2972,
+    notices: [166, '1cdd04e176479218cfb3dde5e09b69d4afb5003ce27fbef7b2ac7bd681ae20ef'],
+    verify(book) {
+      peakSurvey.verify(book);
       checkAcademyAscent(book);
       checkSewerDescent(book);
     },
@@ -1657,7 +1672,30 @@ const templeRoofSteps = [
 const templeDescent = 'grace-6d13a028d1d620';
 const academyAscent = 'grace-47ea92e25e735d';
 const sewerDescent = 'grace-969c9339276453';
+const academyReturn = 'grace-9c80130937db58';
+const sewerReturn = 'grace-fc2ff4404555e1';
 const movements = new Map([
+  [academyReturn, {
+    floor: 'm14_00_00_00', reversible: [2], verifyGuide: checkAcademyReturnSteps,
+    lifts: [
+      ['乘大水车下到北侧墓地', /下降约 80 米.*向北跳上岩台.*向东绕到水车另一侧/, /错过墓地岩台.*谷底.*翻转/, 'wheel'],
+      ['换乘东侧上行踏板', /东侧岩沿.*向东跳上岸.*向北走/, /中层岩沿.*校舍外.*西侧的下行踏板/, 'wheel'],
+    ],
+    steps: [
+      ['event_lift', [-34085, -798688, 95416], /下行踏板.*向北跳.*西北角.*墓碑/],
+      ['event_lift', [30287, 415158, -25331], /上行踏板.*向南跳.*上升约 42 米.*靠东/],
+      ['native_transfer', [-13287, 3579, -737], /朝西跳约 1\.3 米.*高约半米.*小径/],
+    ],
+  }],
+  [sewerReturn, {
+    floor: 'm35_00_00_00', verifyGuide: checkSewerReturnSteps,
+    lifts: {0: ['乘升降机上行', /停稳.*西南离开竖井.*活壶房间/, /底层赐福.*确认平台位置/]},
+    steps: [
+      ['event_lift', [-43676, 1402929, -93065], /平台在上层.*拉杆呼梯.*平台中央.*上行约 140 米/],
+      ['ladder', [7071, 100095, -7071], /梯子爬升约 10 米.*梯顶站稳/],
+      ['ladder', [-7071, 149060, 7071], /贴墙的长梯.*向上爬约 15 米.*小恶魔/],
+    ],
+  }],
   [academyAscent, {
     floor: 'm14_00_00_00', reversible: [0], verifyGuide: checkAcademySteps,
     lifts: {1: ['乘大水车上行', /踏板与南侧岩台齐平.*西南跳.*校舍/, /错过.*踏板翻转前跳离/, 'wheel']},
@@ -2543,6 +2581,30 @@ export function checkRhiaSteps(walk) {
   assert.deepEqual([Math.min(...heights), Math.max(...heights)], [-0.3004, 61.075], id);
 }
 
+// The west paddle descends past the church. Change to the east paddle at the lower cemetery.
+// 西侧踏板会降到教堂下方，须在下层墓地换乘东侧踏板。
+export function checkAcademyReturnSteps(walk) {
+  const {id, guide} = walk;
+  const [, , ledge] = checkTransferSteps(walk, 402, 20, [3, 7, 16]);
+  assert.equal(guide.relief, 84, id);
+  assert.match(guide.steps[2][5], /水车西侧.*面朝北.*下行/, id);
+  assert.match(guide.steps[6][5], /下层墓地东端.*面朝南.*上行/, id);
+  assert.match(ledge[5], /向西上坡.*向北进入教堂/, id);
+}
+
+// Both doors lie on continuous ground. Verify the approach side in the walking instructions.
+// 两道门都在连续地面上，须从步行说明中核对推门方向。
+export function checkSewerReturnSteps(walk) {
+  const {id, guide} = walk;
+  const [, first, second] = checkTransferSteps(walk, 238, 14, [1, 3, 10]);
+  assert.equal(guide.relief, 181, id);
+  assert.match(first[5], /东南侧的排水管/, id);
+  assert.match(guide.steps[5][3], /破口下方/, id);
+  assert.match(guide.steps[6][4], /面朝东南.*管道这一侧推开铁门/, id);
+  assert.match(second[5], /木台.*木板道.*双扇门/, id);
+  assert.match(guide.steps[11][4], /西北走.*内侧推开双扇门/, id);
+}
+
 export function checkAcademySteps(walk) {
   const [path] = checkTransferSteps(walk, 309, 17, [2, 13]);
   assert.equal(walk.guide.relief, 54, walk.id);
@@ -3019,7 +3081,7 @@ export function reliefReview(book, programVersion) {
   }
   async function verify() {
     assert.equal(pending.size, 0, 'Missing elevation: ' + pending.keys().next().value);
-    const expected = hasMixedRoutes(programVersion, 85) ? 2972 : 2970;
+    const expected = surveys[programVersion]?.elevations ?? templeSurvey.elevations;
     assert.deepEqual([routes, variants, changes.length], [expected, 73, 175], 'walk elevations');
     assert.equal(await digest(Buffer.from(JSON.stringify(changes.sort()))),
       'bf83b0fd0a4c33a9dbd548a31e5533ffdae8c13c46e2637d67fbf57ee64bb0c2', 'revised elevations');
@@ -3528,15 +3590,31 @@ export function checkTempleDescent(book) {
     /结束多人联机.*两把石剑钥匙解除.*升降机下行.*弧形石道.*单向落差.*无法原路跳回.*尚未实走/);
 }
 
+const church = 'grace_church_of_cuckoo', classroom = 'grace_schoolhouse_classroom';
+const district = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
+const roadside = district + 'underground_roadside', depths = district + 'forsaken_depths';
+const sewerWarning = /地栅缺口.*绕过铁栅门.*单向落差.*长梯.*活壶.*升降机下行.*尚未实走/;
+
 export function checkAcademyAscent(book) {
-  checkOneWayPassage(book, 'grace_church_of_cuckoo', 'grace_schoolhouse_classroom', academyAscent, undefined,
+  checkOneWayPassage(book, church, classroom, academyAscent, undefined,
     /墓地.*过桥.*右侧小径.*大水车东侧.*踏板.*仅收录上行.*尚未实走/);
 }
 
 export function checkSewerDescent(book) {
-  const district = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
-  checkOneWayPassage(book, district + 'underground_roadside', district + 'forsaken_depths', sewerDescent, undefined,
-    /地栅缺口.*绕过铁栅门.*单向落差.*长梯.*活壶.*升降机下行.*尚未实走/);
+  checkOneWayPassage(book, roadside, depths, sewerDescent, undefined, sewerWarning);
+}
+
+// A separate return path must not grant permission to reverse either outward trace.
+// 两条返程各有独立轨迹，原去程都不得直接倒走。
+export function checkAcademyAndSewerReturns(book) {
+  checkGuardedPassage(book, church, classroom, academyAscent, undefined,
+    /墓地.*过桥.*右侧小径.*大水车东侧.*踏板.*返程.*水车西侧.*下行踏板.*下层墓地换乘.*尚未实走/);
+  assert.doesNotMatch(book.notices[academyAscent], /仅收录上行/, academyAscent);
+  checkGuardedPassage(book, classroom, church, academyReturn, undefined,
+    /水车西侧.*下行踏板.*下层墓地.*换乘东侧上行踏板.*中层岩沿.*返回教堂.*尚未实走/);
+  checkGuardedPassage(book, roadside, depths, sewerDescent, undefined, sewerWarning);
+  checkGuardedPassage(book, depths, roadside, sewerReturn, undefined,
+    /升降机.*活壶房间.*破口下方.*管道铁门.*长梯.*木台内侧推开双扇门.*地底大道旁.*尚未实走/);
 }
 
 // The festival blocks the same doorway independently of the two bosses.
