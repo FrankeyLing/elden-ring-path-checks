@@ -2,10 +2,21 @@ import {source as program} from '../../源码.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const {gateFor} = await import(program('core/dist/journey/index.js'));
-const {entranceFor, passagePrompt, routeGrant} = await import(program('player/platform/passages.js'));
+const {entranceFor, gapApproach, passagePrompt, routeGrant} = await import(program('player/platform/passages.js'));
 const {previewReasons} = await import(program('player/platform/sharing.js'));
 const {gateStatus} = await import(program('player/platform/onward.js'));
 const {cycle} = await import(program('player/platform/cycle.js'));
+
+test('the lower bridge is a westbound landing and only a preview eastbound / 断桥下层只供东行预览', () => {
+  const west = 'grace_rauh_ancient_ruins_west';
+  const east = 'grace_rauh_ancient_ruins_east';
+  const approach = gapApproach(west, east);
+  assert.equal(approach.trail.landmark, '断桥下层');
+  assert.match(approach.text, /12 米.*停步/);
+  assert.equal(gapApproach(east, west), undefined);
+  assert.equal(gapApproach(west, west), undefined);
+  assert.equal(gapApproach('other', east), undefined);
+});
 
 test('a broken landing cannot be unlocked permanently / 井底的石板不能永久解锁', async () => {
   const id = 'frenzied-flame:floor-intact';

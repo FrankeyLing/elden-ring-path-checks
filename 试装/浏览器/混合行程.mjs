@@ -315,7 +315,7 @@ async function checkReference(page, url, trip) {
       assert.match(await block.locator('.directions').innerText(), /5\.6 米[\s\S]+5\.8 米[\s\S]+5\.4 米[\s\S]+2\.5 米/);
     }
     assert.equal(await block.locator('li').count(), 3);
-    assert.equal(await block.locator('[data-action="waypoint"]:not(.gap-preview)').count(), 3);
+    assert.equal(await block.locator('[data-action="waypoint"]:not(.gap-preview, .approach-preview)').count(), 3);
     assert.equal(await block.locator('.gap-preview').count(), trip.drawing.rows.length);
     if (trip.via) {
       assert.match(await block.locator('.passage-summary').innerText(), /1 段可跟线走/);
@@ -497,6 +497,7 @@ async function checkUnlockedView(page) {
 async function checkUnverifiedLegs(open, url, version) {
   const page = await open({width: 360, height: 780});
   try {
+    if (hasMixedRoutes(version, 89)) await page.addInitScript(observeLines);
     const query = new URLSearchParams({page: 'explore', from: 'grace_church_of_bud',
       destination: 'grace_belurat_theatre_divine_beast'});
     await page.goto(url + '?' + query);
@@ -511,9 +512,23 @@ async function checkUnverifiedLegs(open, url, version) {
     const summary = await block.locator('.passage-summary').innerText();
     assert.equal(summary.split(' · ').at(-1), gapNames.length + ' 段缺少走法');
     const rows = block.locator('li');
-    const notes = rows.locator('.trail-note').filter({hasText: '走法未核实'});
-    assert.deepEqual(await notes.allTextContents(), gapNames.map(name => '前往「' + name + '」的走法未核实。'));
-    assert.equal(await rows.last().locator('.trail-note').count(), 0);
+    const preview = hasMixedRoutes(version, 89);
+    const selector = preview ? '.unverified' : '.trail-note';
+    const notes = rows.locator(selector).filter({hasText: '走法未核实'});
+    const warnings = gapNames.map(name => '前往「' + name + '」的走法未核实。');
+    if (preview) {
+      warnings[0] += '从西方赐福沿实线走约 376 米就到断桥下层。东侧桥面高出约 12 米，无法沿原路跳回去。请在实线尽头停步。';
+      await block.locator('.approach-preview').click();
+      await page.locator('.erm-pin[data-kind="end"][aria-label="终点 · 断桥下层"]').waitFor();
+      await page.waitForFunction(() => {
+        const {gold, dotted} = observedPaths();
+        return gold.length === 1 && gold[0] === 114 && !dotted.length;
+      });
+      await block.getByRole('button', {name: '返回行程地图', exact: true}).click();
+      await page.waitForFunction(() => observedPaths().dotted.length > 0);
+    }
+    assert.deepEqual(await notes.allTextContents(), warnings);
+    assert.equal(await rows.last().locator(selector).count(), 0);
     assert(await block.locator('[data-action="travel-walk"]').count() > 0);
   } finally {
     await page.close();

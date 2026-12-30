@@ -162,7 +162,7 @@ function pickerCounts(version, history) {
 const castleOrigins = [
   [64, 181, 50], [65, 182, 51], [68, 184, 51], [69, 191, 58], [70, 205, 71],
   [71, 208, 73], [75, 209, 74], [76, 210, 75], [78, 211, 75], [79, 216, 80], [80, 218, 81],
-  [81, 221, 84], [85, 222, 85],
+  [81, 221, 84], [85, 222, 85], [89, 223, 85],
 ];
 
 // Solid, guided and gated counts for the two ends of a mixed journey.
@@ -177,7 +177,7 @@ const junctionOrigins = [
   [64, 40, 140, 49], [65, 40, 141, 50], [67, 42, 141, 52], [68, 42, 143, 52],
   [69, 43, 149, 59], [70, 43, 166, 73], [71, 43, 169, 75], [75, 43, 170, 76],
   [76, 44, 170, 77], [78, 44, 171, 77], [79, 44, 176, 82], [80, 44, 178, 83],
-  [81, 44, 181, 86], [85, 44, 182, 87],
+  [81, 44, 181, 86], [85, 44, 182, 87], [89, 44, 183, 87],
 ];
 
 export async function verifyCastle(open, url, report, capture) {
@@ -370,7 +370,7 @@ async function verifyExitChoices(page, url, report, version) {
   if (hasMixedRoutes(version, 84)) await verifyDragonTemple(picker);
   if (hasMixedRoutes(version, 85)) {
     await verifyVerticalRoutes(picker, version);
-    await verifyHaight(picker);
+    await verifyHaight(picker, version);
   }
 }
 
@@ -590,14 +590,15 @@ async function verifyReturnGates(picker, church, sewer, road, version) {
 
 // Check the first walk separately. The written legs leave the trip total unknown.
 // 这里核对首段实线的里程。整趟行程包含文字路标，全程距离未知。
-async function verifyHaight({page, url, panel, row, guide, filter, report}) {
+async function verifyHaight({page, url, panel, row, guide, filter, report}, version) {
+  const [walks, guided] = pickerCounts(version, junctionOrigins);
   const fort = 'grace_limgrave_main_fort_haight_west', fork = 'grace_altus_highway_junction';
   const shack = 'grace_stormhill_shack';
   const terrain = panel.locator('[data-action="world"]');
   const direct = panel.locator('[data-action="destination"]');
   const scenarios = [
     {world: 'intact', meters: 1711, anchor: {from: fort}, action: 'end', id: fork, solid: 120, total: 246},
-    {world: 'crater', meters: 1706, anchor: {destination: fork}, action: 'origin', id: fort, solid: 44, total: 226},
+    {world: 'crater', meters: 1706, anchor: {destination: fork}, action: 'origin', id: fort, solid: walks, total: walks + guided},
   ];
   for (const {world, meters, anchor, action, id, solid, total} of scenarios) {
     await page.goto(url + '?' + new URLSearchParams({page: 'graces', ...anchor}));

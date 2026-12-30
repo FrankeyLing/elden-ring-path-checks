@@ -127,16 +127,17 @@ if (hasMixedRoutes(edition.version.programVersion, 81)) {
   const returnWalk = hasMixedRoutes(edition.version.programVersion, 83);
   const fromRhia = returnWalk ? 2 : 0, toCoast = returnWalk ? 5 : 4;
   const expanded = hasMixedRoutes(edition.version.programVersion, 85);
+  const gaol = hasMixedRoutes(edition.version.programVersion, 89) ? 1 : 0;
   const descent = hasMixedRoutes(edition.version.programVersion, 84) ? 1 : 0;
   for (const [id, reverse, ready, unlocked, solid, overland] of [
     ['grace_limgrave_main_church_of_dragon_communion', false, 0, 119, 120, expanded ? 246 : 243],
-    ['grace_limgrave_main_coastal_cave', true, 52, 116, 117, 226],
+    ['grace_limgrave_main_coastal_cave', true, 52, 116, 117, 226 + gaol],
     ['grace_mountaintops_main_cave_of_forlorn', false, 0, 6, 6, expanded ? 241 : 237],
-    ['grace_inner_consecrated_snowfield', true, 5, 6, 6, expanded ? 221 : 220],
+    ['grace_inner_consecrated_snowfield', true, 5, 6, 6, expanded ? 221 + gaol : 220],
     ['grace_mountaintops_main_giant_conquering_hero_s_grave', false, 0, 0, 0, expanded ? 241 : 237],
-    ['grace_altus_plateau_main_shaded_castle_inner_gate', true, 1, 2, 2, expanded ? 226 : 225],
-    ['grace_altus_plateau_main_shaded_castle_ramparts', true, 1, 2, 2, expanded ? 226 : 225],
-    ['grace_altus_highway_junction', true, 21, 44, 44, expanded ? 226 : 225],
+    ['grace_altus_plateau_main_shaded_castle_inner_gate', true, 1, 2, 2, expanded ? 226 + gaol : 225],
+    ['grace_altus_plateau_main_shaded_castle_ramparts', true, 1, 2, 2, expanded ? 226 + gaol : 225],
+    ['grace_altus_highway_junction', true, 21, 44, 44, expanded ? 226 + gaol : 225],
     // The climb opens two destinations without changing the wider set of overland journeys.
     // 从岩台上行后可以步行到两处赐福。不用传送就能到达的地点总数不变。
     [rhia, false, fromRhia, fromRhia, fromRhia, 9], [rhia, true, 5, 5, 5, 67],

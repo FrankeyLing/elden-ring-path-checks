@@ -1099,35 +1099,60 @@ const promenadeSurvey = {
   },
 };
 
+const churchSurvey = {
+  ...promenadeSurvey, tool: '1.0.0-alpha.86', elevations: 2976,
+  notices: [170, '662ff6e3b252c5077bc4cba6b08907ad75ddb4017e5aa9e894c7642986a04f4b'],
+  fragments: [
+    ...promenadeSurvey.fragments,
+    ['walk-7a3d5dc88295dd', {
+      from: 'grace_leyndell_royal_capital_main_divine_bridge',
+      sha256: '25554fa05ba3fff186f6c71cc1f25b349ba91fedc2828f8129d5c3143aee557d',
+      proof: 'a84cba7422139b217bc4cc2a902efc9b3f3771efa3d4d4cdb2482c6abdbda087',
+      entrance: {part: 0, point: 35, anchor: 'a25b69a71ecbc776a80a262c', meters: 80},
+    }],
+    ['walk-9a6b7a47bd5391', {
+      from: 'grace_leyndell_royal_capital_leyndell_ashen_capital_divine_bridge',
+      sha256: 'f19ce959cbd955d926811788151beb59ce170beb4e2282000e700b32cb27d054',
+      proof: 'b3371e38ab6411019b3418e963fbb1aace3c248d9077976ae662868bf22df1e4',
+      entrance: {part: 0, point: 29, anchor: '595663d05fddf42ad0971cc2', meters: 76},
+    }],
+  ],
+  verify(book) {
+    promenadeSurvey.verify(book);
+    const from = 'grace_elphael_drainage_channel', to = 'grace_elphael_haligtree_roots';
+    const id = 'grace-bf0fcc058bf38e';
+    assert.equal(book.pairs[from][to], id);
+    assert.deepEqual(book.routes[id], [from, to, 223, 110]);
+    assert.equal(book.pairs[to][from], 'grace-3bd19a5779c44b');
+    assert.match(book.notices[id], /教堂屋顶.*横梁.*东侧平台.*西北.*升降机下行.*单向落差/);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.88': {
-    ...promenadeSurvey, tool: '1.0.0-alpha.86', elevations: 2976,
-    notices: [170, '662ff6e3b252c5077bc4cba6b08907ad75ddb4017e5aa9e894c7642986a04f4b'],
-    fragments: [
-      ...promenadeSurvey.fragments,
-      ['walk-7a3d5dc88295dd', {
-        from: 'grace_leyndell_royal_capital_main_divine_bridge',
-        sha256: '25554fa05ba3fff186f6c71cc1f25b349ba91fedc2828f8129d5c3143aee557d',
-        proof: 'a84cba7422139b217bc4cc2a902efc9b3f3771efa3d4d4cdb2482c6abdbda087',
-        entrance: {part: 0, point: 35, anchor: 'a25b69a71ecbc776a80a262c', meters: 80},
-      }],
-      ['walk-9a6b7a47bd5391', {
-        from: 'grace_leyndell_royal_capital_leyndell_ashen_capital_divine_bridge',
-        sha256: 'f19ce959cbd955d926811788151beb59ce170beb4e2282000e700b32cb27d054',
-        proof: 'b3371e38ab6411019b3418e963fbb1aace3c248d9077976ae662868bf22df1e4',
-        entrance: {part: 0, point: 29, anchor: '595663d05fddf42ad0971cc2', meters: 76},
-      }],
-    ],
+  '1.0.0-alpha.89': {
+    ...churchSurvey, tool: '1.0.0-alpha.87',
+    directions: 216, approaches: 287, turns: 79,
+    complete: '4c371cb87ee33af1e27761410b516f0f23d4518473738a7c596ebaf12db6c70d',
     verify(book) {
-      promenadeSurvey.verify(book);
-      const from = 'grace_elphael_drainage_channel', to = 'grace_elphael_haligtree_roots';
-      const id = 'grace-bf0fcc058bf38e';
-      assert.equal(book.pairs[from][to], id);
-      assert.deepEqual(book.routes[id], [from, to, 223, 110]);
-      assert.equal(book.pairs[to][from], 'grace-3bd19a5779c44b');
-      assert.match(book.notices[id], /教堂屋顶.*横梁.*东侧平台.*西北.*升降机下行.*单向落差/);
+      churchSurvey.verify(book);
+      const cave = 'grace_caelid_main_gaol_cave';
+      const {directions} = book.waypoints;
+      const exits = directions.filter(([from]) => from === cave);
+      assert.equal(exits.length, 3);
+      for (const [, to, text, requires, {before, after}] of exits) {
+        const incoming = directions.find(([start, end]) => start === to && end === cave);
+        assert.deepEqual(incoming[4], {before: after, after: before});
+        assert.match(text, /向南|朝南/);
+        assert.match(text, /窄石沿.*短跳.*尚未在游戏中实测/);
+        assert.match(requires.join(''), /两把石剑钥匙.*联机雾墙/);
+      }
+      const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
+      assert(!directions.some(([from, to]) => from === west && to === east));
+      const descent = directions.find(([from, to]) => from === east && to === west);
+      assert.equal(descent[4].after.anchor, 'e2fa959dc65819c6ff340dcf');
     },
   },
+  '1.0.0-alpha.88': churchSurvey,
   '1.0.0-alpha.87': promenadeSurvey,
   '1.0.0-alpha.86': academyAndSewerSurvey,
   '1.0.0-alpha.85': {
