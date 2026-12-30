@@ -6,6 +6,7 @@ import {
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
   checkAcademyAndSewerReturns, checkAcademyReturnSteps, checkSewerReturnSteps,
+  checkHaligtreeLift, checkHaligtreeLiftSteps,
   checkAcademyAscent, checkAcademySteps, checkSewerDescent, checkSewerSteps, checkJaggedAscent,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
@@ -1287,6 +1288,7 @@ test('New notices must match the surveyed route and warning', async () => {
     ['1.0.0-alpha.84', '1.0.0-alpha.82', '1.0.0-alpha.81'],
     ['1.0.0-alpha.85', '1.0.0-alpha.83', '1.0.0-alpha.82'],
     ['1.0.0-alpha.86', '1.0.0-alpha.84', '1.0.0-alpha.83'],
+    ['1.0.0-alpha.87', '1.0.0-alpha.85', '1.0.0-alpha.84'],
     ['1.0.0-alpha.77', '1.0.0-alpha.76', '1.0.0-alpha.75'],
     ['1.0.0-alpha.76', '1.0.0-alpha.75', '1.0.0-alpha.74'],
     ['1.0.0-alpha.75', '1.0.0-alpha.74', '1.0.0-alpha.73'],
@@ -2320,6 +2322,49 @@ test('Both returns need independent traces / 学院和下水道的返程都使�
     const copy = structuredClone(book);
     change(copy);
     assert.throws(() => checkAcademyAndSewerReturns(copy), assert.AssertionError);
+  }
+});
+
+test('Leave the Promenade after defeating Loretta / 击败罗蕾塔后才能从圣树城大舞台返回圣树镇', () => {
+  const stage = 'grace_haligtree_promenade', town = 'grace_haligtree_town';
+  const id = 'grace-4b67dd93f95474';
+  const book = {
+    pairs: {[stage]: {[town]: id}},
+    restrictions: {gates: {[id]: ['flag:15000850']}, returns: {}},
+    waypoints: {edges: [], directions: []},
+    notices: {[id]: '击败罗蕾塔后，若有雾墙，请等入侵结束。到捷径升降机下层乘梯返回圣树镇。尚未实走。'},
+  };
+  checkHaligtreeLift(book);
+  for (const change of [
+    b => { delete b.restrictions.gates[id]; },
+    b => { b.restrictions.gates[id] = ['flag:15000623']; },
+    b => { b.pairs[town] = {[stage]: id}; },
+    b => { b.notices[id] = b.notices[id].replace('请等入侵结束', '直接穿过'); },
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkHaligtreeLift(copy), assert.AssertionError);
+  }
+});
+
+test('Ride up from the lower landing / 从下层乘捷径升降机上行，步行距离不含乘梯高度', () => {
+  const walk = returnWalk('grace-4b67dd93f95474', 197, 9, [
+    [5, 'event_lift', 66.0409, [94.3269, 437.6107, 215.9125], [87.366, 503.6516, 216.6512],
+      '若平台不在下层，拉动井口北侧的拉杆。走到平台中央，乘升降机上行约 66 米。'],
+  ]);
+  walk.guide.relief = 72;
+  walk.guide.steps[2][5] = '请等入侵结束、雾墙消失后再走。';
+  walk.guide.steps[6][4] = '先往北走约 2 米，再向西走，沿路转向西北。';
+  checkHaligtreeLiftSteps(walk);
+  for (const change of [
+    g => { g.length += 66; },
+    g => { g.relief = 6; },
+    g => { g.steps[2][5] = '直接穿过战场。'; },
+    g => { g.steps[6][4] = '先往南走。'; },
+  ]) {
+    const copy = structuredClone(walk);
+    change(copy.guide);
+    assert.throws(() => checkHaligtreeLiftSteps(copy), assert.AssertionError);
   }
 });
 

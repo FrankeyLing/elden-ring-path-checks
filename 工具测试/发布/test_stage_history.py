@@ -1,9 +1,12 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+import stage_history
 from stage_history import stage
 
 
@@ -42,9 +45,27 @@ class SiteHistory(unittest.TestCase):
     def test_corrupt_second_copy_stops_publication(self):
         editions = [self.edition(v) for v in ("a", "b")]
         next(editions[1][0].rglob("*.bin")).write_bytes(b"changed")
+        before = set(self.root.iterdir())
         with self.assertRaisesRegex(ValueError, "Corrupt"):
             stage(editions, self.output)
-        self.assertFalse((self.output / "_redirects").exists())
+        self.assertEqual(set(self.root.iterdir()), before)
+
+    def test_archive_limit_counts_both_manifests_but_only_one_shared_object(self):
+        editions = [self.edition(v) for v in ("a", "b")]
+        with self.assertRaisesRegex(ValueError, r"3 content files \(4 files in total\).*No older direct"):
+            stage(editions, self.output, max_files=2)
+        self.assertFalse(self.output.exists())
+        stage(editions, self.output, max_files=3)
+        self.assertEqual(sum(p.is_file() for p in self.output.rglob("*")), 4)
+        with self.assertRaises(FileExistsError):
+            stage(editions, self.output, max_files=3)
+
+    def test_limits_must_be_positive_integers(self):
+        edition = self.edition("a")
+        for limit in (0, -1, 2.5, True):
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, "positive integer"):
+                stage([edition], self.output, max_files=limit)
+        self.assertFalse(self.output.exists())
 
     def test_private_or_unlisted_files_do_not_enter_the_pool(self):
         with self.assertRaisesRegex(ValueError, "public manifest"):
@@ -88,6 +109,29 @@ class SiteHistory(unittest.TestCase):
         folder.rename(previous / "v" / current)
         return previous, old, current
 
+    def test_cli_requires_explicit_archiving_to_fit_the_content_budget(self):
+        previous, old, current = self.hosting()
+        new, (folder, receipt) = self.pack("new")
+        command = [sys.executable, "-IB", stage_history.__file__, "--previous", previous,
+                   "--edition", folder, receipt, "--max-files", "11", "--out", self.output]
+        # Three versions have three files each and a manifest each. Sharing one map saves one slot.
+        # 三个版本各有三个文件和一份清单。两版共用同一份地图后，内容文件数恰好减少一个。
+        before = set(self.root.iterdir())
+        failed = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("12 content files (14 files in total)", failed.stderr)
+        self.assertIn("--max-files 11 by 1", failed.stderr)
+        self.assertIn("--archive KEY", failed.stderr)
+        self.assertIn(current, failed.stderr)
+        self.assertNotIn(old, failed.stderr)
+        self.assertNotIn(new, failed.stderr)
+        self.assertEqual(set(self.root.iterdir()), before)
+        subprocess.run([*command, "--archive", current], check=True)
+        self.assertTrue((previous / "v" / current / "objects").is_dir())
+        self.assertFalse((self.output / "v" / current / "objects").exists())
+        self.assertTrue((self.output / "v" / new / "objects").is_dir())
+        self.assertEqual(sum(p.is_file() for p in self.output.rglob("*")), 13)
+
     def test_incremental_preserves_direct_exceptions_and_shares_only_selected_editions(self):
         previous, old, current = self.hosting()
         kept, (folder, _) = self.pack("kept")
@@ -119,7 +163,7 @@ class SiteHistory(unittest.TestCase):
         path.write_bytes(b"bad")
         with self.assertRaisesRegex(ValueError, "Corrupt"):
             stage([edition], self.output, previous=previous)
-        self.assertFalse((self.output / "_redirects").exists())
+        self.assertFalse(self.output.exists())
 
     def test_incremental_keeps_previous_edition_direct_by_default(self):
         previous, _, current = self.hosting()
@@ -139,7 +183,7 @@ class SiteHistory(unittest.TestCase):
         receipt.write_text(json.dumps(audit), encoding="utf8")
         with self.assertRaisesRegex(ValueError, "Missing"):
             stage([(folder, receipt)], self.output, previous=previous)
-        self.assertFalse((self.output / "_redirects").exists())
+        self.assertFalse(self.output.exists())
 
     def test_missing_duplicate_or_direct_rewrite_is_rejected(self):
         previous, old, direct = self.hosting()

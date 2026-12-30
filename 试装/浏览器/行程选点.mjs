@@ -369,7 +369,7 @@ async function verifyExitChoices(page, url, report, version) {
   if (hasMixedRoutes(version, 83)) await verifyRhia(picker);
   if (hasMixedRoutes(version, 84)) await verifyDragonTemple(picker);
   if (hasMixedRoutes(version, 85)) {
-    await verifyVerticalRoutes(picker, hasMixedRoutes(version, 86));
+    await verifyVerticalRoutes(picker, version);
     await verifyHaight(picker);
   }
 }
@@ -466,7 +466,8 @@ async function verifyRhia(picker) {
   report.cases.push('rhia-climb', 'rhia-coast-return');
 }
 
-async function verifyVerticalRoutes(picker, hasReturns) {
+async function verifyVerticalRoutes(picker, version) {
+  const hasReturns = hasMixedRoutes(version, 86);
   const {page, url, panel, row, guide, filter, report} = picker;
   const visit = from => page.goto(url + '?page=graces&from=' + from);
   const status = panel.getByRole('status');
@@ -522,7 +523,7 @@ async function verifyVerticalRoutes(picker, hasReturns) {
     await openWalk(picker, road, depths, 951, 61);
     assert.match(await descent.nth(38).innerText(), /从木台跳向南偏东的管顶/);
     report.cases.push('forsaken-depths-return');
-    await verifyReturnGates(picker, church, sewer, road);
+    await verifyReturnGates(picker, church, sewer, road, version);
   }
 
   // Torrent is essential for all three jumps. The summit belongs only in the guided list.
@@ -541,14 +542,19 @@ async function verifyVerticalRoutes(picker, hasReturns) {
   report.cases.push('jagged-peak-ascent');
 }
 
-async function verifyReturnGates(picker, church, sewer, road) {
+async function verifyReturnGates(picker, church, sewer, road, version) {
   const {page, url, panel, row, report} = picker;
   const visit = (from, destination) => page.goto(url + '?' + new URLSearchParams({page: 'explore', from, destination}));
   const actions = panel.locator('[data-action="destination"], [data-action="step"]');
-  for (const [from, to, boss, name, meters, count, step, action] of [
+  const walks = [
     ['grace_debate_parlor', church, 'flag:14000850', '拉达冈的红狼', 594, 31, 19, /换乘东侧上行踏板.*上升约 42 米/s],
     [sewer + 'cathedral_of_the_forsaken', road, 'flag:35000800', '蒙格', 391, 20, 18, /从木台走向双扇门.*从内侧推开双扇门/s],
-  ]) {
+  ];
+  if (hasMixedRoutes(version, 87)) {
+    walks.push(['grace_haligtree_promenade', 'grace_haligtree_town', 'flag:15000850', '罗蕾塔',
+      197, 9, 6, /乘捷径升降机上行.*井口北侧的拉杆.*上行约 66 米/s]);
+  }
+  for (const [from, to, boss, name, meters, count, step, action] of walks) {
     await visit(from, to);
     const gate = row('seal', boss);
     await gate.waitFor();
@@ -628,7 +634,7 @@ async function verifyHaight({page, url, panel, row, guide, filter, report}) {
 
 // Stop at the measured entrance. The portal must not add a line to the far side.
 // 实线必须止于已核实的入口，画面不能连到传送后的落点。
-async function checkEntranceTrail(page, landmark, gold) {
+async function checkEntranceTrail(page, landmark, gold, stop) {
   const show = page.getByRole('button', {name: '查看路线 · ' + landmark});
   await show.waitFor();
   const original = page.url();
@@ -641,12 +647,35 @@ async function checkEntranceTrail(page, landmark, gold) {
   const back = page.getByRole('button', {name: '返回行程地图'});
   await back.waitFor();
   await page.waitForFunction(() => observedPaths().gold.length > 0);
-  assert.deepEqual(await page.evaluate(() => observedPaths()), {gold, dotted: []});
+  assert.deepEqual(await page.evaluate(() => observedPaths(true)), {gold, dotted: [], active: []});
+  if (stop) {
+    const end = page.locator('.erm-pin[data-kind="end"]');
+    assert.equal(await end.getAttribute('aria-label'), '终点 · ' + landmark);
+    assert.deepEqual(await page.evaluate(() => globalThis.entranceStop), stop);
+  }
   await back.click();
   await show.waitFor();
   await page.waitForFunction(() => !observedPaths().gold.length);
+  assert.deepEqual(await page.evaluate(() => observedPaths(true)), {gold: [], dotted: [], active: []});
   assert.equal(page.url(), original);
   assert.equal(await camera(), before);
+}
+
+// Read the last ground point before projection. The worker must trim the cutscene and the arena.
+// 在地图投影前核对最后一个落脚点。后台线程应截去转场动作和战场内的轨迹。
+function observeEntranceStop() {
+  globalThis.Worker = class extends Worker {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', ({data: {result}}) => {
+        if (!result?.parts || !result.receipt?.gaps) return;
+        globalThis.entranceStop = {
+          id: result.id, point: result.parts.at(-1).points.at(-1),
+          crossings: result.receipt.gaps.map(gap => gap.reason),
+        };
+      });
+    }
+  };
 }
 
 // Preview a non-walking entrance without replacing the player's trip.
@@ -686,6 +715,19 @@ export async function verifyEntrance(open, url, report, version) {
     const visit = (from, destination) => page.goto(url + '?' + new URLSearchParams({page: 'explore', from, destination}));
     await visit('grace_scadu_altus_main_cathedral_of_manus_metyr', 'grace_scadu_altus_main_finger_birthing_grounds');
     await checkEntranceTrail(page, '地下吊钟', [3, 8, 2, 27]);
+    if (hasMixedRoutes(version, 87)) {
+      await page.addInitScript(observeEntranceStop);
+      await visit('grace_beside_great_bridge', 'grace_farum_dragonlord_placidusax');
+      await checkEntranceTrail(page, '浮空遗迹上的躺下处', [11, 35, 2, 3, 4, 2, 3, 3, 3, 6, 3, 3], {
+        id: 'walk-cb378305dbaee8', point: [53.681, -186.6594, 405.864],
+        crossings: ['paired_lift', 'stone_steps', ...Array(8).fill('native_transfer'), 'stone_steps'],
+      });
+      await visit('grace_ashen_elden_throne', 'grace_fractured_marika');
+      await checkEntranceTrail(page, '黄金雾前', [13, 3], {
+        id: 'walk-f935ae4217e8b8', point: [86.07, 79.0527, -480.106], crossings: ['map_edge'],
+      });
+      report.cases.push('arena-entrances');
+    }
     await visit(bridge, tower);
     await checkEntranceTrail(page, '断桥传送门', [36]);
     await panel.getByText('从断桥尽头传送到塔外').waitFor();

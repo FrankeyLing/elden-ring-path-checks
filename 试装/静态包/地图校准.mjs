@@ -231,14 +231,22 @@ const peakMeasurements = {
   passages: [388, '73c1a854bac6e4b3031ec30627247a9aad2900d0564147e0be059b0dbcb68789'],
 };
 
+const academyAndSewerMeasurements = {
+  ...peakMeasurements,
+  registry: '58152f9b05b483ef5be9956999795a4783654ab4b75b1061795e8a6ae1823aa8',
+  crags: [...peakMeasurements.crags, ['grace-9c80130937db58', 2]],
+  traces: [390, '7043e4bc4c181be0a75418ad5ae15b925f365af405c1f9b679ec7d9a4f130a4c'],
+  passages: [390, '4a48398dbf483ad641824e07981e1b7fb3266ad8c80639c8c857a3cf7b147a5e'],
+};
+
 const measurements = {
-  '1.0.0-alpha.86': {
-    ...peakMeasurements,
-    registry: '58152f9b05b483ef5be9956999795a4783654ab4b75b1061795e8a6ae1823aa8',
-    crags: [...peakMeasurements.crags, ['grace-9c80130937db58', 2]],
-    traces: [390, '7043e4bc4c181be0a75418ad5ae15b925f365af405c1f9b679ec7d9a4f130a4c'],
-    passages: [390, '4a48398dbf483ad641824e07981e1b7fb3266ad8c80639c8c857a3cf7b147a5e'],
+  '1.0.0-alpha.87': {
+    ...academyAndSewerMeasurements,
+    registry: '090cd41469f4d7ddce448d86511839922bcf63bd3dd1ba265b66e61e6704a688',
+    traces: [391, '5951626ddd766c76fba8365b64fa28dc460d12649d3cb4d681782bb9fc3d08cb'],
+    passages: [391, '7871c69b3a4b698a0bc9432bb387acc96cfd6a23e600b3c86147da4637d68042'],
   },
+  '1.0.0-alpha.86': academyAndSewerMeasurements,
   '1.0.0-alpha.85': peakMeasurements,
   '1.0.0-alpha.84': {
     ...caveMeasurements,

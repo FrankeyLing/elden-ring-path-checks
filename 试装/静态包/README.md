@@ -10,9 +10,11 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.84` uses authoring tools `1.0.0-alpha.82`. The reader checks 409 walking passages and 212 written directions. It verifies 279 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 94 independent approach tracks.
+Program `1.0.0-alpha.87` uses authoring tools `1.0.0-alpha.85`. The reader checks 414 walking passages and 213 written directions. It verifies 281 references to measured tracks, including 118 pickup junctions. It also verifies the route and connection digests for 96 independent approach tracks.
 
-The reader measures elevation across all 2,970 grace routes, including 73 crater alternatives. It subtracts the accumulated map offsets from the points shown to players and rounds the difference between the highest and lowest points once. It checks the result against both the guide and the registry. The `relief` summary reports the total, the number of crater alternatives and the 175 corrections. The review pins each corrected route and its old and new values.
+The return from Haligtree Promenade to Haligtree Town requires defeating Loretta. The nine steps include waiting for invasion fog to clear and boarding the shortcut lift from the lower landing on first use. The reader checks both landings, the 66-metre ascent and the exit to the west. The lift contributes to the 72-metre elevation range but adds nothing to the 197 metres on foot.
+
+The reader measures elevation across all 2,975 grace routes, including 73 crater alternatives. It subtracts the accumulated map offsets from the points shown to players and rounds the difference between the highest and lowest points once. It checks the result against both the guide and the registry. The `relief` summary reports the total, the number of crater alternatives and the 175 corrections. The review pins each corrected route and its old and new values.
 
 The walk from Dragon Temple Lift to Dragon Temple Rooftop covers 334 metres in 26 steps. Players must end multiplayer and use two Stonesword Keys to break the seal on the altar side. The 49-metre lift descent contributes to the 91-metre elevation range. Walking distance excludes lift travel. The reader checks the eight landings beyond the corridor and rejects a reverse route up the drops. The guide must identify the route as a terrain estimate.
 
@@ -30,9 +32,11 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the one-way climb into Redmane Castle. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.84` 配套使用制作工具 `1.0.0-alpha.82`。完整回读会核对 409 个实线路段、212 个方向的文字指引和 279 处实线引用。检查器会校验 94 段独立轨迹及其通行凭据，并核对 118 处允许转向取物的接点。
+程序包 `1.0.0-alpha.87` 配套使用制作工具 `1.0.0-alpha.85`。完整回读会核对 414 个实线路段、213 个方向的文字指引和 281 处实线引用。检查器会校验 96 段独立轨迹及其通行凭据，并核对 118 处允许转向取物的接点。
 
-检查器会复算全部 2,970 条赐福路线的高差，其中包括陨石坑出现后的 73 条替代路线。每次换图时，检查器都会累计两张地图的高度原点差，再从后续实线路点的高度中扣除累计值。检查器会把全程最高点与最低点的差值取整到米，再与手册和登记表核对。回读结果中的 `relief` 列出路线总数、替代路线数和修正数。检查器会按编号核对 175 条路线修正前后的高差。
+玩家须先击败罗蕾塔，才能从圣树城大舞台返回圣树镇。全程共 9 步，手册会提醒玩家等入侵结束、雾墙消失后再走。首次启用捷径升降机时，玩家要从下层登上平台。检查器会核对两端的站位、上行方向和上站西侧的出口。升降机上行约 66 米，这段高度计入全程 72 米的高差，不计入 197 米的步行距离。
+
+检查器会复算全部 2,975 条赐福路线的高差，其中包括陨石坑出现后的 73 条替代路线。每次换图时，检查器都会累计两张地图的高度原点差，再从后续实线路点的高度中扣除累计值。检查器会把全程最高点与最低点的差值取整到米，再与手册和登记表核对。回读结果中的 `relief` 列出路线总数、替代路线数和修正数。检查器会按编号核对 175 条路线修正前后的高差。
 
 从龙教堂（升降机前）到龙教堂（屋顶）的步行路线全长 334 米，共 26 步。玩家须先结束多人联机，并从祭坛一侧用两把石剑钥匙解除封印。升降机下行的 49 米计入全程 91 米的高差，不计入步行距离。检查器会核对走廊断口到屋顶的八处落脚点。途中有两处只能向下跳，若登记了原路返回的走法，验收就会失败。手册须注明路线按地形推算，尚未实走。
 
@@ -78,7 +82,7 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 
 程序版本 `1.0.0-alpha.27` 与制作工具 `1.0.0-alpha.26` 配套使用。复核表保留马卡尔的原路，并为卡利亚城寨、诺克史黛拉和沸滚河新增 8 条有方向的路线。此前的参考地点表删去了与新增路线重合的 4 对起终点和 5 条分段指引，该版有 203 对起终点和 134 条分段指引。校验旧版时，检查程序会按版本选用原来的复核表和摘要。
 
-[玩家内容检查](玩家内容.mjs)会根据完整包的赐福位置检查起终点，按顺序逐段核对折线、指引和换段位置。升降机两端即使在同一个场景也要分段。检查程序会核对上下行的高差符号，并检查地图交界处两段路的水平间距。检查器先将各段步行距离取整再求和。同一坐标系内连续步行的高差按全程计算，切换坐标系或通过升降机等设施时取各段内部的最大高差。返程单独核验，只有正向轨迹时不会自动生成反向连接。
+[玩家内容检查](玩家内容.mjs)会根据完整包的赐福位置检查起终点，按顺序逐段核对折线、指引和换段位置。升降机两端即使在同一个场景也要分段。检查程序会核对上下行的高差符号，并检查地图交界处两段路的水平间距。检查器先将各段步行距离取整再求和。换图时，检查器会先把两端的高度换算到同一坐标系，再按全程最高点和最低点复算高差。返程单独核验，只有正向轨迹时不会自动生成反向连接。
 
 测试仓只保存路线编号、分段测量值和内容摘要。完整回读会检查每个已核准的编号都出现在路线索引中，并拒绝用新增轨迹覆盖旧路线。
 

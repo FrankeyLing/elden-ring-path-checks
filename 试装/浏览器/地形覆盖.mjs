@@ -8,7 +8,7 @@ assert(web && pack, 'Expected a staged player and its matching pack');
 const site = await stageSite(resolve(web), resolve(pack), 'local', []);
 const browser = await launch();
 
-async function scan(checkPalette) {
+async function scan({checkPalette, checkJoins}) {
   const {openEdition} = await import('./core/dist/release/index.js');
   const {sheetsFor, visibleSheets} = await import('./player/map/sheets.js');
   const {doorwayView, passages} = await import('./player/map/passages.js');
@@ -43,11 +43,15 @@ async function scan(checkPalette) {
     tiles.push({id: key, sha256: key, point: [0, 100], bounds: [0, 0, 200, 100],
       kind: ['field', 'plain'].includes(key) ? 'outside' : 'scene'});
   }
-  const sample = async options => {
+  const draw = async options => {
     const {bitmap} = await ask({tiles, width, height, scale: 3, left: 0, top: 0, cool: true, ...options});
     const ctx = pixels();
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
+    return ctx;
+  };
+  const sample = async options => {
+    const ctx = await draw(options);
     return [[4, 50], [18, 50], [55, 50], [54, 25], [81, 50], [113, 50], [144, 50], [174, 50]]
       .map(([x, y]) => [...ctx.getImageData(x * 3, y * 3, 1, 1).data]);
   };
@@ -91,6 +95,40 @@ async function scan(checkPalette) {
     survey: await shades('scene', true, 8),
     paper: await shades('scene', false, 8),
   };
+  // Centre a shared edge on a half pixel. Transpose the same field to test both axes.
+  // 将共边放在像素正中，再转置同一片地面以核对两个方向。
+  async function fieldJoin(vertical) {
+    const boundary = 256, pixel = 128, scale = 2;
+    const origin = boundary - (pixel + .5) / scale;
+    const axes = (across, along) => vertical ? [across, along] : [along, across];
+    async function cell(id, ...rings) {
+      const faces = rings.map(ring => ring.map(p => axes(...p)));
+      const points = faces.flat();
+      const bounds = [Math.min, Math.max].flatMap(extreme =>
+        [0, 1].map(i => boundary + extreme(...points.map(p => p[i]))));
+      const surface = faces.map(face => face.map(([x, y]) => [x, -y]));
+      await load(id, [[96, surface, []]]);
+      return {id, sha256: id, kind: 'outside', point: [boundary, boundary], bounds};
+    }
+    const a = await cell('a', box(-36, 16, 0, 88), box(-8, 52, 0, 68));
+    const b = await cell('b', box(0, 32, 36, 104), box(0, 52, 8, 68));
+    const whole = await cell('whole', box(-36, 16, 0, 32), box(-36, 32, 36, 88),
+      box(0, 88, 36, 104), box(-8, 52, 8, 68));
+    // A thin slot along a lone tile edge must survive the arrival of a distant tile.
+    // 孤立地块的边缘有一道窄缝，远处地块载入后应保留这道窄缝。
+    const lone = await cell('lone', box(-1, 16, 36, 104), box(-.125, 40, .125, 48));
+    const far = await cell('far', box(512, 16, 548, 104));
+    async function edge(...tiles) {
+      const ctx = await draw({tiles, scale, left: origin, top: origin, localRaster: true});
+      const at = pos => [...ctx.getImageData(...axes(pixel, pixel + scale * pos), 1, 1).data];
+      return {firstCliff: at(24), beforeHole: at(44), hole: at(60), afterHole: at(76), lastCliff: at(96)};
+    }
+    const result = {joined: await edge(a, b), whole: await edge(whole),
+      alone: await edge(lone), distant: await edge(lone, far)};
+    for (const {id: release} of [a, b, whole, lone, far]) worker.postMessage({release});
+    return result;
+  }
+  const joins = checkJoins && {vertical: await fieldJoin(true), horizontal: await fieldJoin(false)};
   const doors = passages(index), results = [];
   for (const focus of index.tiles.filter(t => t.kind !== 'outside')) {
     const [l, t, r, b] = focus.bounds;
@@ -147,7 +185,21 @@ async function scan(checkPalette) {
     results.push(row);
   }
   worker.terminate();
-  return {rows: results, overview, entrance, follow, palette};
+  return {rows: results, overview, entrance, follow, palette, joins};
+}
+
+function verifyJoins(joins) {
+  for (const [axis, {joined, whole, alone, distant}] of Object.entries(joins)) {
+    assert.deepEqual(distant, alone, axis + ' changed without an adjacent field');
+    assert.deepEqual(joined.hole, whole.hole, axis + ' filled a hole');
+    assert(joined.hole[0] < joined.beforeHole[0] && joined.hole[0] < joined.afterHole[0], axis + ' lost a hole');
+    // Independent fills and the feathered backing can round a few channel values differently.
+    // 独立填充与纸纹边缘的渐变会使部分色值出现小幅舍入误差。
+    for (const [point, color] of Object.entries(joined)) {
+      const error = Math.max(...color.map((channel, j) => Math.abs(channel - whole[point][j])));
+      assert(error <= 4, axis + ' ' + point + ' differs from continuous ground by ' + error);
+    }
+  }
 }
 
 function verifyPalette(palette) {
@@ -176,9 +228,11 @@ function verifyPalette(palette) {
 try {
   const page = await browser.newPage();
   await page.goto(site.url + 'launch.json');
-  const checkPalette = hasMixedRoutes(site.configuration.pin.programVersion, 78);
-  const {rows, overview, entrance, follow, palette} = await page.evaluate(scan, checkPalette);
+  const {programVersion} = site.configuration.pin;
+  const checkPalette = hasMixedRoutes(programVersion, 78), checkJoins = hasMixedRoutes(programVersion, 87);
+  const {rows, overview, entrance, follow, palette, joins} = await page.evaluate(scan, {checkPalette, checkJoins});
   if (checkPalette) verifyPalette(palette);
+  if (checkJoins) verifyJoins(joins);
   const ink = points => points.map(([r, g, , alpha]) => alpha < 255 ? 'missing' : r + 9 < g ? 'room' : 'field');
   assert.deepEqual(ink(overview), ['field', 'field', 'room', 'field', 'field', 'room', 'room', 'room']);
   assert.deepEqual(ink(follow), ['field', 'room', 'room', 'room', 'room', 'room', 'room', 'room']);

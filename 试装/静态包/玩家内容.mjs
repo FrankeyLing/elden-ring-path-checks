@@ -1080,15 +1080,26 @@ const peakSurvey = {
   },
 };
 
+const academyAndSewerSurvey = {
+  ...peakSurvey, tool: '1.0.0-alpha.84', elevations: 2974,
+  notices: [168, 'f9fa74c59bd304a76204e0d60a1bd1c9bbb228e07ffd0d44d2696926fec022d7'],
+  verify(book) {
+    peakSurvey.verify(book);
+    checkAcademyAndSewerReturns(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.86': {
-    ...peakSurvey, tool: '1.0.0-alpha.84', elevations: 2974,
-    notices: [168, 'f9fa74c59bd304a76204e0d60a1bd1c9bbb228e07ffd0d44d2696926fec022d7'],
+  '1.0.0-alpha.87': {
+    ...academyAndSewerSurvey, tool: '1.0.0-alpha.85', elevations: 2975,
+    restrictions: 'b7fdaad76cc95b230617e6c158b8db1c2ca6ac5ddb73a33b80c0eda1babed3a7',
+    notices: [169, '436b3e8aa9a94846f3c92d026ec7b5df6a1710a0be582bec96238581d32a84f5'],
     verify(book) {
-      peakSurvey.verify(book);
-      checkAcademyAndSewerReturns(book);
+      academyAndSewerSurvey.verify(book);
+      checkHaligtreeLift(book);
     },
   },
+  '1.0.0-alpha.86': academyAndSewerSurvey,
   '1.0.0-alpha.85': {
     ...peakSurvey, tool: '1.0.0-alpha.83', elevations: 2972,
     notices: [166, '1cdd04e176479218cfb3dde5e09b69d4afb5003ce27fbef7b2ac7bd681ae20ef'],
@@ -1674,7 +1685,15 @@ const academyAscent = 'grace-47ea92e25e735d';
 const sewerDescent = 'grace-969c9339276453';
 const academyReturn = 'grace-9c80130937db58';
 const sewerReturn = 'grace-fc2ff4404555e1';
+const haligtreeLift = 'grace-4b67dd93f95474';
 const movements = new Map([
+  [haligtreeLift, {
+    floor: 'm15_00_00_00', verifyGuide: checkHaligtreeLiftSteps,
+    lifts: {0: ['乘捷径升降机上行', /停稳后.*西侧离开.*往北走/, /首次启用.*下层登上平台/]},
+    steps: [
+      ['event_lift', [-69609, 660409, 7387], /平台不在下层.*井口北侧的拉杆.*平台中央.*上行约 66 米/],
+    ],
+  }],
   [academyReturn, {
     floor: 'm14_00_00_00', reversible: [2], verifyGuide: checkAcademyReturnSteps,
     lifts: [
@@ -2603,6 +2622,14 @@ export function checkSewerReturnSteps(walk) {
   assert.match(guide.steps[6][4], /面朝东南.*管道这一侧推开铁门/, id);
   assert.match(second[5], /木台.*木板道.*双扇门/, id);
   assert.match(guide.steps[11][4], /西北走.*内侧推开双扇门/, id);
+}
+
+export function checkHaligtreeLiftSteps(walk) {
+  const {id, guide} = walk;
+  checkTransferSteps(walk, 197, 9, [5]);
+  assert.equal(guide.relief, 72, id);
+  assert.match(guide.steps[2][5], /入侵结束.*雾墙消失/, id);
+  assert.match(guide.steps[6][4], /先往北.*再向西.*转向西北/, id);
 }
 
 export function checkAcademySteps(walk) {
@@ -3615,6 +3642,15 @@ export function checkAcademyAndSewerReturns(book) {
   checkGuardedPassage(book, roadside, depths, sewerDescent, undefined, sewerWarning);
   checkGuardedPassage(book, depths, roadside, sewerReturn, undefined,
     /升降机.*活壶房间.*破口下方.*管道铁门.*长梯.*木台内侧推开双扇门.*地底大道旁.*尚未实走/);
+}
+
+// The lift returns to Town, bypassing the one-way drop from the Plaza.
+// 升降机通往圣树镇，返程绕开了广场一侧的单向落差。
+export function checkHaligtreeLift(book) {
+  const stage = 'grace_haligtree_promenade', town = 'grace_haligtree_town';
+  checkGuardedPassage(book, stage, town, haligtreeLift, ['flag:15000850'],
+    /击败.*罗蕾塔.*雾墙.*入侵结束.*捷径升降机.*下层.*圣树镇.*尚未实走/);
+  assert(!book.pairs[town]?.[stage], haligtreeLift);
 }
 
 // The festival blocks the same doorway independently of the two bosses.
