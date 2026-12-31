@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
+import {reviewedLandings} from './取物步行基线.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const castleFront = 'grace_castle_front';
@@ -15,7 +16,7 @@ async function reconcile(rows, count, expected, label) {
 // Keep the original catalog intact. A single walk may serve multiple rewards at one stance.
 // 保留完整目录。同一取物站位上的多件奖励可能共用一条路线。
 export async function reviewPickupSites(current, original, review, pickups) {
-  let shadow = 0, rerouted = 0;
+  let shadow = 0, underground = 0, rerouted = 0;
   const previous = new Map(original.sources.map(source => [source.sourceId, source]));
   const bindings = new Map();
   const sources = current.sources.map(source => {
@@ -29,6 +30,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
       const {meters} = site.access;
       assert.match(routeId, /^walk-/);
       if (site.position.layer === 'M10') shadow++;
+      else if (site.position.layer === 'M01') underground++;
       else assert.equal(site.position.layer, 'M00', routeId);
       assert(Number.isSafeInteger(meters) && meters > 0, routeId);
       assert.deepEqual(site.access, {...before, level: 'walk', meters}, routeId);
@@ -42,8 +44,21 @@ export async function reviewPickupSites(current, original, review, pickups) {
   });
   await reconcile(bindings, review.sites, review.bindings, 'pickup sites');
   assert.equal(shadow, review.shadow ?? 0, 'shadow pickups');
+  assert.equal(underground, review.underground ?? 0, 'underground pickups');
   assert.equal(rerouted, review.rerouted ?? 0, 'rerouted pickups');
   assert.equal(pickups.size, review.routes, 'pickup routes');
+  if (review.preserved !== undefined) {
+    // The binding digest fixes the entire roster. Remove every pre-existing landing before marking new walks.
+    // 整份站位摘要已锁定路线清单。先逐条扣除旧落脚点，余下的路线须与原始轨迹一致。
+    const preserved = new Set(pickups.keys());
+    for (const key of reviewedLandings) assert(preserved.delete(key), 'Missing reviewed landing: ' + key);
+    assert.equal(preserved.size, review.preserved, 'preserved pickups');
+    for (const key of preserved) {
+      const pickup = pickups.get(key);
+      assert(!pickup.rerouted, key);
+      pickup.preserved = true;
+    }
+  }
   return {...current, sources};
 }
 
@@ -51,10 +66,16 @@ export async function reviewPickupSites(current, original, review, pickups) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review) {
   const evidence = new Map();
-  for (const [key, {origin, proof}] of pickups) {
+  for (const [key, {origin, proof, preserved}] of pickups) {
     const reference = originals.get(key);
     assert.equal(reference?.origin, origin, key);
     assert.equal(proof?.routeId, key, key);
+    if (preserved) {
+      assert.equal(proof.canDepart, true, key);
+      assert(proof.parts.length > 0 && proof.parts.every(part => part.reverse === true), key);
+      assert.equal(proof.parts.length, proof.links.length + 1, key);
+      assert(proof.links.every(link => link.forward === true), key);
+    }
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
   }
   await reconcile(evidence, review.routes, review.evidence, 'pickup evidence');

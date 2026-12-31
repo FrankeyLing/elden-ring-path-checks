@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {digest} from '@elden-ring-path/program/release';
 import {approvedPassages, checkTrace} from './玩家内容.mjs';
 import {reviewPickupSites, verifyPickupProofs} from './取物步行.mjs';
+import {reviewedLandings} from './取物步行基线.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const key = 'walk-cliff';
@@ -290,5 +291,70 @@ test('reviewed pickups retain both endpoints, signed landings and the permitted 
       mutate(updated);
       assert.throws(() => testWalk(updated.walk, updated.approval));
     }
+  }
+});
+
+test('保留原轨迹的新增站位须与旧落脚点分开核验，地底按站位逐个计数', async () => {
+  assert.equal(await hash(reviewedLandings), '054d76e4ba0c64bb445e1c5e0af0c8592a1d0b1c19a2efc3ed603305e242fcdb');
+  const ids = [...reviewedLandings, key, key];
+  const catalog = level => ({sources: [{sourceId: 'ore', sites: ids.map((routeId, i) => ({
+    siteId: 'site-' + i, position: {layer: routeId === key ? 'M01' : 'M00'},
+    access: {level, routeId, meters: 6, origin},
+  }))}]});
+  const review = async () => {
+    const rows = ids.map((routeId, i) => ['site-' + i, ['ore', routeId, origin, 6]]);
+    return {sites: ids.length, routes: new Set(ids).size, preserved: 1, underground: 2,
+      bindings: await hash(Object.fromEntries(rows.sort(([a], [b]) => a.localeCompare(b))))};
+  };
+  const rules = await review(), pickups = new Map();
+  const check = (projection, result = new Map()) =>
+    reviewPickupSites(catalog('walk'), catalog('recorded'), projection, result);
+  assert.deepEqual(await check(rules, pickups), catalog('recorded'));
+  for (const id of reviewedLandings) assert.deepEqual(pickups.get(id), {origin, meters: 6});
+  assert.deepEqual(pickups.get(key), {origin, meters: 6, preserved: true});
+  await assert.rejects(check({...rules, underground: 1}), /underground pickups/);
+  await assert.rejects(check({...rules, preserved: 2}), /preserved pickups/);
+  ids[0] = 'walk-replacement';
+  await assert.rejects(check(await review()), /Missing reviewed landing/);
+});
+
+test('新增取物路线须保留出发许可和各段的通行方向', async () => {
+  const original = new Map([[key, {origin, sha256: 'old'}]]);
+  const check = async approval => {
+    const evidence = await hash({[key]: ['old', 'new', await hash(approval.proof)]});
+    return verifyPickupProofs(new Map([[key, approval]]), original, {routes: 1, evidence});
+  };
+  const {approval} = fixture('native_transfer');
+  approval.preserved = true;
+  await check(approval);
+  for (const mutate of [
+    proof => proof.canDepart = false,
+    proof => proof.parts[1].reverse = false,
+    proof => proof.links[0].forward = false,
+    proof => proof.links.pop(),
+  ]) {
+    const updated = structuredClone(approval);
+    mutate(updated.proof);
+    await assert.rejects(check(updated));
+  }
+});
+
+test('原样接入的轨迹必须逐项复核中途坐标、指引与衔接说明', () => {
+  const {walk, source, approval} = fixture('native_transfer');
+  source.parts[0].points = structuredClone(walk.parts[0].points);
+  approval.preserved = true;
+  const check = (route, pickup = approval) => checkTrace(route, source, {}, pickup);
+  assert.deepEqual(check(walk), {preserved: 1});
+  assert.throws(() => check(walk, {...approval, meters: 7}));
+  for (const mutate of [
+    route => route.parts[0].points[1][0] += .001,
+    route => route.guide.steps[1][4] = '从对面跳回。',
+    route => route.guide.length++,
+    route => route.receipt.gaps[0].detail = '沿断崖向上爬。',
+    route => route.receipt.gaps[0].reason = 'ladder',
+  ]) {
+    const updated = structuredClone(walk);
+    mutate(updated);
+    assert.throws(() => check(updated));
   }
 });

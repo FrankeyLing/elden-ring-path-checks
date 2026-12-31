@@ -74,6 +74,37 @@ test('map boundaries keep both frames, reverse height offsets and never repeat o
   assert.equal(pickupSpan(track, 5, 6).receipt.gaps.length, 0);
 });
 
+test('a same-floor step can be taken back with its own landing and no borrowed return', async () => {
+  const trace = {id: 'step', origin: 'court',
+    parts: [{points: [[0, 0, 0], [1, 0, 0]]}, {points: [[2, 0.5, 0], [3, 0.5, 0]]}],
+    receipt: {gaps: [{reason: 'native_transfer', detail: '向东跨步。'}]},
+    guide: {levels: ['庭院'], labels: ['出发', '跨步', '花朵'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '向东跨步', '', '', '', '衔接'],
+      [1, 1, 0, '采花', '', '', '']]}};
+  const link = {kind: 'native_transfer', forward: true, reverse: true, rise: 0.5, meters: 0};
+  const parts = trace.parts.map(() => ({floor: 'court', anchors: [null, null], reverse: true}));
+  const edition = {route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})};
+  const track = await readTrack(edition, trace.id, trace.origin);
+  const back = pickupSpan(track, 3, 0);
+  assert.deepEqual(back.parts[0].points, trace.parts[1].points.toReversed());
+  assert.equal(back.links[0].rise, -0.5);
+  assert.equal(back.guide.length, 2);
+  assert.equal(back.guide.labels.filter(x => x === '短跨步').length, 1);
+  assert.doesNotMatch(JSON.stringify(back), /向东|花朵|交界/);
+  assert.equal(pickupSpan(track, 2, 1).guide.length, 0);
+  assert.equal(link.rise, 0.5);
+  parts[0].floor = 'roof';
+  assert.throws(() => pickupSpan(track, 3, 0), /pickup return crossing/);
+  parts[0].floor = 'court';
+  for (const invalid of [{offsetY: 1}, {rise: 1.1}, {meters: 2}, {kind: 'ladder'}, {reverse: false}]) {
+    const changed = structuredClone(track);
+    Object.assign(changed.evidence.links[0], invalid);
+    if (invalid.kind) changed.trace.receipt.gaps[0].reason = invalid.kind;
+    assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
+  }
+});
+
 test('reject forbidden approaches only when the selected span actually crosses them', async () => {
   for (const kind of ['native_transfer', 'ladder']) {
     const {track} = await sample({crossing: {kind, reverse: false}});

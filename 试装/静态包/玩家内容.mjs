@@ -767,7 +767,7 @@ const caveSurvey = {
   ],
   verify(book) {
     passageSurvey.verify(book);
-    checkCaveRoutes(book.waypoints.directions);
+    checkCaveRoutes(book.waypoints.directions, book.programVersion);
   },
 };
 
@@ -1190,7 +1190,35 @@ const abandonedCaveSurvey = {
   },
 };
 
+const liftAndLedgeSurvey = {
+  ...abandonedCaveSurvey, tool: '1.0.0-alpha.89',
+  directions: 221, approaches: 297,
+  complete: '5bd96268994a5a9c39d48fd100d7817517cf62fc81e4f9d73e463a8ad8901b00',
+  restrictions: '8d577e3bb20a19a3d1434d34c14f38c7d306c0fd5e3191dcce5510ec25346736',
+  pickups: {
+    ...abandonedCaveSurvey.pickups,
+    sites: 1386, routes: 1353, shadow: 361, underground: 18, preserved: 900,
+    bindings: '98d1cc1d535789f56377e75d9e7905213458bfaa5a65091d0386bdae3f366737',
+    evidence: 'e949320d30b5797094d3ff486ea238cf19a10e76fbdbfbbd7fafa12ccd0f133e',
+  },
+  verify(book) {
+    abandonedCaveSurvey.verify(book);
+    const room = 'grace_scadu_altus_midra_s_manse_second_floor_chamber';
+    const library = 'grace_scadu_altus_midra_s_manse_midra_s_library';
+    checkBearing(book, room, library, ['须从二楼栏杆旁放下捷径梯。'], /捷径梯.*书架.*长梯/,
+      ['walk-4e37ff209f007d', 0, 1], ['walk-32f9e7c9b817c8', 0, 12]);
+    checkBearing(book, library, room, ['须已从二楼小房间北侧放下捷径梯。若梯子还收着，就无法从下方攀爬。'],
+      /长梯.*大挂画.*捷径梯/, ['walk-32f9e7c9b817c8', 1, 8], ['walk-b6316de4962920', 0, 1]);
+    checkBearing(book, 'grace_chamber_outside_plaza', 'grace_impassable_greatbridge', [
+      '仅限单人徒步。须在拉塔恩祭典开始前，或祭典结束且城内恢复常态后，确认西北塔门已经打开。',
+      '先清掉附近敌人，补满生命和体力，保持轻或中等负重。建议装备长尾猫别针。',
+      '第一跳要在空中转向，落点很窄，偏离岩台可能摔死。护符不能防止致命坠落。地图依据地形推算跳法，尚未在游戏中实测。看不清落点就留在墙内。',
+    ], /单向跳落.*西北塔门.*断墙.*空中转向.*断口/, ['walk-532053783ca929', 0, 32], ['walk-eaa819f0f4683e', 0, 42]);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.91': liftAndLedgeSurvey,
   '1.0.0-alpha.90': abandonedCaveSurvey,
   '1.0.0-alpha.89': gaolSurvey,
   '1.0.0-alpha.88': churchSurvey,
@@ -3308,7 +3336,8 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
   // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
-  const landing = pickup && !pickup.stops && checkPickupLanding(value, source, pickup);
+  if (pickup?.preserved) assert.equal(source.guide.length, pickup.meters, key);
+  const landing = pickup && !pickup.stops && !pickup.preserved && checkPickupLanding(value, source, pickup);
   if (landing) checkSpans(value, landing.approved, frames);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
   const nested = [...parts, 'guide', 'receipt'];
@@ -3353,7 +3382,7 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
     }
     fields(a.mechanism, b.mechanism, ['kind', 'flag', 'stoneswordKeys'], label + '.mechanism');
   });
-  return landing?.counts;
+  return pickup?.preserved ? {preserved: 1} : landing?.counts;
 }
 
 function requireRoute(routes, id, origin) {
@@ -4198,7 +4227,7 @@ export function revisedStorehouseGuide(bytes) {
 
 // Verify each side independently, including passages without an approved return.
 // 分别核对两端的实线，防止把单向指引误用在返程。
-function checkCaveRoutes(directions) {
+function checkCaveRoutes(directions, programVersion) {
   const lake = 'grace_freezing_lake';
   const cave = 'grace_mountaintops_main_spiritcallers_cave';
   const bridge = 'grace_impassable_greatbridge';
@@ -4215,7 +4244,11 @@ function checkCaveRoutes(directions) {
   const climb = leg(bridge, plaza);
   assert.match(climb.text, /断口.*助跑/);
   assert.match(climb.conditions, /拉塔恩祭典.*侧门/);
-  assert.equal(find(plaza, bridge), undefined);
+  if (hasMixedRoutes(programVersion, 91)) {
+    const descent = leg(plaza, bridge);
+    assert.match(descent.conditions, /西北塔门.*摔死/);
+    assert.notEqual(descent.text, climb.text);
+  } else assert.equal(find(plaza, bridge), undefined);
   assert.match(leg('grace_caelid_sellia_hideaway', 'grace_church_of_plague').conditions, /幻影墙/);
   assert.match(leg(coast + 'earthbore_cave', coast + 'south_of_the_lookout_tower').text, /跳上中层岩台.*跳上入口通道/);
 }
@@ -4302,7 +4335,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
-  survey?.verify?.({...walks, restrictions, waypoints, catalog});
+  survey?.verify?.({...walks, restrictions, waypoints, catalog, programVersion: edition.version.programVersion});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
   if (hasMixedRoutes(edition.version.programVersion, 57)) {
     const book = {...walks, restrictions, waypoints};
@@ -4472,7 +4505,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     current = await reviewPickupSites(current, expected, pickups, candidate.pickups);
     const {routes, sites, rebuilt, jumps, seams, ladders} = pickups;
     annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders}),
-      ...(pickups.descents && {descents: pickups.descents})};
+      ...(pickups.descents && {descents: pickups.descents}),
+      ...(pickups.preserved && {preserved: pickups.preserved})};
   }
   if (edition.audience === 'public') {
     assert.equal(current.audience, 'public');
@@ -4582,7 +4616,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        else assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
+        if (!pickup || pickup.preserved) assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
       }
       covered.add(id);
     }
