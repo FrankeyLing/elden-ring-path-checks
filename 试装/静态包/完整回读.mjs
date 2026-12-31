@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile, readdir, realpath, lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {digest} from '@elden-ring-path/program/release';
+import {routeInventory} from '../../辅助/路线清单.mjs';
 import {openTrial} from '../../辅助/试装.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {checkItems} from '../../数据检查/首发目录/物品编号.mjs';
@@ -61,17 +62,7 @@ for (const root of inputs) {
   directories.add(await realpath(root));
 }
 assert.equal(directories.size, inputs.length, 'Use independent builds');
-const rawInventory = await readFile(inventory);
-assert.equal(await digest(rawInventory), inventoryHash, 'Inventory differs from the frozen input');
-const originals = new Map();
-for (const line of rawInventory.toString('utf8').trimEnd().split(/\r?\n/)) {
-  const row = JSON.parse(line);
-  const key = /^data\/route-([^/]+)\.json$/.exec(row.path)?.[1];
-  if (!key) continue;
-  assert(!originals.has(key), key);
-  originals.set(key, row);
-}
-assert(originals.size > 0, inventory);
+const originals = await routeInventory(inventory, inventoryHash);
 
 async function compare(path) {
   const paths = roots.map(root => join(root, path));
