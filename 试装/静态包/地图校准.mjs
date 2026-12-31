@@ -272,7 +272,7 @@ const measurements = {
     catalog: 'b7f5146029689516453ce3c9914b4de1f7aee80e1370cf5bfcf57b6e7b548d37',
     registry: '0f9a3426c81bf016aa895a7376d8369a515fd42679af437096c097915d783b70',
     traces: [406, '7e1e11e30f8343d6f7d19e59a80e700980a9f14ab8d92941ae52c9edb4509265'],
-    passages: [406, '12d3c2989bf09effc1170146283ad04647aad1633282b29dd53ccb4149d80db5'],
+    passages: [406, '0f34607f022575174b7aee05b37b5a1b02eca403e19a10046d3590acca45b187'],
   },
   '1.0.0-alpha.104': {
     ...wheelMeasurements,
