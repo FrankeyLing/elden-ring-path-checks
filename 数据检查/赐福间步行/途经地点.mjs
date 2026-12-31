@@ -813,6 +813,11 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   // The ledge north of Moorth Ruins permits a descent only. The return retains its place names.
   // 穆斯废墟北侧的岩台只能向下跳，返程保留地名参考。
   if (hasMixedRoutes(programVersion, 38)) oneWay.add('grace-7d267deee6ca91');
+  // Only the forward path has verified landings across the roots and the two broken bridges.
+  // 树根和两座断桥只核实了去程的落脚点，返程保留地点参考。
+  if (hasMixedRoutes(programVersion, 104)) oneWay.add('grace-b67031dd032c0a');
+  if (hasMixedRoutes(programVersion, 105)) oneWay.add('grace-aefc08432eeb6a');
+  if (hasMixedRoutes(programVersion, 107)) oneWay.add('grace-6849066c297629');
   // Require a separate descent once both rooftop crossings have been surveyed.
   // 屋顶返程核实后，检查下行路线是否单独登记。
   if (hasMixedRoutes(programVersion, 69)) {

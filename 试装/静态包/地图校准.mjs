@@ -350,6 +350,7 @@ const measurements = {
     sills: [...moatMeasurements.sills, crystalSill],
     jumps: new Set([...moatMeasurements.jumps, 'grace-f96d9b042136a3']),
     registry: 'd63390b84f4afe924eb158b1a23e816056e2672af1e78e4b75b2a6447376878d',
+    shifts: [131, '526ce7a2026dc532e37d7daae4f72b4f7aeefa0ad7c212fd9fa4b1615de4157b'],
     traces: [417, '6ae8e98e65903de68a3a554b3569a21642fe55626e6cc3f7edc3d9dbc7c67351'],
     passages: [417, 'ce4691cf1c7ab53d0387bc66a5aad3dc2edcc9619dc4933dfacb1672b89bfc3b'],
   },

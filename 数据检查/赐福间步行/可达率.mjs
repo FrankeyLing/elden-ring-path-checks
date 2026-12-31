@@ -274,7 +274,10 @@ async function verify(world, fulfilled) {
     const site = choices[drawIndex(choices.length)];
     const {target, walk} = pickup(site, site.items[drawIndex(site.items.length)], from, world, fulfilled);
     const complete = site.level !== 'local' && Number.isFinite(dist[a][b]) && allowed(site.routeId);
-    if (site.level === 'local') assert.equal(walk.reason, 'waygate');
+    if (site.level === 'local') {
+      assert.equal(walk.reason, site.approach === 'unverified' ? 'missing-approach' : 'waygate', site.id);
+      assert.equal(walk.alternativeOrigin, site.origin, site.id);
+    }
     assert.equal(walk.state, complete ? 'available' : 'incomplete', site.id);
     sample.pickup = {target, state: walk.state};
     if (complete) {
@@ -350,7 +353,10 @@ async function verify(world, fulfilled) {
       const direct = pickup(site, cave.item, cave.from, world, fulfilled).walk;
       assert.equal(direct.state, 'available');
       assert.equal(direct.path.walkingMeters, ref.direct.item);
-      assert.equal(direct.reachable, null);
+      const surveyed = hasMixedRoutes(programVersion, 93);
+      assert.equal(site.level, surveyed ? 'walk' : 'recorded', site.id);
+      assert.equal(site.landing, undefined, site.id);
+      assert.equal(direct.reachable, surveyed ? true : null, site.id);
       await loadPath(direct.path, edition);
     }
   }

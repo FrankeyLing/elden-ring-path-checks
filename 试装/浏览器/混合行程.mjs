@@ -173,6 +173,8 @@ function overviewTrips(version) {
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
+    if (hasMixedRoutes(version, 122) && trip.to === dense[1].to)
+      return {...trip, outward: [20, 2], drawing: {spans: 87, points: 2925, rows: [3, 16]}};
     if (hasMixedRoutes(version, 100) && trip.to === dense[1].to)
       return {...trip, outward: [21, 2], drawing: {spans: 88, points: 2978, rows: [3, 17]}};
     if (hasMixedRoutes(version, 99) && trip.to === dense[1].to)
@@ -787,9 +789,12 @@ export async function checkOverviews(open, url, version, webDigest) {
             assert.equal(await lift.getAttribute('data-to'), 'grace_scadu_altus_highroad_cross');
             assert.equal(await block.locator('.passage-condition').filter({hasText: /正门已打开.*升降机已启用/}).count(), 1);
             if (hasMixedRoutes(version, 99)) {
-              // Check every changed leg. The bearings on either side keep their indices.
-              // 核对进出恩希斯城和沿岩坡下行的每段走法。两侧的文字路标沿用原编号。
-              const corridor = hasMixedRoutes(version, 100) ?
+              // The western descent bypasses the two upper stops in Castle Ensis.
+              // 从西侧下坡就可以绕过恩希斯城上层的两处赐福。
+              const corridor = hasMixedRoutes(version, 122) ?
+                ['grace_scadu_altus_highroad_cross', 'grace_scadu_altus_main_scadu_altus_west',
+                  'grace_castle_ensis_checkpoint', 'grace_castle_front', 'grace_gravesite_plain_main_ellac_river_cave'] :
+                hasMixedRoutes(version, 100) ?
                 ['grace_scadu_altus_highroad_cross', 'grace_ensis_moongazing_grounds', 'grace_castle_lord_chamber',
                   'grace_castle_ensis_checkpoint', 'grace_castle_front', 'grace_gravesite_plain_main_ellac_river_cave'] :
                 ['grace_scadu_altus_highroad_cross', 'grace_scadu_altus_moorth_ruins',
@@ -809,7 +814,7 @@ export async function checkOverviews(open, url, version, webDigest) {
             if (!hasMixedRoutes(version, 99)) {
               await checkEnds(page, block, 13, measured ? '水潭西侧的岩坡' : '大螃蟹出没的水潭西岸', '水潭西南侧通往洞窟的岩坡');
             }
-            await checkEnds(page, block, 17, measured ? '大洞北侧半岛的陡坡上方' : '大洞北侧登上半岛的陡坡下方', '大洞底部最后一跳的落脚处');
+            await checkEnds(page, block, ref.rows.at(-1), measured ? '大洞北侧半岛的陡坡上方' : '大洞北侧登上半岛的陡坡下方', '大洞底部最后一跳的落脚处');
           } else {
             await checkEnds(page, block, 8, '幽影城正门升降机上层的门廊', '幽影城正门南侧的上坡尽头');
           }
