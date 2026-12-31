@@ -1623,7 +1623,9 @@ const surveys = {
     ...gallerySurvey, tool: '1.0.0-alpha.111',
     restrictions: '25321e2c15439a0b32a77fe81cea314c7bf320e524916a871df963dc4b21d38d',
     pickups: {
-      ...gallerySurvey.pickups, sites: 5166, routes: 4988, detours: 1363,
+      // Four Road of Iniquity drops now use a return via a rock shelf.
+      // 移送罪人之路的四条下落路线已改为经平岩往返，按绕行核验。
+      ...gallerySurvey.pickups, sites: 5166, routes: 4988, rebuilt: 415, jumps: 91, detours: 1363,
       rampReturns: 28, stormhillReturns: 46, caveRunways: 19, roadReturns: 4,
       bindings: 'd9c48f4d42e6bddbd3be7690d71eaf6b6370ec7fd5a4bbe42d4e1c22a2fb3c66',
       evidence: '1ae8dc9dd98e3f1c812c38334b0178768e56caa2eee63a9a6ff2d7faa740b5bf',
