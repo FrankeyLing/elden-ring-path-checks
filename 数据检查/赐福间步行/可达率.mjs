@@ -29,7 +29,7 @@ const index = new Map(ids.map((id, i) => [id, i]));
 const sites = catalog.sources.flatMap(source => source.sites.map(({siteId, position, access, eligibleItems}) =>
   ({id: siteId, layer: position.layer, items: eligibleItems ?? source.items, ...access})));
 assert.equal(new Set(sites.map(s => s.id)).size, sites.length);
-assert(sites.every(s => index.has(s.origin) && s.items.length && ['walk', 'recorded', 'here'].includes(s.level)));
+assert(sites.every(s => index.has(s.origin) && s.items.length && ['walk', 'recorded', 'here', 'local'].includes(s.level)));
 const planes = {surface: ['M00'], underground: ['M01'], shadow: ['M10']};
 const layers = {...planes, main: [...planes.surface, ...planes.underground]};
 assert.deepEqual(new Set(mapped.map(g => g.position.layer)), new Set(Object.values(planes).flat()));
@@ -137,7 +137,9 @@ function summarize(scope, dist, direct, allowed) {
   const isolated = nodes.filter(i => !nodes.some(j => i !== j && weak(i, j))).map(i => ids[i]);
   const selected = sites.filter(s => scope.includes(s.layer));
   const items = new Set(selected.flatMap(s => s.items));
-  const byOrigin = Map.groupBy(selected.filter(s => allowed(s.routeId)), s => index.get(s.origin));
+  // A walk inside a portal-only area cannot complete the trip from a grace.
+  // 从赐福出发时，传送后才能走的步道不能算作全程步行。
+  const byOrigin = Map.groupBy(selected.filter(s => s.level !== 'local' && allowed(s.routeId)), s => index.get(s.origin));
   let pairs = 0, walks = 0, recorded = 0, certainItems = 0, mapItems = 0;
   // A recorded approach can identify a reward without proving the last walk.
   // 记录类地点能指出奖励来源，统计连续步行时要将它们单独列出。
@@ -271,7 +273,8 @@ async function verify(world, fulfilled) {
     if (!choices) return;
     const site = choices[drawIndex(choices.length)];
     const {target, walk} = pickup(site, site.items[drawIndex(site.items.length)], from, world, fulfilled);
-    const complete = Number.isFinite(dist[a][b]) && allowed(site.routeId);
+    const complete = site.level !== 'local' && Number.isFinite(dist[a][b]) && allowed(site.routeId);
+    if (site.level === 'local') assert.equal(walk.reason, 'waygate');
     assert.equal(walk.state, complete ? 'available' : 'incomplete', site.id);
     sample.pickup = {target, state: walk.state};
     if (complete) {

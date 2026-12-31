@@ -162,3 +162,24 @@ test('break the trace on travel and reject a 0.11 metre step between adjoining w
   assert.equal(gateFor({mechanism: {kind: 'lift'}}), undefined);
   assert.throws(() => gateFor({mechanism: {kind: 'forsakenImp', flag: 2}}));
 });
+
+test('an original portal guide survives sharing but cannot be replayed as a grace walk', () => {
+  const local = {...places, getBySite(...args) {
+    const row = places.getBySite(...args);
+    return {...row, site: {...row.site, access: {...row.site.access, level: 'local', landing: 'f'.repeat(24)}}};
+  }};
+  const choice = planPickup(query, edition, local, graph, {facts, budget: 500});
+  assert.equal(choice.answers.walk.state, 'incomplete');
+  assert.equal(choice.answers.walk.reason, 'waygate');
+  const guide = planPickup({...query, origin: null}, edition, local, graph, {facts, budget: 500});
+  const answer = guide.answers.local;
+  assert.equal(answer.path.sections[0].kind, 'transition');
+  assert.equal(answer.reachable, null);
+  assert.equal(answer.claimable, null);
+  const lookup = journeyCatalog(edition, local, graph);
+  const share = encodeShare(guide, 'local', lookup);
+  const payload = JSON.parse(share);
+  assert.equal(payload.origin, 'ruins');
+  assert.equal(payload.refs[0].routeId, 'cellar');
+  assert.throws(() => restoreShare(JSON.stringify({...payload, mode: 'walk'}), lookup, () => null), /waygate/);
+});

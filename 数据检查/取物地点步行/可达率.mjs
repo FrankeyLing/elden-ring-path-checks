@@ -70,7 +70,7 @@ function samples(layer, net, graph, graces, places, surveys) {
       add(references[i], references[i - 1], 'reference');
     }
   }
-  for (const level of ['recorded', 'here', 'intact', 'crater', 'gate']) {
+  for (const level of ['recorded', 'local', 'here', 'intact', 'crater', 'gate']) {
     const site = [...places.values()].find(({access: a}) => {
       if (level === 'intact' || level === 'crater') {
         return a.level === 'walk' && book.restrictions.terrain[a.routeId] === level;

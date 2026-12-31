@@ -34,7 +34,7 @@ for (const layer of ['M00', 'M01', 'M10']) {
   const plane = await openFootpaths(edition, layer);
   const graph = closure(new Set(plane.endpoints()), plane.roads());
   const sites = data.sources.flatMap(s => s.sites).filter(({position, access}) =>
-    position.layer === layer && access.level === 'walk' &&
+    position.layer === layer && (access.level === 'walk' || access.level === 'local') &&
     (all || network.mayDivert(access.routeId) || affected.has(access.routeId)));
   const byRoute = Map.groupBy(sites, s => s.access.routeId);
   const stats = {layer, total: sites.length, reached: 0, blocked: 0, unavailable: 0, mismatch: []};

@@ -256,7 +256,9 @@ export function pickupReturns(net, sites, terrainByRoute, terrain, baseline, con
       continue;
     }
     const {routeId, origin} = access;
-    assert.equal(access.level, 'walk', id);
+    if (access.level === 'local') {
+      assert(present.has(id) && !terrainByRoute[routeId] && !control.exitFrom(id).any && !baseline.exitFrom(id).any, id);
+    } else assert.equal(access.level, 'walk', id);
     const required = terrainByRoute[routeId];
     const available = !required || required === terrain;
     assert.equal(present.has(id), available, id);

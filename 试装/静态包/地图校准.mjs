@@ -307,15 +307,22 @@ const ridgeMeasurements = {
   registry: 'c65ba1640ac9200244d14009e70a1e46e08fbf158fea28d19dca18cc97017b1e',
 };
 
+const rootMeasurements = {
+  ...ridgeMeasurements,
+  jumps: new Set([...ridgeMeasurements.jumps, 'grace-a9a48910250f71']),
+  traces: [411, '19a3b533f9bc66f91558a8d5baeab5d029126505c6637bd332a92d2595fe35a9'],
+  passages: [411, 'a512fc840c4a0523537aa4b5fb578acbe9d62b32eed5e24460c5a43adae864e8'],
+  catalog: 'b804668a971e623e9db9af19d002a54d9a6dd7c6c27aba35e1a5bed2807e70cd',
+  registry: 'd4f00e1db50342fdc8dcf6dbdf870c844aa5d492cba62746f047c35c60ad87ff',
+};
+
 const measurements = {
-  '1.0.0-alpha.114': {
-    ...ridgeMeasurements,
-    jumps: new Set([...ridgeMeasurements.jumps, 'grace-a9a48910250f71']),
-    traces: [411, '19a3b533f9bc66f91558a8d5baeab5d029126505c6637bd332a92d2595fe35a9'],
-    passages: [411, 'a512fc840c4a0523537aa4b5fb578acbe9d62b32eed5e24460c5a43adae864e8'],
-    catalog: 'b804668a971e623e9db9af19d002a54d9a6dd7c6c27aba35e1a5bed2807e70cd',
-    registry: 'd4f00e1db50342fdc8dcf6dbdf870c844aa5d492cba62746f047c35c60ad87ff',
+  '1.0.0-alpha.115': {
+    ...rootMeasurements,
+    catalog: '74e449293135b17307a2cd0c0bb731b266f818ba1a98c87b9978f77565fbc05e',
+    registry: 'f3aab3937fb3f8f9b2716bc150ae619dd1a03d4f29109fbbe37c61b506174443',
   },
+  '1.0.0-alpha.114': rootMeasurements,
   '1.0.0-alpha.113': ridgeMeasurements,
   '1.0.0-alpha.112': galleryMeasurements,
   '1.0.0-alpha.111': {

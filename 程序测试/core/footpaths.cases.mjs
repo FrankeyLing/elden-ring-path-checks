@@ -372,3 +372,49 @@ test('a closed capital outlet leaves its pickup available without accepting an i
       await assert.rejects(choose(graph, bad), /invalid outlet/);
   }
 });
+
+test('a shared one-way portal grants walks only beyond its landing', async () => {
+  const {place, book, routes, edition} = sample();
+  const {sources} = await edition.registry('catalog');
+  const start = [0, 0, 0], ledge = [6, 0, 0], landing = 'f'.repeat(24);
+  place('lower', 'tower', [start, ledge]);
+  const keys = ['sword', 'shield'].map((name, i) => {
+    place(name, 'tower', [start, ledge]);
+    const {access} = sources[0].sites.at(-1);
+    Object.assign(access, {level: 'local', landing});
+    const {trace, evidence} = routes.get(access.routeId);
+    trace.origin = 'tower';
+    trace.receipt = {crossMap: true, gaps: [{reason: 'portal'}]};
+    trace.parts.push({points: [[6, 10, 0], [7 + i, 10, 0]]});
+    evidence.links.push({kind: 'portal', forward: true, reverse: false, meters: 0, rise: 10});
+    evidence.parts.push({floor: 'valley', anchors: [landing, 'end-' + i], reverse: true});
+    return access.routeId;
+  });
+  book.restrictions.sharedPaths = {tower: {keys, paths: [[], []]}};
+  const net = await openFootpaths(edition, 'M00');
+  for (const [from, to] of [['shield', 'sword'], ['sword', 'shield']]) {
+    const path = net.walk(from, to, none);
+    assert.equal(path.meters, 3);
+    for (const road of path.roads) {
+      if (road.segment) assert(Math.min(road.segment.first, road.segment.last) >= 2);
+    }
+    for (const id of ['tower', 'lower']) {
+      assert.equal(net.walk(from, id, none).state, 'blocked');
+      assert.equal(net.walk(id, to, none).state, 'blocked');
+    }
+  }
+  const {trace, evidence} = routes.get(keys[0]);
+  const access = sources[0].sites[1].access;
+  for (const [item, key, bad] of [
+    [evidence, 'canDepart', false], [evidence.parts.at(-1), 'reverse', false],
+    [evidence.links[0], 'reverse', true], [trace.receipt.gaps[0], 'reason', 'ladder'],
+    [access, 'landing', 'b'.repeat(24)], [access, 'level', 'walk'],
+  ]) {
+    const previous = item[key];
+    item[key] = bad;
+    await assert.rejects(openFootpaths(edition, 'M00'));
+    item[key] = previous;
+  }
+  delete book.restrictions.sharedPaths;
+  await assert.rejects(openFootpaths(edition, 'M00'), /invalid local outlet/);
+});

@@ -20,13 +20,17 @@ export function checkRoads(net, graces, sites, book, world) {
     return [...flags].sort();
   }
   const endpoints = new Set(net.endpoints()), walks = new Map();
-  const expected = new Set(graces);
+  const expected = new Set(graces), landings = new Map();
   for (const [id, {access}] of sites) {
     const {level, origin, routeId} = access;
     if (level === 'recorded' || (terrain[routeId] && terrain[routeId] !== world)) continue;
     assert(graces.has(origin), id);
     expected.add(id);
-    if (level === 'walk') {
+    if (level === 'walk' || level === 'local') {
+      if (level === 'local') {
+        assert(access.landing && book.restrictions.sharedPaths[origin].keys.includes(routeId), id);
+        landings.set(routeId, access.landing);
+      }
       if (walks.has(routeId)) assert.equal(walks.get(routeId), origin, routeId);
       walks.set(routeId, origin);
     } else assert.equal(level, 'here');
@@ -99,8 +103,13 @@ export function checkRoads(net, graces, sites, book, world) {
       assert.equal(segment.exit, terminal ? to : undefined, id);
       assert([first, last].every(i => Number.isInteger(i) && i >= 0) && first !== last, id);
       assert.deepEqual(conditions, expectedGates(routeId, first, last), id);
-      bind(from, origin);
-      if (!terminal) bind(to, origin);
+      // A portal landing owns a separate set of junctions even if the map uses one grace label.
+      // 同一赐福名下，传送落点和原步道的岔口必须分开。
+      const landing = landings.get(routeId);
+      if (landing) assert(first && last && !outlet && !conditions.length, id);
+      const owner = landing ? origin + '/' + landing : origin;
+      bind(from, owner);
+      if (!terminal) bind(to, owner);
     } else if (graces.has(from) && graces.has(to)) {
       const key = reverseOf ?? id;
       assert(passages.has(key), id);
@@ -116,7 +125,8 @@ export function checkRoads(net, graces, sites, book, world) {
       assert.equal(cost, 0, id);
       assert.deepEqual(conditions, expectedGates(routeId, 0, 0), id);
       if (level === 'here') assert.equal(node, origin, site);
-      bind(node, origin);
+      const landing = landings.get(routeId);
+      bind(node, landing ? origin + '/' + landing : origin);
     }
   }
   // Compare against the registry to catch passages omitted during graph construction.
@@ -193,6 +203,7 @@ export async function* orderedTracks(edition, sections) {
 
 export function replay(edition, roads, sites, fulfilled = new Set()) {
   const pickup = trackReader(edition);
+  const local = new Set([...sites.values()].filter(site => site.access.level === 'local').map(site => site.access.routeId));
   return async function verify(from, to, result) {
     let node = from, meters = 0, switches = 0, reversed = 0;
     const turns = new Map();
@@ -214,6 +225,10 @@ export function replay(edition, roads, sites, fulfilled = new Set()) {
       if (segment) {
         const {routeId, origin, first, last} = segment;
         const track = await pickup(routeId, origin);
+        if (local.has(routeId)) {
+          const floor = track.evidence.parts.length - 1;
+          assert(track.stops[first].part === floor && track.stops[last].part === floor, id);
+        }
         equalMeters(edge.cost, measure(track, first, last), id);
         join(edge.from, origin, track, first);
         if (segment.exit) {
@@ -224,7 +239,7 @@ export function replay(edition, roads, sites, fulfilled = new Set()) {
       } else if (sites.has(edge.from) || sites.has(edge.to)) {
         const leave = sites.has(edge.from);
         const {access} = sites.get(leave ? edge.from : edge.to);
-        if (access.level === 'walk') {
+        if (access.level === 'walk' || access.level === 'local') {
           const track = await pickup(access.routeId, access.origin);
           if (leave) assert(track.evidence.canDepart, id);
           join(leave ? edge.to : edge.from, access.origin, track, track.stops.length - 1);
