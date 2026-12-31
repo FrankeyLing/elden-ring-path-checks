@@ -3,6 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
+import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
 import {bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding} from './低处绕行.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
@@ -28,17 +29,18 @@ export async function reviewPickupSites(current, original, review, pickups) {
       const replacement = before?.level === 'walk' && before.meters !== site.access.meters;
       if (site.access.level !== 'walk' || (!replacement && before?.level !== 'recorded')) return site;
       if (replacement) rerouted++;
-      const {routeId, origin} = before;
-      const {meters} = site.access;
+      const {routeId} = before;
+      const {meters, origin} = site.access;
+      const change = origin === before.origin ? {} : groundChange(before, site);
       assert.match(routeId, /^walk-/);
       if (site.position.layer === 'M10') shadow++;
       else if (site.position.layer === 'M01') underground++;
       else assert.equal(site.position.layer, 'M00', routeId);
       assert(Number.isSafeInteger(meters) && meters > 0, routeId);
-      assert.deepEqual(site.access, {...before, level: 'walk', meters}, routeId);
+      assert.deepEqual(site.access, {...before, level: 'walk', origin, meters}, routeId);
       assert(!bindings.has(site.siteId), site.siteId);
       bindings.set(site.siteId, [source.sourceId, routeId, origin, meters]);
-      const record = replacement ? {origin, meters, rerouted: true} : {origin, meters};
+      const record = replacement ? {origin, meters, rerouted: true} : {origin, meters, ...change};
       if (pickups.has(routeId)) assert.deepEqual(pickups.get(routeId), record, routeId);
       else pickups.set(routeId, record);
       return {...site, access: before};
@@ -53,6 +55,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
     // The binding digest fixes the entire roster. Remove every pre-existing landing before marking new walks.
     // 整份站位摘要已锁定路线清单。先逐条扣除旧落脚点，余下的路线须与原始轨迹一致。
     const preserved = new Set(pickups.keys());
+    for (const [id, pickup] of pickups) if (pickup.priorOrigin) preserved.delete(id);
     for (const key of reviewedLandings) assert(preserved.delete(key), 'Missing reviewed landing: ' + key);
     if (review.aligned !== undefined) {
       assert.equal(alignedLandings.length, review.aligned, 'surveyed seam count');
@@ -112,6 +115,7 @@ const arenas = new Map([
 ]);
 
 export function checkPickupChange(id, proof, previous, pickup, caves) {
+  if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
   if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep);
   const expected = {...previous, digest: proof.digest};
   // For the first ascent, the raw mesh already exposed both directions. Bind those unchanged proofs too.
@@ -227,7 +231,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       ascents.push(key);
     }
     const reference = originals.get(key);
-    assert.equal(reference?.origin, origin, key);
+    assert.equal(reference?.origin, pickups.get(key).priorOrigin ?? origin, key);
     assert.equal(proof?.routeId, key, key);
     if (preserved) {
       assert.equal(proof.canDepart, true, key);
@@ -277,6 +281,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     assert.equal(await hash(caves.sort()), '369ac49766f57b8a02780e7bd3076050c4f9d7bc34937320daf243202658bfc1',
       'surveyed cave roster');
   }
+  checkGroundRoster(pickups, originals, review, restrictions);
   await reconcile(evidence, review.routes, review.evidence, 'pickup evidence');
 }
 

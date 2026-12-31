@@ -210,6 +210,20 @@ test('a reviewed landmark joins both ends of a pickup at the last shared approac
   await assert.rejects(meetTrail(before, 'tower', {...ref, anchor: 'mark-0'}, 'before'), /trail anchor/);
 });
 
+test('a landmark join needs the same permission as its approach', async () => {
+  const {meetTrail, before, ref} = await approach((_, book) => {
+    book.restrictions.oneWay = [];
+    book.restrictions.gates['route-path'] = [seal];
+    book.restrictions.thresholds = {'route-path': [[seal, 1, 2]]};
+  });
+  const granted = new Set([seal]);
+  assert.equal(await meetTrail(before, 'tower', ref, 'before', none), undefined);
+  assert.equal(await meetTrail(before, 'tower', ref, 'before', new Set(['other'])), undefined);
+  assert((await meetTrail(before, 'tower', ref, 'before', granted)).segments.length);
+  const closed = before.map(edge => ({...edge, conditions: ['missing']}));
+  assert.equal(await meetTrail(closed, 'tower', ref, 'before', granted), undefined);
+});
+
 test('later crossings, different heights, restricted paths and actions keep the grace detour', async () => {
   for (const change of [
     ({evidence}) => { evidence.parts[0].anchors[0] = null; },

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
@@ -13,7 +14,71 @@ import {
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
   checkCeruleanDirection, checkZamorReturns,
   checkWyndhamDirection,
+  checkBowerDirection,
 } from './玩家内容.mjs';
+
+test('Reject reversed or displaced Bower jumps / 通往丰饶森林的四处跳跃均不得倒转或偏移', () => {
+  const id = 'grace-606ceafffe5b70';
+  const jumps = [
+    [[10213.989, 786.3454, 13460.063], [10208.6155, 774.7721, 13458.1578], -11.5733, '面向西偏南，跳到约 5.7 米外、低约 11.6 米的岩地。'],
+    [[10091.7275, 771.6447, 13535.023], [10092.6648, 770.6076, 13537.7076], -1.0371, '面向北偏东，跳到约 2.8 米外、低约 1 米的石台。'],
+    [[10149.4042, 764.8102, 13554.603], [10151.7439, 751.9809, 13558.1868], -12.8293, '面向东北，找下方约 12.8 米的岩台。站稳后向前跳约 4.3 米，在岩台上落脚。'],
+    [[10151.828, 751.9692, 13558.1518], [10156.14, 748.7875, 13555.047], -3.1817, '面向东南，往前跳约 5.3 米，落到低约 3.2 米的坡脚。'],
+  ];
+  for (const [i, [a, b, rise, detail]] of jumps.entries()) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0] + .2, b[1], b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, jumps[(i + 1) % jumps.length][3], a, b));
+  }
+});
+
+test('Keep the Bower ascent separate / 丰饶森林上山路线必须单独保留', () => {
+  const junction = 'grace_altus_highway_junction', forest = 'grace_altus_plateau_main_bower_of_bounty';
+  const down = 'grace-606ceafffe5b70', up = 'grace-033a2e38d80bc9';
+  const book = {
+    routes: {[down]: [junction, forest, 848, 42], [up]: [forest, junction, 663, 47]},
+    pairs: {[junction]: {[forest]: down}, [forest]: {[junction]: up}},
+    notices: {[down]: '下山需下马，分四次跳到丰饶森林一侧。第三次下跳要落在窄岩台上，尚未实走。'},
+    waypoints: {directions: []},
+  };
+  checkBowerDirection(book);
+  for (const change of [
+    b => b.pairs[forest][junction] = down, b => b.routes[down][2] = 849,
+    b => b.waypoints.directions.push([junction, forest]), b => delete b.notices[down],
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkBowerDirection(copy));
+  }
+});
+
+test('Keep the fight accessible and block premature exits / 神之门可以入场挑战，战后才能离场', () => {
+  const entry = 'walk-095c4b69aaea97', flag = 'flag:20010800';
+  const gates = {}, thresholds = {[entry]: [[flag, 4, 3]]};
+  for (const [route, end] of [
+    ['walk-ab22e65b757f87', 3], ['walk-22975dce4cd0cb', 5],
+    ['walk-5f898c9e1b5e31', 4], ['walk-dee24d2f0a8b3e', 5],
+  ]) {
+    gates[route] = [flag];
+    thresholds[route] = Array.from({length: end}, (_, i) => [[flag, i, i + 1], [flag, i + 1, i]]).flat();
+  }
+  const check = () => checkDivinityEncounter({restrictions: {gates, thresholds}});
+  check();
+  gates.extra = [flag];
+  assert.throws(check);
+  delete gates.extra;
+  gates[entry] = [flag];
+  assert.throws(check);
+  delete gates[entry];
+  thresholds[entry] = [[flag, 3, 4]];
+  assert.throws(check);
+  thresholds[entry] = [[flag, 4, 3]];
+  thresholds['walk-dee24d2f0a8b3e'].pop();
+  assert.throws(check);
+});
 
 test('Reject reversed or displaced Wyndham jumps / 威达姆的七处短跳均不得倒转或偏移', () => {
   const id = 'grace-44d2d15772da0d';

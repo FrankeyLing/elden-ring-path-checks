@@ -170,7 +170,7 @@ for (const root of roots) {
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;
 const reviewed = {routes: 0, rebuilt: 0, jumps: 0, seams: 0};
-for (const field of ['ladders', 'descents', 'preserved', 'detours']) {
+for (const field of ['ladders', 'descents', 'preserved', 'detours', 'groundApproaches']) {
   if (projection?.pickups?.[field] !== undefined) reviewed[field] = 0;
 }
 for (const [key, rows] of packs) {
@@ -194,8 +194,9 @@ for (const [key, rows] of packs) {
     const previous = approval ? checkPassageTrace(walk, approval, evidence) : undefined;
     elevations?.add(walk, previous);
     if (!approval && baseline && !candidate.fragments.has(row.id)) {
-      const source = await baseline.edition.route(row.id, origin);
-      const counts = checkTrace(walk, source, evidence, candidate.pickups.get(row.id));
+      const pickup = candidate.pickups.get(row.id);
+      const source = await baseline.edition.route(row.id, pickup?.priorOrigin ?? origin);
+      const counts = checkTrace(walk, source, evidence, pickup);
       if (counts) {
         reviewed.routes++;
         for (const [key, value] of Object.entries(counts)) {

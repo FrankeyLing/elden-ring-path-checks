@@ -42,6 +42,34 @@ class DirectionTrails(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid pickup join"):
                 self.bind("before", "a")
 
+    def test_arena_trails_require_the_same_victory_in_both_directions(self):
+        stairs, arena = "grace_enir_ilim_divine_gate_front_staircase", "grace_enir_ilim_gate_of_divinity"
+        battle, route = "flag:20010800", "walk-dee24d2f0a8b3e"
+        requires = ["已击败「约定之王」拉塔恩，战场入口的雾墙已消失。"]
+        trail = dict(self.trail, routeId=route, part=0, anchor="a1", join=True)
+        proof = dict(self.proof, routeId=route, links=[], parts=[dict(
+            anchors=[f"a{i}" for i in range(6)], reverse=True)])
+        steps = [[battle, n, n+d] for i in range(5) for n, d in ((i, 1), (i+1, -1))]
+        rules = dict(gates={route: [battle]}, thresholds={route: steps})
+        graces = {k: [k, None, None, ["M10", 1, 2]] for k in (stairs, arena)}
+
+        def check(side, conditions, restrictions):
+            a, b = (stairs, arena) if side == "after" else (arena, stairs)
+            row = [a, b, "从神之门穿过战场。", conditions, {side: trail.copy()}]
+            book = dict(waypoints=dict(directions=[row]), restrictions=restrictions)
+            bind_trails(book, {route: arena}, {route: proof}, graces)
+            self.assertNotIn("source", row[-1][side])
+
+        for side in ("before", "after"):
+            check(side, requires, rules)
+            for conditions, invalid in [
+                    ([], rules), (["允许入场"], rules),
+                    (requires, dict(rules, gates={route: ["other"]})),
+                    (requires, dict(rules, thresholds={route: steps[:-1]})),
+                    (requires, dict(rules, terrain={route: "crater"}))]:
+                with self.assertRaisesRegex(ValueError, "Restricted trail"):
+                    check(side, conditions, invalid)
+
     def test_through_text_follows_the_verified_spur(self):
         self.trail["throughText"] = "Continue north."
         self.assertEqual(self.bind("before", "a")["throughText"], "Continue north.")

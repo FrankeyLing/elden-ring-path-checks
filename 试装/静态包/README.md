@@ -10,7 +10,7 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.97` uses authoring tools `1.0.0-alpha.95`. The reader checks 419 walking passages and 223 written directions. It verifies 301 references to measured tracks, including 116 pickup junctions. It checks 80 consecutive turns, including the passage from Avenue Balcony through Underground Roadside to Lower Capital Church. It also verifies the route and connection digests for 100 independent approach tracks, including two previews that end at the Divine Bridge waygate.
+Program `1.0.0-alpha.98` uses authoring tools `1.0.0-alpha.96`. The reader checks 419 walking passages and 223 written directions. It verifies 301 references to measured tracks, including 116 pickup junctions. It checks 80 consecutive turns, including the passage from Avenue Balcony through Underground Roadside to Lower Capital Church. It also verifies the route and connection digests for 100 independent approach tracks, including two previews that end at the Divine Bridge waygate.
 
 The return from Haligtree Promenade to Haligtree Town requires defeating Loretta. The nine steps include waiting for invasion fog to clear and boarding the shortcut lift from the lower landing on first use. The reader checks both landings, the 66-metre ascent and the exit to the west. The lift contributes to the 72-metre elevation range but adds nothing to the 197 metres on foot.
 
@@ -34,7 +34,7 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the climb into Redmane Castle and the separate drop past its northwest tower. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.97` 配套使用制作工具 `1.0.0-alpha.95`。完整回读会核对 419 个实线路段、223 个方向的文字指引和 301 处实线引用。检查器也会核对 80 处连续转弯，其中一处从大道旁露台经地底大道旁通往王城底层教堂。检查器会校验 100 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 116 处允许转向取物的接点。
+程序包 `1.0.0-alpha.98` 配套使用制作工具 `1.0.0-alpha.96`。完整回读会核对 419 个实线路段、223 个方向的文字指引和 301 处实线引用。检查器也会核对 80 处连续转弯，其中一处从大道旁露台经地底大道旁通往王城底层教堂。检查器会校验 100 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 116 处允许转向取物的接点。
 
 圣树城大舞台与祈祷室之间的往返行程各有 13 步。检查器会逐向核对罗蕾塔战场、梯子和升降机两端的站位。
 
@@ -102,6 +102,8 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 
 日荫城内门等三处的 46 条路线可以沿原梯返回。这些路线的去程用梯子避开了原先的落差。检查器会逐条核对返程名单、梯子所在的地面及两端站位，并检查路线中是否有伏击触发点。
 
+从亚坛大道的三叉口到丰饶森林的下山路线长 848 米。检查器会逐一核对四处跳点、落脚位置和下马提示。玩家回到三叉口时会改走原有的上山路线。
+
 从近黄金树的山丘到沸滚河的路线经过威达姆废墟。检查器会分别核对七次跳跃的方向、起跳点和落脚点。日荫城内门附近的一处取物点可以绕到邻近的梯子返回。检查器会核对绕行指向的路线，防止玩家沿原来的落差向上跳。
 
 检查器会逐条核对允许从四处门洞折返的 30 条取物路线。每条路线只允许经过一处门洞，门内外必须在同一张地图上。检查器会比对原始站位和高差，并检查路线编号清单。
@@ -125,7 +127,7 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 
 程序版本 `1.0.0-alpha.55` 增加了 82 条从城前镇下到艾拉克河的取物路线。它们在岩沿共用一个起跳点，向东跳下约 11 米后分向 11 处岔口。完整回读会核对每一次跳落的三轴位移、起跳提示和禁止原路跳回的提示。通过检查的路线计入 `projection.pickups.descents`，同时也计入 `jumps`。
 
-检查器会按原始编号核对 3,781 个取物地点和 3,719 条路线。其中 2,124 条路线沿用原轨迹，须保留里程、指引和落脚点。检查器会逐条核对 175 条岩沿路线的返程许可，并在 205 条洞窟路线中核对每个动作的通行方向。检查器会对 1,046 条[低处绕行路线](低处绕行.mjs)逐段复算步行距离和沿途高差，并核对原有起终点、两端的岔口和跨越前的站位。其中 42 条路线经过七处已核实往返方向的岩沿。其余路线中有 378 条要从五处岩台向下跳，检查器会按路线编号核对起跳位置、落点和手册里的跳跃方向。若缺少单向下落提示或误开返程，检查就会失败。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。其余 453 条沿用各自的复核清单，其中 317 条更改了路线坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 305 处接缝。
+检查器会按原始编号核对 4,112 个取物地点和 4,017 条路线。其中 2,280 条路线沿用原轨迹，须保留里程、指引和落脚点。检查器会逐条核对 175 条岩沿路线的返程许可，并在 205 条洞窟路线中核对每个动作的通行方向。检查器会对 1,046 条[低处绕行路线](低处绕行.mjs)逐段复算步行距离和沿途高差，并核对原有起终点、两端的岔口和跨越前的站位。其中 42 条路线经过七处已核实往返方向的岩沿。其余路线中有 378 条要从五处岩台向下跳，检查器会按路线编号核对起跳位置、落点和手册里的跳跃方向。若缺少单向下落提示或误开返程，检查就会失败。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。检查器会按各组清单核对地形改动，共有 417 条路线更改了坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 305 处接缝。
 
 [取物步行检查](取物步行.mjs)会核对 312 条升降机返程路线和 390 条含梯子的返程路线。每条路线都须匹配已复核的编号、站位和轨迹摘要。检查器会逐段比对原有方向，只有指定的攀爬和乘梯动作可以补上返程许可。只要沿途有梯子，这趟行程就计入含梯子的路线。比如玩家在摩恩城先乘升降机再攀爬两架梯子，检查器会分别核对三次动作的通行方向。圣树城大舞台附近有 14 条路线会穿过战场的雾门。玩家穿门时，无论进出都须先击败罗蕾塔。
 
@@ -134,6 +136,10 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 从移送罪人之路出发的 61 条取物路线共用一处接缝。站位沿原共边南移后，玩家从岩面向北走约 10 米就能向西拐。完整回读会核对两端站位的三维位移，并用地图上的转弯位置复算这段路的长度。如果指引沿用旧站位的 9 米，检查就会失败。
 
 计入这批路线后，复核范围共包括 442 个地点和 441 条路线。其中 305 条路线更改了站位，共有 209 处地块交接。
+
+### 青蓝海岸的取物路线
+
+[共用山坡检查](共用山坡.mjs)会逐条核对 138 条步道上的 139 个取物点。检查器按原赐福读取冻结路线，并核对原物品、地点、站位和路线编号。山坡中途如果出现可换路的岔口，或者取物点离开原来的落脚处，验收就会失败。旧链接若指定从艾拉克河下游出发，玩家会先沿已有步道走到青蓝海岸赐福。
 
 ## 威达姆地下墓地的石剑钥匙
 

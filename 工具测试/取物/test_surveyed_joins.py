@@ -9,6 +9,31 @@ from scripts.snapshot_reader import content_digest
 
 
 class JoinedSteps(TestCase):
+    def test_intermediate_ledge_requires_two_independent_downward_steps(self):
+        tile = 'm31_00_00_00'
+        a, via, b = [0, 8, 0], [3, 4, 0], [6, 0, 0]
+        faces = [['n31_00_00_00.hkx', i] for i in (1, 2)]
+        legs = [dict(point=p, run=3, rise=-4, distance=5) for p in (via, b)]
+        stones = dict(kind='drop', map=tile, part='rock', digest='a'*64, distance=10, departure=a,
+                      faces=[1, None, 2], legs=legs)
+        gap = dict(stones=stones, end=a, start=b, detail='jump', cue='rock')
+        line = ['down', 'jump', 'rock', 'stop']
+        route = dict(id='cave', sources={tile + '.json.gz': 'terrain'},
+                     parts=[dict(points=[p], faces=[f]) for p, f in zip((a, b), faces)],
+                     guide=dict(steps=[[0, 0, 0, *line, '衔接']]))
+        survey = dict(offsets=[0, 0], instructions=line, ledge=dict(face=None, point=via))
+        stamp = content_digest(dict(terrain='terrain', ends=faces, action=content_digest(gap), survey=survey))
+        with patch.object(pickups, '_STONE_SURVEYS', {stamp}):
+            self.assertEqual(pickups._stone_survey(route, 0, gap, survey), survey)
+            for change in [dict(instructions=line[::-1]), dict(ledge=dict(face=0, point=via)),
+                           dict(ledge=dict(face=None, point=b)), dict(offsets=[0, 1])]:
+                with self.assertRaises(ValueError):
+                    pickups._stone_survey(route, 0, gap, survey | change)
+            with self.assertRaises(ValueError):
+                pickups._stone_survey(route, 0, gap, dict(offsets=[0, 0], instructions=line))
+            with self.assertRaises(ValueError):
+                pickups._stone_survey(route, 0, gap | dict(directions=line), survey)
+
     def test_return_requires_the_adjacent_edge_on_the_same_pair_of_faces(self):
         before = dict(map='tile', digest='source', fromFace=1, toFace=3, flags=[20, 52], edge=4, opposite=5)
         route = dict(id='shore', receipt=dict(gaps=[dict(transition=before)]))

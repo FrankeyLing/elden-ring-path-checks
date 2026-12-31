@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
@@ -10,6 +11,7 @@ import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange} from './取物步行.mjs';
 import {checkDetour} from './低处绕行.mjs';
+import {checkGroundTrace} from './共用山坡.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
@@ -1374,7 +1376,24 @@ const wyndhamSurvey = {
   },
 };
 
+const bowerSurvey = {
+  ...wyndhamSurvey, tool: '1.0.0-alpha.96', elevations: 2981,
+  restrictions: 'e855f5a8f981e3e321e4f7f9eff765858bad7ac7e166565c86c62c9db1355060',
+  notices: [175, '11952e9971570a3d3f7e0c4e06b24891732852f19163cf983a665f15c60eb33e'],
+  pickups: {
+    ...wyndhamSurvey.pickups, sites: 4112, routes: 4017, shadow: 1447, underground: 109,
+    preserved: 2280, groundApproaches: 138,
+    bindings: '9285fe4fe8055cf98add1db0591941404b76150d297b4816d094b31ded9a23a6',
+    evidence: '3e97fbe0f8992ee4484d92e9029575b8455b499e9b60ce73a1f9e7363b27fdb7',
+  },
+  verify(book) {
+    wyndhamSurvey.verify(book);
+    checkBowerDirection(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.98': bowerSurvey,
   '1.0.0-alpha.97': wyndhamSurvey,
   '1.0.0-alpha.96': ceruleanSurvey,
   '1.0.0-alpha.95': prayerRoomSurvey,
@@ -1977,7 +1996,17 @@ const toPrayerRoom = 'grace-1f9814d6a947cf';
 const toPromenade = 'grace-5c990878357744';
 const ceruleanWest = 'grace-521f408fd74104';
 const wyndhamAscent = 'grace-44d2d15772da0d';
+const bowerDescent = 'grace-606ceafffe5b70';
 const movements = new Map([
+  [bowerDescent, {
+    floor: 'm60', continuousRelief: true, verifyGuide: checkBowerSteps,
+    steps: [
+      ['stone_steps', [-53735, -115733, -19052], /西偏南.*5\.7 米.*低约 11\.6 米.*岩地/],
+      ['stone_steps', [9373, -10371, 26846], /北偏东.*2\.8 米.*低约 1 米.*石台/],
+      ['stone_steps', [23397, -128293, 35838], /东北.*下方约 12\.8 米.*岩台.*4\.3 米/],
+      ['stone_steps', [43120, -31817, -31048], /东南.*5\.3 米.*低约 3\.2 米.*坡脚/],
+    ],
+  }],
   [wyndhamAscent, {
     floor: 'm60', continuousRelief: true, verifyGuide: checkWyndhamSteps,
     steps: [
@@ -3025,6 +3054,40 @@ export function checkWyndhamSteps(walk) {
   assert.equal(guide.steps.at(-1)[3], '抵达「沸滚河」', id);
 }
 
+// The ascent follows its own route. The narrow landing below the cliff permits descent only.
+// 上山路线单独登记。崖下的窄岩台只允许下跳。
+export function checkBowerDirection({routes, pairs, notices, waypoints}) {
+  const junction = 'grace_altus_highway_junction', forest = 'grace_altus_plateau_main_bower_of_bounty';
+  const ascent = 'grace-033a2e38d80bc9';
+  assert.deepEqual(routes[bowerDescent], [junction, forest, 848, 42]);
+  assert.deepEqual(routes[ascent], [forest, junction, 663, 47]);
+  assert.equal(pairs[junction]?.[forest], bowerDescent);
+  assert.equal(pairs[forest]?.[junction], ascent);
+  assert.match(notices[bowerDescent], /下马.*四次.*丰饶森林.*第三次.*窄岩台.*尚未实走/);
+  assert(!waypoints.directions.some(([a, b]) => a === junction && b === forest));
+}
+
+export function checkBowerSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, bowerDescent);
+  const jumps = checkTransferSteps(walk, 848, 38, [15, 22, 26, 28]);
+  assert.equal(guide.relief, 42, id);
+  assert.deepEqual(guide.steps.map(row => row.slice(0, 2)), [
+    [0, 0], [0, 15], [0, 22], [0, 29], [0, 41], [0, 59], [0, 61], [0, 81],
+    [0, 87], [0, 101], [0, 110], [0, 113], [0, 120], [0, 133], [0, 139], [0, 154],
+    [1, 0], [1, 8], [1, 13], [1, 24], [1, 29], [1, 38], [1, 58],
+    [2, 0], [2, 13], [2, 19], [2, 23], [3, 0], [3, 1],
+    [4, 0], [4, 9], [4, 24], [4, 48], [4, 59], [4, 67], [4, 75], [4, 84], [4, 88],
+  ], id);
+  for (const [i, row] of jumps.entries()) {
+    assert.equal(receipt.gaps[i].reason, 'stone_steps', id);
+    assert.deepEqual(receipt.gaps[i].footholds, [parts[i + 1].points[0]], id);
+    assert.match(row[4], movements.get(id).steps[i][2], id);
+  }
+  assert.match(guide.steps[27][4], /站稳.*东南.*0\.1 米/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「丰饶森林」', id);
+}
+
 export function checkCeruleanSteps(walk) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(id, ceruleanWest);
@@ -3629,6 +3692,15 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
   // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
+  if (pickup?.priorOrigin) {
+    // A single uninterrupted walk replaces the old sequence of drops.
+    // 原先连续落下的分段路线改为一段连续地面，按对应的两种格式分别核对。
+    assert.equal(source.schema, 2, key);
+    assert.equal(value.schema, 1, key);
+    fields(value, source, ['version', 'id'], key, ['schema', 'origin', 'parts', 'guide', 'receipt', 'retrace']);
+    checkSpans(value, checkGroundTrace(value, source, pickup), frames);
+    return {groundApproaches: 1};
+  }
   if (pickup?.detour) {
     fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
     fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
@@ -4688,6 +4760,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
     checkRedmanePassages(book);
     checkArenaDescents(book);
     if (hasMixedRoutes(edition.version.programVersion, 59)) checkAltusEncounters(book);
+    if (hasMixedRoutes(edition.version.programVersion, 98)) checkDivinityEncounter(book);
     if (hasMixedRoutes(edition.version.programVersion, 76)) checkDivineBridgePassages(book);
   }
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
@@ -4853,6 +4926,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders}),
       ...(pickups.descents && {descents: pickups.descents}),
       ...(pickups.detours && {detours: pickups.detours}),
+      ...(pickups.groundApproaches && {groundApproaches: pickups.groundApproaches}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
   }
   if (edition.audience === 'public') {
@@ -4915,7 +4989,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   for (const [key, origin] of routes) {
     assert.equal(candidate.entries.get(key).origin, origin, key);
     if (candidate.passages.has(key) || candidate.fragments.has(key)) assert(!baseline.entries.has(key), key);
-    else assert.equal(baseline.entries.get(key)?.origin, origin, key);
+    else assert.equal(baseline.entries.get(key)?.origin, candidate.pickups.get(key)?.priorOrigin ?? origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
   // Recorded stops keep their old junctions. Include them only after the unchanged proofs have passed.
@@ -4965,14 +5039,17 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved || pickup.detour) checkPickupChange(id, proof, old[id], pickup, review?.caves);
+        if (!pickup || pickup.preserved || pickup.detour || pickup.priorOrigin) {
+          checkPickupChange(id, proof, old[id], pickup, review?.caves);
+        }
       }
       covered.add(id);
     }
   }
   checkUniqueKeys([...covered, ...variants], candidate.entries.keys(), 'connection');
   if (review) {
-    const rules = review.returnArenas ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
+    const rules = review.returnArenas || review.groundApproaches
+      ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
     await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
   }
   survey?.verifyReturns?.(candidate.pickups);
