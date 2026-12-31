@@ -234,3 +234,55 @@ test('a detour index grants no passage across a gate, terrain change or mismatch
     assert.throws(() => graceNetwork(book, version, ['hall'], null), /pickup detour/);
   }
 });
+
+test('同一赐福的两处取物点共用绕行索引，并且逐段复核门禁和方向', async () => {
+  const version = {snapshotId: 'd'.repeat(64), rulesVersion: 'test'};
+  const position = {layer: 'M00', point: [1, 1]};
+  const grace = {id: 'hall', name: '大厅', position};
+  const pickup = routeId => ({siteId: routeId + '-site', name: routeId, position,
+    access: {level: 'walk', routeId, origin: grace.id}});
+  const start = pickup('drop'), end = pickup('fruit');
+  const directory = {approaches: () => [start, end, pickup('unused'), pickup('ramp')]};
+  const catalog = {itemsAt: () => ['ring'], getBySite: () => ({site: start}), grace: () => grace};
+  const group = {keys: ['drop', 'fruit', 'ramp', 'unused'], paths: [[], [2], [], []]};
+  const graph = (sharedPaths = {hall: group}) => graceNetwork({schema: 1, ...version, pairs: {}, routes: {},
+    crater: {}, restrictions: {terrain: {}, gates: {ramp: [door]}, oneWay: ['drop', 'unused'], sharedPaths}},
+  version, [grace.id], null);
+  const network = graph();
+  assert.deepEqual([...network.sharedPaths('hall', 'fruit', 'drop')], ['ramp']);
+  assert.equal(network.sharedPaths('hall', 'drop', 'other'), undefined);
+  const loads = [];
+  const guide = {steps: [[0, 0, 0, '起点'], [0, 1, 0, '终点']], levels: ['地面'], labels: ['起点', '终点']};
+  const part = (...anchors) => ({floor: 'field', anchors, reverse: true});
+  const edition = {version, routeOrder: ids => [...ids], route: async id => {
+    loads.push(id);
+    assert.notEqual(id, 'unused');
+    if (id === 'drop') return {id, origin: grace.id, guide,
+      parts: [{points: [[0, 5, 0], [2, 5, 0]]}, {points: [[2, 0, 0], [5, 0, 0]]}],
+      receipt: {gaps: [{reason: 'native_transfer'}]}};
+    const points = id === 'ramp' ? [[0, 5, 0], [2, 0, 0], [8, 0, 0]] : [[0, 5, 0], [0, 5, 5]];
+    return {id, origin: grace.id, guide, parts: [{points}], receipt: {gaps: []}};
+  }, connection: async routeId => routeId === 'drop'
+    ? {routeId, canDepart: true, parts: [part('hall', 'edge'), part('fork', 'ring')],
+      links: [{kind: 'native_transfer', forward: true, reverse: false, rise: -5, meters: 0}]}
+    : {routeId, canDepart: true, parts: [routeId === 'ramp' ? part('hall', 'fork', 'ore') : part('hall', 'fruit')], links: []}};
+  const plan = (opened, graph = network) => onward({edition, network: graph, catalog, graces: [grace], directory}, {site: end, item: {id: 'fruit'}},
+    {fromSite: start.siteId, opened});
+  assert.equal((await plan([])).state, 'locked');
+  const result = await plan([door]);
+  assert.equal(result.state, 'march');
+  assert.equal(result.meters, 13);
+  assert.deepEqual(result.legs.map(l => l.part.trace.id), ['drop', 'ramp', 'fruit']);
+  assert.deepEqual(loads, ['drop', 'fruit', 'ramp', 'drop', 'fruit', 'ramp']);
+  // A registered shortcut may join two otherwise reversible approaches.
+  // 连接两条双向路线的近道也要按登记的索引查找。
+  const shortcut = await plan([door], {...network, mayDivert: () => false});
+  assert.equal(shortcut.meters, 13);
+  assert.deepEqual(loads.slice(-3), ['drop', 'fruit', 'ramp']);
+  for (const refs of [[4], [2, 2], [-1], [1], [.5], [2, 0]]) {
+    assert.throws(() => graph({hall: {...group, paths: [[], refs, [], []]}}), /shared path/);
+  }
+  for (const bad of [null, [], {hall: null}, {missing: group}, {hall: {...group, keys: ['a', 'a', 'b', 'c']}}]) {
+    assert.throws(() => graph(bad), /shared/);
+  }
+});

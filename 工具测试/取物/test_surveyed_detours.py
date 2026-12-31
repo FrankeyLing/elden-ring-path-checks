@@ -122,5 +122,34 @@ class CrossingDetour(TestCase):
                 target[field] = old
 
 
+class SharedApproaches(TestCase):
+    def test_revalidate_helpers_and_access(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths
+
+        rows = [["drop", {"origin": "hall"}], ["ramp", {"origin": "hall"}]]
+        profile = {"paths": [[1], []], "evidence": content_digest(rows)}
+        review = SimpleNamespace(pickups=dict(rows), shared_paths={"hall": profile})
+        sites = [{"access": dict(level="walk", routeId=k, origin="hall"),
+                  "position": dict(layer="M10")} for k, _ in rows]
+        catalog = {"sources": [{"sites": sites}]}
+        rules = {"gates": {}, "terrain": {}, "oneWay": ["drop"], "returnVia": {"drop": ["ramp"]}}
+        self.assertEqual(_shared_paths(review, catalog, rules),
+                         {"hall": {"keys": ["drop", "ramp"], "paths": [[1], []]}})
+        for change in (dict(oneWay=[]), dict(returnVia={}), dict(terrain={"ramp": "crater"}),
+                       dict(gates={"drop": ["lock"]}), dict(thresholds={"drop": [["key", 1, 2]]})):
+            with self.assertRaises(ValueError):
+                _shared_paths(review, catalog, rules | change)
+        for invalid in ([], False, {"hall": None}, {"hall": {"paths": []}}):
+            with patch.object(review, "shared_paths", invalid), self.assertRaises(ValueError):
+                _shared_paths(review, catalog, rules)
+        for bad in ([0], [2], [1, 1], [-1], [True]):
+            with patch.dict(profile, paths=[bad, []]), self.assertRaises(ValueError):
+                _shared_paths(review, catalog, rules)
+        for row, key in ((profile, "evidence"), (sites[1]["position"], "layer"), (rows[0][1], "origin")):
+            with patch.dict(row, {key: "other"}), self.assertRaises(ValueError):
+                _shared_paths(review, catalog, rules)
+
+
 if __name__ == '__main__':
     main()

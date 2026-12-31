@@ -2,6 +2,8 @@
 
 请在程序仓的 `core` 目录运行 `npm ci --ignore-scripts`，并按[检查仓说明](../README.md#最小场景)安装依赖。运行测试需要 Node.js 22.18 或更新版本、Python 3.12 和 Microsoft Edge。可以通过环境变量 `PYTHON` 和 `BROWSER_EXE` 指定解释器和浏览器的可执行文件。
 
+[取物接续测试](player/onward.cases.mjs)会核对同一赐福附近的绕行路线。测试会检查开门前后的通行结果和两条双向路线间的近道，并逐次记录实际读取的轨迹。若程序读入无关支路，测试就会失败。
+
 在检查仓根目录运行下列命令。请将 `../elden-ring-path` 换成待测程序仓的路径。
 
 ```sh
