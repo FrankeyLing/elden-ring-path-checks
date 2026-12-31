@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {isTurn, bindTurns, checkTurnProof, checkTurnTrace} from './分支接续.mjs';
 import {bindPipes, pipes, east, roadside} from './管道取物.mjs';
 
 const rampart = 'grace_altus_plateau_main_shaded_castle_ramparts';
@@ -45,8 +46,9 @@ const crossings = new Map([
   ]],
 ]);
 
-export function bindBranches(preserved, pickups, count) {
-  assert.equal(starts.size + bindPipes(preserved, pickups), count, 'pickup branches');
+export function bindBranches(preserved, pickups, count, turns) {
+  const additional = bindTurns(preserved, pickups, turns);
+  assert.equal(starts.size + bindPipes(preserved, pickups) + additional, count, 'pickup branches');
   for (const [id, origin] of starts) {
     const item = pickups.get(id);
     assert(preserved.delete(id) && item?.origin === origin && !item.rerouted, id);
@@ -55,6 +57,7 @@ export function bindBranches(preserved, pickups, count) {
 }
 
 export function checkBranchProof(id, proof, prior) {
+  if (isTurn(id)) return checkTurnProof(id, proof, prior);
   const pipe = pipes.has(id) || east.has(id);
   const origin = pipe ? roadside : starts.get(id);
   assert(origin && proof.routeId === id && prior.routeId === id, id);
@@ -80,7 +83,9 @@ export function checkBranchProof(id, proof, prior) {
   }
 }
 
-export function checkBranch(walk, source, {origin, proof, meters}) {
+export function checkBranch(walk, source, pickup) {
+  if (isTurn(walk.id)) return checkTurnTrace(walk, source, pickup);
+  const {origin, proof, meters} = pickup;
   const {id, parts, guide, receipt} = walk;
   const pipe = pipes.has(id) || east.has(id);
   assert.equal(pipe ? roadside : starts.get(id), origin, id);

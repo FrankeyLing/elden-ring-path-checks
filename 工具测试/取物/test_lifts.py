@@ -57,6 +57,75 @@ class LiftTests(unittest.TestCase):
                    distance=8, horizontal=0, landmarks=markers)
         return gap, LiftSurvey(self.maps, self.events, self.tile)
 
+    def test_landing_requires_the_exact_edge_and_all_original_seams(self):
+        from scripts.surveyed_pickups import _lift_stop
+        gap, _ = self.fixture()
+        edge = [2, 0, 0]
+        trace = [gap["start"], [1, 0, 0], edge, [3, 0, 0], [4, 0, 0]]
+        parts = [dict(faces=[1], points=[[1, 8, 0], gap["end"]]),
+                 dict(faces=[2, 3, 4, 5], trace=trace, joins=[3])]
+        route = dict(id="test", receipt=dict(gaps=[gap], count=5), parts=parts, guide=dict(length=5))
+        plan = dict(side=1, trim=2, display=[0, 2], anchors=["a", "b"])
+        row = dict(priorMeters=5, guide=dict(relief=8), liftLanding=plan)
+        proof = dict(parts=[{}, {}], links=[{}], canDepart=True)
+        with patch.dict("scripts.surveyed_pickups._LIFT_STOPS", {16: (1, 2, edge)}):
+            revised = deepcopy(route)
+            _lift_stop(revised, row, proof)
+            self.assertEqual(revised["parts"][1]["trace"], trace[2:])
+            self.assertEqual(revised["parts"][1]["joins"], [1])
+            self.assertEqual(revised["receipt"]["gaps"][0]["start"], edge)
+            for change in (dict(trim=1), dict(display=[0, 1, 1, 2]), dict(display=[0, 1])):
+                with self.assertRaises(ValueError):
+                    _lift_stop(deepcopy(route), dict(row, liftLanding=dict(plan, **change)), proof)
+            parts[1]["joins"] = [1]
+            with self.assertRaises(ValueError):
+                _lift_stop(deepcopy(route), row, proof)
+
+
+    def test_moving_exit_must_keep_its_landing_and_direction(self):
+        from scripts.surveyed_pickups import _moving_exit
+        gap = dict(reason="event_lift", mechanism={"kind": "cryptRide"},
+                   detail="wait", cue="jump", directions=["ride", "wait", "jump", "return"])
+        record = {"movingExit": content_digest(gap)}
+        route = dict(id="test", receipt=dict(map=self.tile, gaps=[gap]))
+        proof = dict(links=[{"reverse": False}], parts=[{"anchors": ["edge"]}])
+        row = dict(original="source", origin="stairs", sites={}, guide={}, liftEvents=[record])
+        cue = [0, 1, 0, *gap["directions"], "衔接"]
+        approval = {content_digest(gap): (self.tile, "cryptRide", "edge")}
+        with patch.dict("scripts.surveyed_pickups._MOVING_EXITS", approval):
+            _moving_exit(route, proof, row, gap, cue, record)
+            for change in (dict(links=[{"reverse": True}]), dict(parts=[{"anchors": ["wrong"]}])):
+                with self.assertRaises(ValueError):
+                    _moving_exit(route, dict(proof, **change), row, gap, cue, record)
+            with self.assertRaises(ValueError):
+                _moving_exit(route, proof, dict(row, returnRides=[]), gap, cue, record)
+            with self.assertRaises(ValueError):
+                _moving_exit(route, proof, row, gap, cue, dict(movingExit="other"))
+
+
+    def test_platform_sequence_binds_its_landing_order_and_full_route(self):
+        from scripts.surveyed_pickups import _platform_sequence
+        parts = [dict(floor=self.tile, anchors=[a, b]) for a, b in (("start", "a"), ("b", "c"), ("d", "end"))]
+        gaps = [{"reason": "event_lift"}, {"reason": "stone_steps"}]
+        links = [dict(kind=g["reason"], reverse=False) for g in gaps]
+        route = dict(id="test", origin="grace", receipt=dict(map=self.tile, gaps=gaps))
+        proof = dict(parts=parts, links=links)
+        signature = content_digest([self.tile, "grace", gaps, links, [["a", "b"], ["c", "d"]]])
+        row = dict(original="source", origin="grace", sites={}, guide={}, liftEvents=[], platformSequence=signature)
+        with self.assertRaises(ValueError):
+            _platform_sequence(route, proof, row)
+        with patch("scripts.surveyed_pickups._PLATFORM_SEQUENCES", {signature}):
+            _platform_sequence(route, proof, row)
+            for change in (dict(origin="elsewhere"), dict(receipt=dict(map=self.tile, gaps=gaps[::-1]))):
+                with self.assertRaises(ValueError):
+                    _platform_sequence(dict(route, **change), proof, row)
+            for change in (dict(platformSequence="other"), dict(returnClimbs=[])):
+                with self.assertRaises(ValueError):
+                    _platform_sequence(route, proof, dict(row, **change))
+            for change in (dict(parts=parts[::-1]), dict(links=[links[0], dict(links[1], reverse=True)])):
+                with self.assertRaises(ValueError):
+                    _platform_sequence(route, dict(proof, **change), row)
+
     def test_parking_requires_an_unconditional_once_only_initializer(self):
         gap, _ = self.fixture()
         file = self.events / (self.tile + ".json")

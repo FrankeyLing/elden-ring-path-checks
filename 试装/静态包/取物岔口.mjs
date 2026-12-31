@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {turnSignature} from './分支接续.mjs';
 
 // Each row binds the existing entry conditions, signed ground stops, and the exact pickup list.
 // 每条记录依次核对原通道的通行条件、实测地面步点和能在此转向的取物路线清单。
@@ -58,17 +59,18 @@ export function checkPickupOutlets({routes, pairs, restrictions}) {
   return {...restrictions, returnVia: remaining};
 }
 
-export function checkOutletAnchors(id, proof, parts, crossings) {
+export function checkOutletAnchors(id, proof, parts, crossings, turns) {
+  const turn = turns && turnSignature(id);
   const prefix = crossings && prefixes.get(id);
   const entry = prefix ?? approved.get(id);
-  if (!entry) return;
+  if (!entry && !turn) return;
   const spans = [];
   for (const [part, {anchors}] of proof.parts.entries()) {
     assert.equal(anchors.length, parts[part].anchors.length, id);
     if (anchors.some(Boolean)) spans.push({anchors, part});
   }
-  assert.equal(signature(spans), entry[1], id);
-  if (prefix) crossings.set(id, proof);
+  assert.equal(signature(spans), turn || entry[1], id);
+  if (prefix || turn) crossings.set(id, proof);
   for (const {part, anchors} of spans) parts[part].anchors = anchors;
 }
 

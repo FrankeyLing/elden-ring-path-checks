@@ -593,3 +593,59 @@ test('日荫城内门改走梯子的路线须保留梯脚、梯顶和通行许�
   parts[0].points[1][0] += .001;
   assert.throws(() => checkPickupLanding(walk, source, entry));
 });
+
+test('a revised lift landing cannot reverse an unrelated action or change the far anchor', () => {
+  const floor = 'm13_00_00_00';
+  const parts = [0, 1].map(() => ({floor, reverse: true, anchors: ['a'.repeat(24), 'b'.repeat(24)]}));
+  const rise = -49;
+  const link = {kind: 'paired_lift', forward: true, reverse: false, meters: 0, rise};
+  const previous = {parts, links: [link], canDepart: true, digest: 'before'};
+  const proof = structuredClone(previous);
+  proof.links[0].reverse = true;
+  proof.digest = 'after';
+  proof.parts[1].anchors[0] = 'c'.repeat(24);
+  const pickup = {liftStop: {side: 1, floor, rise}};
+  checkPickupChange(key, proof, previous, pickup);
+  assert.equal(pickup.returnRide, true);
+  for (const alter of [
+    p => {p.parts[1].anchors[1] = 'd'.repeat(24);},
+    p => {p.parts[0].floor = 'm11_05_00_00';},
+    p => {p.links[0].kind = 'ladder';},
+    p => {p.links[0].reverse = false;},
+  ]) {
+    const changed = structuredClone(proof);
+    alter(changed);
+    assert.throws(() => checkPickupChange(key, changed, previous, pickup));
+  }
+});
+
+test('a moving platform with a measured exit cannot borrow a lift return', () => {
+  const {approval} = fixture('event_lift');
+  approval.preserved = true;
+  const previous = approval.proof;
+  previous.links[0] = {kind: 'event_lift', forward: true, reverse: false, meters: 0, rise: -16.4982};
+  previous.parts[1].anchors[0] = '7a443219b340f85bbc582b5b';
+  checkPickupChange(key, structuredClone(previous), previous, approval);
+  const reversed = structuredClone(previous);
+  reversed.links[0].reverse = true;
+  assert.throws(() => checkPickupChange(key, reversed, previous, approval));
+});
+
+test('a second platform must preserve the exact intermediate landing and direction', () => {
+  const {approval} = fixture('event_lift');
+  approval.preserved = true;
+  const previous = approval.proof;
+  previous.parts.push({...previous.parts[0], anchors: ['1c34093c6614cba7ffcbf303', 'chest']});
+  previous.links = [-79.9534, -79.9331].map(rise =>
+    ({kind: 'event_lift', forward: true, reverse: false, meters: 0, rise}));
+  checkPickupChange(key, structuredClone(previous), previous, approval);
+  for (const mutate of [
+    proof => proof.links.reverse(),
+    proof => proof.links.forEach(link => { link.reverse = true; }),
+    proof => { proof.parts[1].anchors[0] = 'wrong floor'; },
+  ]) {
+    const altered = structuredClone(previous);
+    mutate(altered);
+    assert.throws(() => checkPickupChange(key, altered, previous, approval));
+  }
+});

@@ -77,9 +77,10 @@ export async function reviewPickupSites(current, original, review, pickups) {
           'surveyed coast walks');
       }
     }
-    if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches);
+    if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches, review.passageTurns);
     if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours, review.caveSlopes);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
+    if (review.liftStops) bindLiftStops(preserved, pickups, review.liftStops);
     assert.equal(preserved.size, review.preserved, 'preserved pickups');
     for (const key of preserved) {
       const pickup = pickups.get(key);
@@ -120,7 +121,121 @@ const arenas = new Map([
 // 正门可从赐福一侧推开。各处取物路线都必须按同一顺序通过门两侧的锚点。
 const cathedral = new Set(['walk-16a4fa37bcd699', 'walk-528d01c741fdf7', 'walk-7edf9bf159f1e1']);
 
+// A stop may move only along the same continuous floor on the recorded side of the shaft.
+// 站位只能沿井口原有一侧的连续地面移动。
+const stops = new Map([
+  ['grace_crumbling_beast_grave_depths', {
+    floor: 'm13_00_00_00', station: 13002512, side: 1, trim: 2, rise: -82.0131, point: [-170.1795, -44.023, 203.5445],
+    routes: [
+      'walk-265f5acccc255e', 'walk-2715da1e54f1d3', 'walk-4831f5f330c3c7', 'walk-5dc6b8b7831133',
+      'walk-5fb1ed768044a0', 'walk-75054a0b32aac6', 'walk-7be97f3ba7878e', 'walk-7c13ddfed2f235',
+      'walk-8697f436e0d305', 'walk-ae65db1191c09b', 'walk-bb2f1b6adf4cd1',
+    ],
+  }],
+  ['grace_farum_dragon_temple_lift', {
+    floor: 'm13_00_00_00', station: 13002517, side: 1, trim: 8, rise: -49.0, point: [-69.096, -50.0, 507.6379],
+    routes: [
+      'walk-0a6ff3adfa2cc4', 'walk-2683771a243d9a', 'walk-2f7bf4b72164da', 'walk-404906c8f43106',
+      'walk-58404ecee57a6b', 'walk-5a9c032cb309b5', 'walk-60fbce9e4077d3', 'walk-6714c11607840d',
+      'walk-7ee3144312c2b6', 'walk-dc23dced39d9d0',
+    ],
+  }],
+  ['grace_erdtree_sanctuary', {
+    floor: 'm11_00_00_00', station: 11002526, side: 0, trim: 2, rise: -22.487, point: [-199.7362, 20.55, -362.6774],
+    routes: [
+      'walk-3bab8fb780b1f7', 'walk-65361002b31125', 'walk-b309542d9b2777', 'walk-baf694dc47d469',
+    ],
+  }],
+  ['grace_leyndell_capital_of_ash', {
+    floor: 'm11_05_00_00', station: 11052526, side: 1, trim: 2, rise: 22.487, point: [-199.9087, 20.55, -362.7357],
+    routes: [
+      'walk-635245ec9ba43b',
+    ],
+  }],
+]);
+const ladderRoutes = new Set(['walk-265f5acccc255e', 'walk-7be97f3ba7878e']);
+
+function bindLiftStops(preserved, pickups, count) {
+  let found = 0;
+  for (const [origin, stop] of stops) {
+    for (const id of stop.routes) {
+      assert(preserved.delete(id), id);
+      const pickup = pickups.get(id);
+      assert.equal(pickup?.origin, origin, id);
+      assert(!pickup.rerouted && !pickup.priorOrigin, id);
+      pickup.liftStop = stop;
+      found++;
+    }
+  }
+  assert.equal(found, count, 'lift stops');
+}
+
+function checkStopProof(id, proof, previous, pickup) {
+  const {side, floor, rise} = pickup.liftStop;
+  const climb = ladderRoutes.has(id);
+  const links = [{kind: 'paired_lift', forward: true, reverse: false, meters: 0, rise}];
+  if (climb) links.push({kind: 'ladder', forward: true, reverse: false, meters: 0, rise: 28.2265});
+  assert.deepEqual(previous.links, links, id);
+  assert(previous.canDepart && previous.parts.length === links.length + 1, id);
+  assert(previous.parts.every(p => p.floor === floor && p.reverse), id);
+  const parts = previous.parts.slice();
+  const {anchors} = proof.parts[side];
+  const fixed = side ? -1 : 0;
+  assert(anchors.length >= 2 && anchors.at(fixed) === parts[side].anchors.at(fixed), id);
+  assert.match(anchors.at(side ? 0 : -1), /^[0-9a-f]{24}$/, id);
+  parts[side] = {...parts[side], anchors};
+  assert.deepEqual(proof, {...previous, digest: proof.digest, parts,
+    links: links.map(link => ({...link, reverse: true}))}, id);
+  if (!climb) pickup.returnRide = true;
+}
+
+export function checkStopTrace(walk, source, pickup) {
+  const {id, parts, guide} = walk;
+  const {side, trim, station, point} = pickup.liftStop;
+  const gaps = source.receipt.gaps;
+  assert.equal(source.origin, pickup.origin, id);
+  assert.equal(gaps[0].landmarks[side].entity, station, id);
+  assert.equal(parts.length, gaps.length + 1, id);
+  assert.deepEqual(walk.receipt.gaps, gaps.map(({reason, detail}) => ({reason, detail})), id);
+  assert.deepEqual(Object.keys(guide).sort(), ['labels', 'length', 'levels', 'relief', 'steps'], id);
+  const spans = parts.map(({points}, i) => {
+    const old = source.parts[i];
+    assert.equal(points.length, pickup.proof.parts[i].anchors.length, id);
+    if (i !== side) assert.deepEqual(points, old.points, id);
+    else {
+      const retained = side ? old.trace.slice(trim) : old.trace.slice(0, -trim);
+      assert.deepEqual(points.at(side ? 0 : -1), point, id);
+      assert.deepEqual(points[0], retained[0], id);
+      assert.deepEqual(points.at(-1), retained.at(-1), id);
+      let cursor = 0;
+      for (const p of points) {
+        while (cursor < retained.length && !isDeepStrictEqual(p, retained[cursor])) cursor++;
+        assert(cursor++ < retained.length, id);
+      }
+    }
+    const steps = guide.steps.filter(step => step[0] === i);
+    if (i < gaps.length) assert.match(steps.at(-1)[3], i ? /梯/ : /升降机/, id);
+    return [null, points.length, steps.length];
+  });
+  return {parts: spans, crossMap: false, from: pickup.origin, meters: pickup.meters, relief: guide.relief};
+}
+
+// A second action may lead to another floor on the same shaft. Keep every intermediate landing.
+// 同一座竖井可以通往不同楼层，核验时须保留每次换乘的落脚点。
+const platformLandings = new Set([
+  '1c34093c6614cba7ffcbf303', '1ef54e0bbfc5840cb7fa1a6d', '2229afe15d8ba95d7da969ca', '299aa17d6a7f293599aa99c4',
+  '33531b7326765d7d3f71dfb7', '51ca3f73c7f37b345dfd2e34', '520a744f65806d77ee8bbc90', '5a66d0a9f0b845d38fbcb5e4',
+  '654e7e09c09eb4a8f68b888e', '8c332514eb4996b314ac63f3', '9335510b11e5befebdd3678b', '98c63dbd302510f24249e3c8',
+  'b314a5b53ed4c6b4dc3c9858', 'bd10019bbe7e4b3f1d5b1fb2', 'c39631f3d903c22ebeb87cb0', 'c75ff807a3c102307d04e7ce',
+  'dca0ade960f23843ea1a98bb', 'e36cbc0756cf26d2a95afca8', 'e81503748c67b61e481c74ea', 'fa6b10e9d9915a892680eaf7',
+]);
+
+function platformSequence(proof) {
+  return proof.links.length >= 2 && platformLandings.has(proof.parts.at(-1).anchors[0]);
+}
+
 export function checkPickupChange(id, proof, previous, pickup, caves) {
+  if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
   if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep, pickup.caveSlope);
@@ -147,6 +262,15 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     if (second) assert.deepEqual(second, {kind: 'stone_steps', rise: 1.0997, forward: true, reverse: false, meters: 0}, id);
     assert.deepEqual(proof, {...expected, links: previous.links.map(link => ({...link, reverse: true}))}, id);
     pickup.returnLeap = true;
+    return;
+  }
+  if (pickup?.preserved && previous.links.at(-1)?.kind === 'event_lift'
+      && movingExits.has(previous.parts.at(-1).anchors[0])) {
+    assert.deepEqual(proof, expected, id);
+    return;
+  }
+  if (pickup?.preserved && platformSequence(previous)) {
+    assert.deepEqual(proof, expected, id);
     return;
   }
   if (isDeepStrictEqual(proof, expected)) return;
@@ -211,15 +335,63 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
   pickup.outbound = true;
 }
 
+// Each moving exit is valid only in the surveyed direction. Compare the final anchor and height.
+// 离开移动平台时只允许实测方向，验收须核对落脚点及其高差。
+const movingExits = new Map([
+  ['c003e228a4382a7f9b6964e6', ['m30_05_00_00', 5.229, 1]],
+  ['7a443219b340f85bbc582b5b', ['m32_01_00_00', -16.4982, 1]],
+  ['b9e34c9319a205d4015de28f', ['m32_01_00_00', -36.0575, 1]],
+  ['18281f79f7c165b7b53b02e2', ['m40_01_00_00', 0.015, 2]],
+  ['33d417f50e479033d66a16ed', ['m40_01_00_00', 14.9965, 2]],
+  ['4af25b2cb223bc1ac73426e8', ['m40_01_00_00', 15.0246, 2]],
+  ['9d7f1e7752045c4f5a10d88d', ['m30_06_00_00', -20.0465, 1]],
+  ['d1228c55711ff616cc3c5a84', ['m30_01_00_00', 4.9, 1]],
+  ['e7e98d8f7017c4bfad6ea05e', ['m30_07_00_00', -45.0462, 1]],
+]);
+
+function checkMovingExit(proof, restrictions, key, stop) {
+  const [floor, rise, count] = stop;
+  assert(proof.canDepart && proof.parts.length === count + 1 && proof.parts.every(p => p.floor === floor && p.reverse), key);
+  assert(restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+  const links = [{kind: 'event_lift', forward: true, reverse: false, meters: 0, rise}];
+  if (count === 2) links.unshift({kind: 'ladder', forward: true, reverse: false, meters: 0, rise: 9.8642});
+  assert.deepEqual(proof.links, links, key);
+}
+
 // Bind each new instruction and every junction anchor to the archived route bytes.
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review, restrictions) {
   const evidence = new Map();
+  const platforms = [], sequences = new Map();
   const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [], exits = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
       assert(preserved && !outbound && proof.links.every(link => link.reverse === false), key);
       caves.push(key);
+    }
+    if (review.platformSequences && preserved && platformSequence(proof)) {
+      const {parts, links} = proof;
+      assert(restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+      assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
+      assert(parts.every(part => part.floor === parts[0].floor), key);
+      const steps = links.map(({kind, rise, meters, forward, reverse}, i) => {
+        assert(['stone_steps', 'event_lift', 'ladder', 'paired_lift'].includes(kind), key);
+        assert(meters === 0 && forward === true && reverse === false, key);
+        return [kind, rise, parts[i].anchors.at(-1), parts[i + 1].anchors[0]];
+      });
+      sequences.set(key, [origin, parts[0].floor, steps]);
+    }
+    if (review.movingExits && proof?.links.at(-1)?.kind === 'event_lift') {
+      const stop = movingExits.get(proof.parts.at(-1).anchors[0]);
+      if (stop) {
+        assert(preserved, key);
+        checkMovingExit(proof, restrictions, key, stop);
+        platforms.push(key);
+      }
+    }
+    if (pickups.get(key).liftStop) {
+      assert(!restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
+      assert(!restrictions.terrain[key] && !restrictions.returns[key] && !restrictions.returnVia?.[key], key);
     }
     if (returnRide) rides.push(key);
     if (pickups.get(key).returnLeap) leaps.push(key);
@@ -265,6 +437,15 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     }
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
   }
+  if (review.platformSequences) {
+    await reconcile(sequences, review.platformSequences,
+      'efb9214ab4c934d9ad07ed6540350db0c7fea0eaceb979e916dcb11873251765', 'platform sequences');
+  }
+  assert.equal(platforms.length, review.movingExits ?? 0, 'moving platform exits');
+  if (platforms.length) {
+    assert.equal(await hash(platforms.sort()), '8262c66486875fc4014a9aebb6f0df350bbbee81b1eb6aab1e6af406704efd63',
+      'surveyed moving platform roster');
+  }
   assert.equal(climbs.length, review.returnClimbs ?? 0, 'ladder returns');
   if (climbs.length) {
     // Compare each edition with its own exact roster, including the earlier shadow-only survey.
@@ -274,6 +455,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       [330, '83f8362ea6fee3177b950e2ba6bca6e61e43de9b5dc24ca7d9e8086c98e95df5'],
       [344, '3060f6a6e42d805364244ea171804981dc2c6c2af01421469284d90c7dc40f53'],
       [390, '75e8d27bcb60989752580c2012aebc032a93688e3b4a8c909404e82138779f51'],
+      [392, '5843e901a44dc7322d57f22016ea39953b81c03b81871c17d2f5160de3420f20'],
     ]).get(climbs.length);
     assert.equal(await hash(climbs.sort()), roster, 'surveyed ladder return roster');
     for (const id of climbs) pickups.get(id).returnClimb = true;
@@ -283,6 +465,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     const roster = new Map([
       [312, '8486067fc74bac977cdef03a3d117094ae086e63d56f8fb28db443eaafb86fc5'],
       [333, '896bc2a16c8283409ed4d586850b9c9e3f02a4208720a75d890d13b56d282b36'],
+      [357, '82c3002abc2701ead2aed031dad98466cf9242e0ef0dbdefb1b93c342eab0474'],
     ]).get(rides.length);
     assert.equal(await hash(rides.sort()), roster, 'surveyed lift return roster');
   }

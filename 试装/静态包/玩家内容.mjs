@@ -4,6 +4,7 @@ import {
   checkPickupOutlets, checkOutletAnchors, checkWheelLanding, checkWheelPickups, checkWheelReturns,
   checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
+import {checkTurnReturns, checkTurnPickups} from './分支接续.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -14,7 +15,7 @@ import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
-import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange} from './取物步行.mjs';
+import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange, checkStopTrace} from './取物步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs';
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
@@ -1516,7 +1517,23 @@ const rauhSurvey = {
   },
 };
 
+const fissureSurvey = {
+  ...rauhSurvey, tool: '1.0.0-alpha.104',
+  restrictions: '6ee7e9b8022c8a12e8671456daf92b57d3c7293aacef2b3bf2480668d84eaada',
+  pickups: {
+    ...rauhSurvey.pickups, sites: 4738, routes: 4630, preserved: 2526, shadow: 1609,
+    branches: 127, passageTurns: 36, liftStops: 26, movingExits: 37, platformSequences: 85,
+    returnRides: 357, returnClimbs: 392,
+    bindings: '32a33af326bc8036acffedba26d25f19fe10bbc65896831f11d2ef8b5aaddec9',
+    evidence: 'bf559a0dc079128b965024b940d6c2fe94bbcef970e230510ff0d63a58122fda',
+  },
+  verify(book) {
+    rauhSurvey.verify({...book, restrictions: checkTurnReturns(book)});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.106': fissureSurvey,
   '1.0.0-alpha.105': rauhSurvey,
   '1.0.0-alpha.104': rootSurvey,
   '1.0.0-alpha.103': prefixSurvey,
@@ -4237,6 +4254,12 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
     checkSpans(value, checkBranch(value, source, pickup), frames);
     return {branches: 1};
   }
+  if (pickup?.liftStop) {
+    fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
+    fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
+    checkSpans(value, checkStopTrace(value, source, pickup), frames);
+    return {liftStops: 1};
+  }
   if (pickup?.detour) {
     fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
     fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
@@ -5526,6 +5549,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders}),
       ...(pickups.descents && {descents: pickups.descents}),
       ...(pickups.branches && {branches: pickups.branches}),
+      ...(pickups.liftStops && {liftStops: pickups.liftStops}),
       ...(pickups.detours && {detours: pickups.detours}),
       ...(pickups.groundApproaches && {groundApproaches: pickups.groundApproaches}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
@@ -5639,7 +5663,7 @@ export async function checkConnections(candidate, baseline, variants) {
           floor: approval.floors?.[index] ?? (/^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile),
           reverse: false, anchors: Array(count).fill(null),
         }));
-        if (survey?.outlets) checkOutletAnchors(id, proof, parts, crossings);
+        if (survey?.outlets) checkOutletAnchors(id, proof, parts, crossings, review?.passageTurns);
         if (survey?.wheel) checkWheelLanding(id, proof, parts);
         if (id === ellac) {
           const anchors = proof.parts[1].anchors;
@@ -5654,7 +5678,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved || pickup.detour || pickup.priorOrigin) {
+        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.priorOrigin) {
           checkPickupChange(id, proof, old[id], pickup, review?.caves);
         }
       }
@@ -5668,6 +5692,7 @@ export async function checkConnections(candidate, baseline, variants) {
     await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
     if (survey?.wheel) checkWheelPickups(candidate.pickups, rules);
     if (crossings) checkPrefixPickups(candidate.pickups, rules, crossings);
+    if (review.passageTurns) checkTurnPickups(candidate.pickups, rules, crossings);
   }
   survey?.verifyReturns?.(candidate.pickups);
   return covered.size;

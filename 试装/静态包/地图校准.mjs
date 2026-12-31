@@ -265,15 +265,21 @@ const wheelMeasurements = {
   traces: [404, '4e8559c567f894723b411d79ff5bbd6a75735a828c0808e7f864f56b423139f4'],
   passages: [404, '5bc20bee1825e2c6fc8a5b19f1b27cedae5a08f1d6784004cc2312c2fa6f26ba'],
 };
+const rauhMeasurements = {
+  ...wheelMeasurements,
+  jumps: new Set([...wheelMeasurements.jumps, 'grace-b67031dd032c0a', 'grace-aefc08432eeb6a']),
+  catalog: 'b7f5146029689516453ce3c9914b4de1f7aee80e1370cf5bfcf57b6e7b548d37',
+  registry: '0f9a3426c81bf016aa895a7376d8369a515fd42679af437096c097915d783b70',
+  traces: [406, '7e1e11e30f8343d6f7d19e59a80e700980a9f14ab8d92941ae52c9edb4509265'],
+  passages: [406, '0f34607f022575174b7aee05b37b5a1b02eca403e19a10046d3590acca45b187'],
+};
 const measurements = {
-  '1.0.0-alpha.105': {
-    ...wheelMeasurements,
-    jumps: new Set([...wheelMeasurements.jumps, 'grace-b67031dd032c0a', 'grace-aefc08432eeb6a']),
-    catalog: 'b7f5146029689516453ce3c9914b4de1f7aee80e1370cf5bfcf57b6e7b548d37',
-    registry: '0f9a3426c81bf016aa895a7376d8369a515fd42679af437096c097915d783b70',
-    traces: [406, '7e1e11e30f8343d6f7d19e59a80e700980a9f14ab8d92941ae52c9edb4509265'],
-    passages: [406, '0f34607f022575174b7aee05b37b5a1b02eca403e19a10046d3590acca45b187'],
+  '1.0.0-alpha.106': {
+    ...rauhMeasurements,
+    catalog: 'e78563b0843629d941523941142d3f7ccf31915887d7b59888a4014e07a687a2',
+    registry: '825680040bf2b670c1b6c65215d4cdb22e5392e35114cc5d45b4669f909ed22c',
   },
+  '1.0.0-alpha.105': rauhMeasurements,
   '1.0.0-alpha.104': {
     ...wheelMeasurements,
     jumps: new Set([...wheelMeasurements.jumps, 'grace-b67031dd032c0a']),
