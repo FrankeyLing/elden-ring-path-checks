@@ -54,17 +54,17 @@ async function scene(t, neighbor = false) {
   return {jobs, shown, discarded, frame};
 }
 
-test('the chart and map share a single terrain read and can retry a failed index', async () => {
+test('a malformed terrain index does not poison the next frame', async () => {
   let reads = 0;
   const data = {version: 1, tiles: [], graces: {start: ['m60_32_43_00', 56]}};
   const index = terrainIndex(async () => {
     reads++;
-    if (reads === 1) throw new Error('offline');
+    if (reads === 1) return new TextEncoder().encode(JSON.stringify({...data, tiles: null}));
     return new TextEncoder().encode(JSON.stringify(data));
   });
   const failure = index();
   assert.equal(index(), failure);
-  await assert.rejects(failure, /offline/);
+  await assert.rejects(failure, /Unsupported terrain index/);
   const [map, chart] = await Promise.all([index(), index()]);
   assert.deepEqual(chart, data);
   assert.equal(map, chart);
