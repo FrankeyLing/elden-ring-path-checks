@@ -279,3 +279,14 @@ class LiftTests(unittest.TestCase):
         row["guide"]["steps"][0][3] = "乘升降机上行"
         with self.assertRaises(ValueError):
             _check_lifts(route, proof, row)
+
+    def test_unlisted_wheel(self):
+        gap = dict(reason="event_lift", detail="墓地", cue="踏板", mechanism=dict(kind="wheel", frames=[170, 836]))
+        guide = dict(length=2, steps=[[0, 1, 0, "乘大水车到北侧墓地", "墓地", "踏板", "衔接"]])
+        route = dict(id="unregistered", guide=guide, receipt=dict(map="m14_00_00_00", gaps=[gap]),
+                     parts=[dict(points=[[1, h, 0], [0, h, 0]]) for h in (8, 0)])
+        row = dict(guide=deepcopy(guide), liftEvents=[dict(wheel=content_digest(gap))])
+        proof = dict(canDepart=True, parts=[dict(reverse=True), dict(reverse=True, anchors=["d74fb9b6afa06ee2ccb97af6"])],
+                     links=[dict(kind="event_lift", forward=True, reverse=False)])
+        with self.assertRaisesRegex(ValueError, "Unverified cemetery paddle"):
+            _check_lifts(route, proof, row)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {approvedPassages} from './玩家内容.mjs';
-import {checkOutletAnchors, checkPickupOutlets} from './取物岔口.mjs';
+import {checkOutletAnchors, checkPickupOutlets, checkWheelLanding, checkWheelReturns} from './取物岔口.mjs';
 
 const passage = 'grace-2dec7740edfc10';
 
@@ -45,4 +45,38 @@ test('管道与岔口沿用原通道时须保留程序和制图工具的配对',
   assert.deepEqual(passages, approvedPassages(prior));
   for (const [a, b] of [[current, prior], [prior, current]])
     assert.throws(() => approvedPassages({...a, toolVersion: b.toolVersion}), /survey edition/);
+});
+
+const wheel = 'grace-9c80130937db58';
+
+test('水车出口只允许在墓地岩台的第一个步点转向', () => {
+  const parts = [{}, {floor: 'm14_00_00_00', anchors: Array(13).fill(null)}];
+  const proof = {parts: structuredClone(parts)};
+  proof.parts[1].anchors[0] = 'd74fb9b6afa06ee2ccb97af6';
+  const recorded = structuredClone(parts);
+  checkWheelLanding(wheel, proof, recorded);
+  assert.deepEqual(recorded, proof.parts);
+  checkWheelLanding(passage, proof, parts);
+  assert(parts[1].anchors.every(anchor => anchor === null));
+  for (const alter of [
+    anchors => anchors.reverse(),
+    anchors => anchors.pop(),
+    anchors => anchors.fill(null),
+    anchors => anchors[1] = anchors[0],
+  ]) {
+    const bad = structuredClone(proof);
+    alter(bad.parts[1].anchors);
+    assert.throws(() => checkWheelLanding(wheel, bad, parts), /grace-9c80130937db58/);
+  }
+  parts[1].floor = 'm14_01_00_00';
+  assert.throws(() => checkWheelLanding(wheel, proof, parts), /grace-9c80130937db58/);
+});
+
+test('水车出口拒绝数量正确却未经核准的取物路线', () => {
+  const from = 'grace_schoolhouse_classroom', to = 'grace_church_of_cuckoo';
+  const oneWay = Array.from({length: 23}, (_, i) => 'walk-' + i);
+  const rules = {oneWay, returnVia: Object.fromEntries(oneWay.map(id => [id, [wheel]]))};
+  assert.throws(() => checkWheelReturns({
+    routes: {[wheel]: [from, to, 402, 84]}, pairs: {[from]: {[to]: wheel}}, restrictions: rules,
+  }), /grace-9c80130937db58/);
 });

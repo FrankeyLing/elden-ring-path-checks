@@ -151,3 +151,46 @@ class GracePolicies(unittest.TestCase):
         for field in book["crater"], book["restrictions"]["gates"], book["restrictions"]["returns"]:
             with patch.dict(field, {"p": True}), self.assertRaisesRegex(ValueError, "overlaps"):
                 check_waypoint_conflicts(book)
+
+    def test_mounted_return_never_bypasses_the_solo_barrier(self):
+        from copy import deepcopy
+        key = "grace-8995290d8aae1c"
+        ride = ['grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave',
+         'grace_gravesite_plain_foot_of_the_jagged_peak_grand_altar_of_dragon_communion',
+         '沿实线到红花地东缘的河岸，向北跨过约 1.5 米的缺口。绕过岸边的弯道，沿巨龙翼面下方向东走约 50 米。找到高约 1 '
+         '米的窄台后朝东跳上去。站稳后骑灵马向东二段跳，登上高约 2 米的翼面。转向南上坡，在翼面西侧接上实线。',
+         ['请先结束多人联机，等河岸的雾墙消失再走。', '返程须骑灵马托雷特二段跳，不计入步行路线。翼面的落脚处按地形推算，尚未实走。'],
+         {'after': {'anchor': '888d61f1dd437e7f6e4bc58c',
+                    'join': True,
+                    'landmark': '巨龙翼面西侧的斜坡',
+                    'part': 0,
+                    'point': 26,
+                    'routeId': 'walk-4c424a3f7b0976'},
+          'before': {'anchor': '1173fdbd0afcc2b7948270a7',
+                     'landmark': '红花地东缘的河岸',
+                     'part': 0,
+                     'point': 76,
+                     'routeId': 'walk-2d7a4da22f02f0'}}]
+        end, start = ride[:2]
+        book = {"routes": {key: [start, end, 778, 26]}, "pairs": {start: {end: key}}, "crater": {},
+                "restrictions": {"gates": {key: ["session:solo-play"]}, "returns": {}},
+                "waypoints": {"edges": [], "directions": [ride]}}
+        check_waypoint_conflicts(book)
+        for change in (
+            lambda b: b["waypoints"]["edges"].append([end, start]),
+            lambda b: b["waypoints"]["edges"].append([start, end]),
+            lambda b: b["waypoints"]["directions"].append([start, end, "步行", []]),
+            lambda b: b["waypoints"]["directions"].append(ride),
+            lambda b: b["waypoints"]["directions"][0][3].pop(0),
+            lambda b: b["waypoints"]["directions"][0][3].pop(),
+            lambda b: b["waypoints"]["directions"][0][4]["before"].update(point=75),
+            lambda b: b["waypoints"]["directions"][0][4]["after"].update(part=1),
+            lambda b: b["restrictions"]["gates"].clear(),
+            lambda b: b["restrictions"]["gates"][key].append("flag:1"),
+            lambda b: b["restrictions"]["returns"].update({key: 778}),
+            lambda b: b["crater"].update({key: True}),
+        ):
+            copy = deepcopy(book)
+            change(copy)
+            with self.assertRaisesRegex(ValueError, "Invalid mounted return"):
+                check_waypoint_conflicts(copy)

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {checkPickupOutlets, checkOutletAnchors} from './取物岔口.mjs';
+import {
+  checkPickupOutlets, checkOutletAnchors, checkWheelLanding, checkWheelPickups, checkWheelReturns,
+} from './取物岔口.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -1442,7 +1444,25 @@ const pipeSurvey = {
   },
 };
 
+const wheelSurvey = {
+  ...pipeSurvey, tool: '1.0.0-alpha.100', wheel: true, elevations: 2988,
+  edges: 101, directions: 218, approaches: 291, joins: 111, turns: 71,
+  references: '0be98199ba7a1eceae617f820c8c6b3a04b74ab32cd5b638f9470f56651370d2',
+  notices: [182, '345965483588f94db25dad4e2269057debbcf6dc94a8a8649454bf6d6c8f0833'],
+  complete: 'a3b0d82d3342a2fe8e5a78e01306c5cf50d90e448c798455dc8fba4707c4b2ac',
+  restrictions: '66140fbfb7a6fe6dd55cd40b7ae4ff84b12bf60a60958ca79d5dc810a96c9122',
+  pickups: {
+    ...pipeSurvey.pickups, sites: 4403, routes: 4308, preserved: 2303,
+    bindings: '4410427a3505912ed9b016f52af14d747101f28523729ebdded61caa79aebc04',
+    evidence: '6948fb2e0204c3ac5760a424f99631b91bf205eac62e5f73d1c258e0399e0610',
+  },
+  verify(book) {
+    pipeSurvey.verify({...book, charoDescent: true, restrictions: checkWheelReturns(book)});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.102': wheelSurvey,
   '1.0.0-alpha.101': pipeSurvey,
   '1.0.0-alpha.100': ellacSurvey,
   '1.0.0-alpha.99': moorthSurvey,
@@ -2103,7 +2123,16 @@ export function checkEllacSteps(walk) {
 }
 
 const shadedReturn = 'grace-e1230084145947';
+const charoDescent = 'grace-8995290d8aae1c';
 const movements = new Map([
+  [charoDescent, {
+    floor: 'm61', continuousRelief: true, singleLanding: true, verifyGuide: checkCharoSteps,
+    steps: [
+      ['stone_steps', [-5339, -31843, -35691], /向南稍偏西.*3\.6 米.*3\.2 米.*浅滩/],
+      ['map_edge', [-959, -831, -260], /沿路往南.*交界处.*高差/],
+      ['stone_steps', [-12092, -57137, -30801], /向南偏西.*3\.3 米.*5\.7 米.*河岸/],
+    ],
+  }],
   [shadedReturn, {
     floor: 'm60', continuousRelief: true, singleLanding: true, verifyGuide: checkShadedSteps,
     steps: [
@@ -3393,6 +3422,49 @@ export function checkShadedSteps(walk) {
   assert.match(guide.steps[3][4], /毒沼.*中毒/, id);
   assert.match(guide.steps[17][5], /召唤战.*原世界/, id);
   assert.equal(guide.steps.at(-1)[3], '抵达「近黄金树的山丘」', id);
+}
+
+// Both directions cross the multiplayer walls. Only the descent is a walking route.
+// 两个方向都经过联机雾墙。只有下坡方向能全程步行。
+export function checkCharoDirection(book) {
+  const {routes, pairs, notices, waypoints, restrictions} = book;
+  const altar = 'grace_gravesite_plain_foot_of_the_jagged_peak_grand_altar_of_dragon_communion';
+  const grave = 'grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave';
+  assert.deepEqual(routes[charoDescent], [altar, grave, 778, 26]);
+  assert.equal(pairs[altar]?.[grave], charoDescent);
+  assert.deepEqual(restrictions.gates[charoDescent], ['session:solo-play']);
+  assert(!Object.hasOwn(restrictions.returns, charoDescent));
+  assert.match(notices[charoDescent], /结束多人联机.*龙翼北侧.*浅滩.*两次跳落.*下马.*无法原路跳回.*尚未实走/);
+  assert(!waypoints.edges.some(([a, b]) => a === grave && b === altar || a === altar && b === grave));
+  assert(!waypoints.directions.some(([a, b]) => a === altar && b === grave));
+  const {before, after} = checkBearing(book, grave, altar,
+    ['请先结束多人联机，等河岸的雾墙消失再走。', '返程须骑灵马托雷特二段跳，不计入步行路线。翼面的落脚处按地形推算，尚未实走。'],
+    /河岸.*向北.*1\.5 米.*翼面下方.*50 米.*窄台.*朝东.*灵马.*向东二段跳.*2 米.*翼面.*转向南/,
+    ['walk-2d7a4da22f02f0', 0, 76], ['walk-4c424a3f7b0976', 0, 26]);
+  assert.equal(before.join, undefined);
+  assert.equal(after.join, true);
+}
+
+function checkCharoSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, charoDescent);
+  const steps = checkTransferSteps(walk, 778, 32, [7, 10, 14]);
+  assert.equal(guide.relief, 26, id);
+  assert.deepEqual(guide.steps.map(row => row.slice(0, 2)), [
+    [0, 0], [0, 10], [0, 14], [0, 26], [0, 28], [0, 38], [0, 50], [0, 54],
+    [1, 0], [1, 5], [1, 6], [2, 0], [2, 8], [2, 21], [2, 30], [3, 0],
+    [3, 7], [3, 11], [3, 20], [3, 31], [3, 45], [3, 50], [3, 56], [3, 64],
+    [3, 76], [3, 79], [3, 92], [3, 110], [3, 131], [3, 138], [3, 147], [3, 162],
+  ], id);
+  for (const [i, row] of steps.entries()) {
+    const [kind, , cue] = movements.get(id).steps[i];
+    assert.equal(receipt.gaps[i].reason, kind, id);
+    assert.deepEqual(receipt.gaps[i].footholds, i === 1 ? undefined : [parts[i + 1].points[0]], id);
+    assert.match(row[4], cue, id);
+  }
+  assert.match(guide.steps[0][5], /结束多人联机.*两次跳落.*下马/, id);
+  assert.match(guide.steps[17][5], /联机雾墙.*结束多人联机.*雾墙消失/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「卡罗隐藏墓地」', id);
 }
 
 export function checkCeruleanSteps(walk) {
@@ -4746,6 +4818,7 @@ export function checkMountedBearings(book) {
       /吊桥.*灵魂气流.*灵马.*气流中心跳下.*不要下马.*石拱门.*飞龙浅水区.*南侧岔路/],
     [['须能骑乘灵马托雷特，并能使用吊桥下方的灵魂气流。'], /飞龙浅水区.*吊桥下方.*灵魂气流.*灵马.*跃上东侧高地/]),
   [true, true]);
+  if (book.charoDescent) return checkCharoDirection(book);
   assert.deepEqual(crossing(grave, altar,
     ['walk-2d7a4da22f02f0', 0, 76], ['walk-4c424a3f7b0976', 0, 26],
     [['须能骑乘灵马托雷特并使用二段跳。翼面的落脚处按地形推算，尚未实走。'],
@@ -5413,6 +5486,7 @@ export async function checkConnections(candidate, baseline, variants) {
           reverse: false, anchors: Array(count).fill(null),
         }));
         if (survey?.outlets) checkOutletAnchors(id, proof, parts);
+        if (survey?.wheel) checkWheelLanding(id, proof, parts);
         if (id === ellac) {
           const anchors = proof.parts[1].anchors;
           assert.equal(anchors.length, parts[1].anchors.length);
@@ -5438,6 +5512,7 @@ export async function checkConnections(candidate, baseline, variants) {
     const rules = review.returnArenas || review.groundApproaches
       ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
     await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
+    if (survey?.wheel) checkWheelPickups(candidate.pickups, rules);
   }
   survey?.verifyReturns?.(candidate.pickups);
   return covered.size;

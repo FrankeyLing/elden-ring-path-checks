@@ -19,7 +19,52 @@ import {
   checkRivermouthDirection,
   checkMoorthDirections, checkMoorthSteps,
   checkShadedDirection,
+  checkCharoDirection,
 } from './玩家内容.mjs';
+
+test('Keep the two drops and the shallow ford directed / 龙翼到河岸的两次跳落和浅滩过溪须逐段核对', () => {
+  const id = 'grace-8995290d8aae1c';
+  const steps = [
+    ['stone_steps', [12639.9612, 79.8261, 9995.3231], [12639.4273, 76.6418, 9991.754], -3.1843, '向南稍偏西跳约 3.6 米，落在低约 3.2 米的浅滩。'],
+    ['map_edge', [12631.05, 76.9879, 9984.0073], [12630.9541, 76.9048, 9983.9813], -0.0831, '沿路往南走到两段路面的交界处。请先看清脚下的高差。'],
+    ['stone_steps', [12650.2332, 88.4212, 9909.734], [12649.024, 82.7075, 9906.6539], -5.7137, '向南偏西跳约 3.3 米，落到低约 5.7 米的河岸。'],
+  ];
+  for (const [i, [kind, a, b, rise, detail]] of steps.entries()) {
+    const link = {kind, forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0] + .2, b[1], b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, steps[(i + 1) % steps.length][4], a, b));
+  }
+});
+
+test('Retain both wall checks and keep the ride out of the walking graph / 龙翼两端须检查联机雾墙，骑乘返程不计入步行', () => {
+  const altar = 'grace_gravesite_plain_foot_of_the_jagged_peak_grand_altar_of_dragon_communion';
+  const grave = 'grace_gravesite_plain_charo_s_hidden_grave_charo_s_hidden_grave';
+  const id = 'grace-8995290d8aae1c';
+  const before = {routeId: 'walk-2d7a4da22f02f0', part: 0, point: 76};
+  const after = {routeId: 'walk-4c424a3f7b0976', part: 0, point: 26, join: true};
+  const text = '沿河岸向北跳 1.5 米，沿翼面下方走 50 米，到窄台朝东骑灵马向东二段跳约 2 米，在翼面上转向南。';
+  const requirements = ['请先结束多人联机，等河岸的雾墙消失再走。', '返程须骑灵马托雷特二段跳，不计入步行路线。翼面的落脚处按地形推算，尚未实走。'];
+  const book = {
+    routes: {[id]: [altar, grave, 778, 26]}, pairs: {[altar]: {[grave]: id}, [grave]: {}},
+    notices: {[id]: '先结束多人联机，经龙翼北侧和浅滩。两次跳落前先下马，无法原路跳回。尚未实走。'},
+    restrictions: {gates: {[id]: ['session:solo-play']}, returns: {}},
+    waypoints: {edges: [], directions: [[grave, altar, text, requirements, {before, after}]]},
+  };
+  checkCharoDirection(book);
+  for (const change of [
+    b => b.pairs[grave][altar] = id, b => b.restrictions.gates[id].pop(), b => b.restrictions.returns[id] = 778,
+    b => b.waypoints.directions.push([altar, grave]), b => b.waypoints.directions[0][4].before.point--,
+    b => b.waypoints.edges.push([grave, altar]), b => b.waypoints.directions[0][3].shift(),
+    b => b.waypoints.directions[0][3].pop(), b => b.notices[id] = b.notices[id].replace('下马', ''),
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkCharoDirection(copy));
+  }
+});
 
 test('Keep both Shaded Castle jumps directed / 日荫城出城的两处跳跃必须保留方向与落点', () => {
   const id = 'grace-e1230084145947';

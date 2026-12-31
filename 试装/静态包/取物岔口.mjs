@@ -69,3 +69,54 @@ export function checkOutletAnchors(id, proof, parts) {
   assert.equal(signature(spans), entry[1], id);
   for (const {part, anchors} of spans) parts[part].anchors = anchors;
 }
+
+const classroom = 'grace_schoolhouse_classroom';
+const church = 'grace_church_of_cuckoo';
+const wheel = 'grace-9c80130937db58';
+const cemetery = 'd74fb9b6afa06ee2ccb97af6';
+
+// The two rides use opposite sides of the wheel and meet at a single rock ledge.
+// 上下行踏板位于大水车的两侧，两段路线只在墓地岩台的同一个步点相接。
+export function checkWheelLanding(id, proof, parts) {
+  if (id !== wheel) return;
+  const anchors = [cemetery, ...Array(12).fill(null)];
+  assert.equal(parts[1].floor, 'm14_00_00_00', id);
+  assert.equal(parts[1].anchors.length, anchors.length, id);
+  assert.deepEqual(proof.parts[1].anchors, anchors, id);
+  parts[1].anchors = anchors;
+}
+
+function wheelRoutes(rules) {
+  const keys = Object.keys(rules.returnVia).filter(key => rules.returnVia[key].includes(wheel));
+  assert.equal(keys.length, 23, wheel);
+  assert.equal(signature(keys.sort()), '916a457a34d519d0fd0621265715429c9aae3cb7fd2d3a252dc6c2b79d0816c7', wheel);
+  return new Set(keys);
+}
+
+export function checkWheelReturns({routes, pairs, restrictions}) {
+  assert.deepEqual(routes[wheel], [classroom, church, 402, 84], wheel);
+  assert.equal(pairs[classroom]?.[church], wheel);
+  const keys = wheelRoutes(restrictions);
+  const returnVia = {...restrictions.returnVia};
+  for (const key of [wheel, ...keys]) {
+    assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
+    if (key === wheel) continue;
+    assert.deepEqual(returnVia[key], [wheel], key);
+    delete returnVia[key];
+  }
+  assert.deepEqual(restrictions.oneWay.filter(key => keys.has(key)).sort(), [...keys], wheel);
+  const oneWay = restrictions.oneWay.filter(key => !keys.has(key));
+  return {...restrictions, oneWay, returnVia};
+}
+
+export function checkWheelPickups(pickups, rules) {
+  for (const id of wheelRoutes(rules)) {
+    const {origin, preserved, proof} = pickups.get(id);
+    assert(origin === classroom && preserved && proof.parts.length === 2, id);
+    assert(proof.parts.every(part => part.floor === 'm14_00_00_00' && part.reverse), id);
+    assert.equal(proof.parts[1].anchors[0], cemetery, id);
+    assert.deepEqual(proof.links, [
+      {kind: 'event_lift', forward: true, reverse: false, meters: 0, rise: -79.8688},
+    ], id);
+  }
+}

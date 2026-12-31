@@ -563,3 +563,40 @@ test('forbidden branches, invalid weights, risk and ties', () => {
   for (const value of [Infinity, NaN, -1]) assert.throws(() => createPlanner([edge('a', 'b', value)], null));
   assert.throws(() => createPlanner([north, north], null));
 });
+
+test('A mounted return shares the solo gate without adding walking distance / 骑乘返程受联机雾墙限制且不计入步行', () => {
+  const version = {snapshotId: 'test', rulesVersion: facts.version};
+  const solo = 'session:solo-play';
+  const before = {routeId: 'bank', part: 0, point: 2, anchor: 'a', landmark: '河岸'};
+  const after = {routeId: 'wing', part: 0, point: 1, anchor: 'b', landmark: '翼面'};
+  const back = ['ruins', 'gate', '向东二段跳', ['请先结束多人联机。', '须骑灵马。'], {before, after}];
+  const book = {schema: 1, ...version, routes: {drop: ['gate', 'ruins', 40, 5]}, pairs: {gate: {ruins: 'drop'}},
+    crater: {}, restrictions: {gates: {drop: [solo]}, terrain: {}},
+    waypoints: {nodes: {}, edges: [], directions: [back]}};
+  const api = graceNetwork(book, version, known, null);
+  for (const active of [false, true]) {
+    const fulfilled = new Set(active ? [solo] : []);
+    const search = {budget: 50, preference: 'balanced', facts: {...facts, fulfilled}};
+    const forward = api.inspect('gate', 'ruins', 50, undefined, fulfilled);
+    const returnTrip = api.inspect('ruins', 'gate', 50, undefined, fulfilled);
+    assert.equal(forward.state, active ? 'available' : 'locked');
+    assert.equal(returnTrip.state, 'blocked');
+    assert.equal(returnTrip.meters, undefined);
+    assert.deepEqual(returnTrip.waypoints[0].requires, back[3]);
+    assert.equal(api.walkingOrigins('gate', 50, undefined, fulfilled).costs.has('ruins'), false);
+    for (const [from, to, reverse] of [['ruins', 'gate', false], ['gate', 'ruins', true]]) {
+      const sweep = api.range(from, reverse, search);
+      assert.equal(sweep.guided.has(to), active);
+      assert.equal(sweep.guidedPreview.has(to), !active);
+    }
+  }
+  for (const change of [
+    b => b.waypoints.directions[0][3].shift(),
+    b => delete b.waypoints.directions[0][4].after,
+    b => b.restrictions.gates.drop.push('flag:1050390201'),
+  ]) {
+    const broken = structuredClone(book);
+    change(broken);
+    assert.throws(() => graceNetwork(broken, version, known, null), /conditional return directions/);
+  }
+});
