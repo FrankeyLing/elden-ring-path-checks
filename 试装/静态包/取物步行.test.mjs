@@ -415,3 +415,51 @@ test('上跳只能收回首处返程许可，下一次跳跃和站位必须逐�
     assert.throws(() => checkPickupChange(key, changed, previous, pickup), String(mutate));
   }
 });
+
+test('升降机返程必须逐段核对原件，且名单和摘要必须一致', async () => {
+  const lift = {kind: 'paired_lift', rise: 8, meters: 0, forward: true, reverse: false};
+  const seam = {...lift, kind: 'map_edge', rise: 0, reverse: true};
+  const parts = [0, 1, 2].map(() => ({floor: 'hall', anchors: ['original'], reverse: true}));
+  const before = {routeId: key, digest: 'old', parts, links: [lift, seam], canDepart: true};
+  const proof = {...before, links: [{...lift, reverse: true}, seam]};
+  const pickup = {origin, proof, preserved: true};
+  checkPickupChange(key, proof, before, pickup);
+  assert.equal(pickup.returnRide, true);
+  const source = new Map([[key, {origin, sha256: 'old'}]]);
+  const check = review => verifyPickupProofs(new Map([[key, pickup]]), source, review);
+  await assert.rejects(check({}), /lift returns/);
+  await assert.rejects(check({returnRides: 1}), /surveyed lift return roster/);
+  for (const mutate of [
+    p => p.links[0].rise = -8,
+    p => p.parts[0].anchors[0] = 'new',
+    p => p.links[1].reverse = false,
+    p => p.links[0].offsetY = 7,
+    p => p.links[0].meters = 8,
+  ]) {
+    const changed = structuredClone(proof);
+    mutate(changed);
+    assert.throws(() => checkPickupChange(key, changed, before, pickup), String(mutate));
+  }
+  const mixed = {...before, links: [lift, {...lift, kind: 'ladder'}]};
+  const wrong = {...mixed, links: mixed.links.map(l => ({...l, reverse: true}))};
+  assert.throws(() => checkPickupChange(key, wrong, mixed, pickup));
+});
+
+test('梯子与升降机共用一条路径时须分别核对动作及返程名单', async () => {
+  const first = {kind: 'ladder', rise: 8, meters: 0, forward: true, reverse: false};
+  const second = {...first, kind: 'event_lift', rise: -9};
+  const parts = [0, 1, 2].map(() => ({floor: 'hall', anchors: ['original'], reverse: true}));
+  const before = {routeId: key, digest: 'old', parts, links: [first, second], canDepart: true};
+  const proof = {...before, links: before.links.map(link => ({...link, reverse: true}))};
+  const pickup = {origin, proof, preserved: true};
+  checkPickupChange(key, proof, before, pickup);
+  const source = new Map([[key, {origin, sha256: 'old'}]]);
+  const check = review => verifyPickupProofs(new Map([[key, pickup]]), source, review);
+  await assert.rejects(check({}), /ladder returns/);
+  await assert.rejects(check({returnClimbs: 1}), /surveyed ladder return roster/);
+  for (let i = 0; i < 2; i++) {
+    const broken = structuredClone(proof);
+    broken.links[i].reverse = false;
+    assert.throws(() => checkPickupChange(key, broken, before, pickup));
+  }
+});

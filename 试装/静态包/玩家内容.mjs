@@ -9,6 +9,7 @@ import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange} from './取物步行.mjs';
+import {checkDetour} from './低处绕行.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
@@ -1273,7 +1274,20 @@ const hillsideSurvey = {
   },
 };
 
+const liftReturnSurvey = {
+  ...hillsideSurvey, tool: '1.0.0-alpha.92',
+  restrictions: 'b1d085449f1279c4d0f85c1f307656fc6266a6479bfae996192b4d5855287db2',
+  pickups: {
+    ...hillsideSurvey.pickups,
+    sites: 3138, routes: 3083, shadow: 924, underground: 99, preserved: 2124,
+    detours: 410, returnRides: 312, returnClimbs: 60,
+    bindings: '2b4768889cacbbf400382e0fa2153e376e4ab1bffa038f318d450e59aa53d459',
+    evidence: 'e26c8d3d72520b07f3bb14c47be4b26df231028563935da2762374cace77ffe6',
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.94': liftReturnSurvey,
   '1.0.0-alpha.93': hillsideSurvey,
   '1.0.0-alpha.92': arenaExitSurvey,
   '1.0.0-alpha.91': liftAndLedgeSurvey,
@@ -3394,6 +3408,12 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
   // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
+  if (pickup?.detour) {
+    fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
+    fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
+    checkSpans(value, checkDetour(value, source, pickup), frames);
+    return {detours: 1};
+  }
   if (pickup?.preserved) assert.equal(source.guide.length, pickup.meters, key);
   const landing = pickup && !pickup.stops && !pickup.preserved && checkPickupLanding(value, source, pickup);
   if (landing) checkSpans(value, landing.approved, frames);
@@ -4564,6 +4584,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     const {routes, sites, rebuilt, jumps, seams, ladders} = pickups;
     annotations.pickups = {routes, sites, rebuilt, jumps, seams, ...(ladders && {ladders}),
       ...(pickups.descents && {descents: pickups.descents}),
+      ...(pickups.detours && {detours: pickups.detours}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
   }
   if (edition.audience === 'public') {
@@ -4675,7 +4696,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved) checkPickupChange(id, proof, old[id], pickup, review?.caves);
+        if (!pickup || pickup.preserved || pickup.detour) checkPickupChange(id, proof, old[id], pickup, review?.caves);
       }
       covered.add(id);
     }

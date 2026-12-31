@@ -11,7 +11,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from evidence.lifts import LiftSurvey, validate_ride
+from evidence.lifts import LiftSurvey, return_ride, validate_ride
+from scripts.connection_proofs import check_connection, transfer
+from scripts.snapshot_reader import content_digest
+from scripts.surveyed_pickups import apply_pickup
 from scripts.surveyed_pickups import _check_lifts
 
 
@@ -53,6 +56,149 @@ class LiftTests(unittest.TestCase):
         gap = dict(reason="paired_lift", end=[0, 8, 0], start=[0, 0, 0], height=-8,
                    distance=8, horizontal=0, landmarks=markers)
         return gap, LiftSurvey(self.maps, self.events, self.tile)
+
+    def test_default_levers_require_the_original_model_action_and_button(self):
+        from scripts.snapshot_reader import content_digest
+
+        model = "AEG099_026"
+        for i, event in enumerate(self.scene["events"]):
+            lever = self.scene["parts"][i + 1]
+            lever.update(name=f"{model}_{i}", model_name=model)
+            event["extra"].update(ObjActPartName=lever["name"], ObjActID=-1, StateType=0, EventFlagID=0)
+        gap, survey = self.fixture()
+        with self.assertRaises(ValueError):
+            survey.review(gap)
+        operation = dict(id=99026, cells=dict(actionButtonParamId=8301, spQualifiedPassEventFlag=0))
+        button = dict(id=8301, cells=dict(invalidFlag=0, grayoutFlag=0))
+        for name, row in (("ObjActParam", operation), ("ActionButtonParam", button)):
+            (self.maps / (name + ".json")).write_text(json.dumps(dict(rows=[row])), encoding="utf8")
+        actions = {model: (operation["id"], content_digest(operation))}
+        self.enterContext(patch("evidence.lifts._RECALL_ACTIONS", actions))
+        self.enterContext(patch("evidence.lifts._RECALL_BUTTON", content_digest(button)))
+        survey = LiftSurvey(self.maps, self.events, self.tile, params=self.maps)
+        record = survey.review(gap)
+        self.assertEqual(set(record["recalls"]), {"0", "1"})
+        changed = deepcopy(record)
+        changed["recalls"]["0"]["action"] = 1
+        with self.assertRaises(ValueError):
+            validate_ride(self.tile, gap, changed)
+        for field, value in (("ObjActID", -2), ("StateType", 1), ("EventFlagID", 8)):
+            with self.subTest(field=field), patch.dict(survey.scene["events"][0]["extra"], {field: value}):
+                with self.assertRaises(ValueError):
+                    survey.review(gap)
+        button["cells"]["invalidFlag"] = 1
+        (self.maps / "ActionButtonParam.json").write_text(json.dumps(dict(rows=[button])), encoding="utf8")
+        with self.assertRaises(ValueError):
+            survey.review(gap)
+
+    def test_lift_followed_by_a_ladder_checks_each_permitted_direction(self):
+        gap, survey = self.fixture()
+        event = dict(scene=self.tile, registration=[25, 1, 4, 6], entity=12, up=True)
+        ladder = dict(reason="ladder", end=[1, 0, 0], start=[2, 4, 0], detail="攀爬提示",
+                      ladder=dict(event, model="steps", part="steps_01"))
+        parts = [dict(points=[[i, h, 0], [i+1, h, 0]]) for i, h in ((-1, 8), (0, 0), (2, 4))]
+        steps = [[0, 1, 0, "乘升降机下行", "衔接"], [1, 1, 0, "沿梯子上行", "攀爬提示", "衔接"]]
+        guide = dict(length=3, steps=steps)
+        route = dict(id="tower", receipt=dict(map=self.tile, gaps=[gap, ladder]), guide=guide, parts=parts)
+        row = dict(guide=deepcopy(guide), liftEvents=[survey.review(gap), {"ladder": event}])
+        links = [dict(kind=kind, forward=True, reverse=False) for kind in ("paired_lift", "ladder")]
+        proof = dict(canDepart=True, parts=[dict(reverse=True)] * 3, links=links)
+        _check_lifts(route, proof, row)
+        for link in links:
+            with patch.dict(link, reverse=True), self.assertRaises(ValueError):
+                _check_lifts(route, proof, row)
+        with patch.dict(event, up=False), self.assertRaises(ValueError):
+            _check_lifts(route, proof, row)
+        row["liftEvents"].reverse()
+        with self.assertRaises((KeyError, ValueError)):
+            _check_lifts(route, proof, row)
+
+    def test_two_way_seam_does_not_reverse_the_lift(self):
+        from scripts.snapshot_reader import content_digest
+
+        gap, survey = self.fixture()
+        tile = self.tile
+        stamp = "a" * 64
+
+        def edge(file):
+            return dict(file=file, face=0, map=tile, digest=stamp, interval=[[1, 0, -1], [1, 0, 1]])
+
+        boundary = dict(record={"forward": [2, 1], "reverse": [3, 1]}, left=edge("a"), right=edge("b"))
+        seam = dict(reason="map_edge", end=[1, 0, 0], start=[1.03, 0, 0], detail="过接缝", boundary=boundary)
+        parts = [dict(points=[[-1, 8, 0], [0, 8, 0]]), dict(points=[[0, 0, 0], seam["end"]], faces=[["a", 0]]),
+                 dict(points=[seam["start"], [2, 0, 0]], faces=[["b", 0]])]
+        steps = [[0, 1, 0, "乘升降机下行", "衔接"], [1, 1, 0, "沿石路走", "过接缝", "衔接"]]
+        guide = dict(length=3, steps=steps)
+        route = dict(id="tower", receipt=dict(map=tile, gaps=[gap, seam]), guide=guide, parts=parts,
+                     sources={tile + ".json.gz": stamp})
+        row = dict(guide=deepcopy(guide), liftEvents=[survey.review(gap), {"seam": content_digest(seam)}])
+        links = [dict(kind="paired_lift", forward=True, reverse=False), dict(kind="map_edge", forward=True, reverse=True)]
+        proof = dict(canDepart=True, parts=[dict(reverse=True)] * 3, links=links)
+        _check_lifts(route, proof, row)
+        for link in links:
+            with patch.dict(link, reverse=not link["reverse"]), self.assertRaises(ValueError):
+                _check_lifts(route, proof, row)
+        with patch.dict(boundary["right"], face=1), self.assertRaises(ValueError):
+            _check_lifts(route, proof, row)
+        seam["start"][0] = 1.06
+        row["liftEvents"][1]["seam"] = content_digest(seam)
+        with self.assertRaises(ValueError):
+            _check_lifts(route, proof, row)
+
+    def test_return_must_bind_the_same_controller_and_both_stops(self):
+        gap, survey = self.fixture()
+        record = survey.review(gap)
+        turns = [[0, 1, 0, "乘升降机下行", "衔接"]]
+        guide = dict(steps=turns, labels=["升降机"], length=2)
+        parts = [dict(points=[[i, h, 0], [i+1, h, 0]], faces=[[self.tile, i+1]])
+                 for i, h in ((-1, 8), (0, 0))]
+        route = dict(id="hall", origin="gate", receipt=dict(map=self.tile, gaps=[gap]), guide=guide, parts=parts)
+        stamp = content_digest(route)
+        row = dict(original=stamp, origin="gate", guide=guide, liftEvents=[record])
+        link = transfer(gap, gap["end"], gap["start"])
+        proof = dict(digest=stamp, routeId="hall", canDepart=True, links=[link],
+                     parts=[dict(floor=self.tile, reverse=True, anchors=[None, None])] * 2)
+
+        def build(entry):
+            trace, proofs = deepcopy(route), {"hall": deepcopy(proof)}
+            apply_pickup(trace, stamp, proofs, entry)
+            return trace, proofs["hall"]
+
+        self.assertFalse(build(row)[1]["links"][0]["reverse"])
+        signed = dict(row, returnRides=[return_ride(self.tile, gap, record)])
+        trace, after = build(signed)
+        self.assertEqual(after["links"], [dict(link, reverse=True)])
+        self.assertEqual(after["parts"], proof["parts"])
+        self.assertEqual(trace["guide"], route["guide"])
+        check_connection(after, content_digest(trace), trace)
+        for stamps in ([], [None], ["a"*64], signed["returnRides"] * 2):
+            with self.assertRaises(ValueError):
+                build(dict(row, returnRides=stamps))
+        with patch.dict(record, index=4), self.assertRaises(ValueError):
+            build(signed)
+        for extra in (dict(forwardOnly=True), dict(firstVisit=True), dict(frameOffset=[0, 0, 0])):
+            with self.assertRaises(ValueError):
+                return_ride(self.tile, dict(gap, **extra), record)
+
+    def test_only_the_verified_ladder_stances_can_be_used_both_ways(self):
+        from scripts.connection_proofs import return_climb
+
+        gap = dict(reason="ladder", end=[0, 0, 0], start=[1, 8, 0], ladder=dict(
+            scene=self.tile, part="steps_01", entity=192, model="steps", registration=[21, 0, 2, 3], up=True))
+        survey = dict(call=5, model="0"*64, scene="1"*64, event="2"*64,
+                      points=[[0, 0, 0], [1, 8, 0], [0, .2, 0], [1, 8, 1.4]])
+        ascent = return_climb(self.tile, gap, survey)
+        back = dict(gap, end=gap["start"], start=gap["end"], ladder=dict(gap["ladder"], up=False))
+        self.assertNotEqual(return_climb(self.tile, back, survey), ascent)
+        for i, other in enumerate(([0, 0, .3], [1, 8, .3], [0, .24, 0], [1, 8, 1.46])):
+            changed = deepcopy(survey)
+            changed["points"][i] = other
+            with self.assertRaises(ValueError):
+                return_climb(self.tile, back, changed)
+        with self.assertRaises(ValueError):
+            return_climb(self.tile, dict(gap, forwardOnly=True), survey)
+        with patch.dict(gap["ladder"], shadedExit=True), self.assertRaises(ValueError):
+            return_climb(self.tile, gap, survey)
 
     def test_unlocked(self):
         gap, survey = self.fixture()

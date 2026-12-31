@@ -122,3 +122,49 @@ test('reject forbidden approaches only when the selected span actually crosses t
   const oneWay = await sample({reverse: false});
   assert.throws(() => pickupSpan(oneWay.track, 3, 2), /pickup return/);
 });
+
+test('a return ride reverses station order without adding lift travel to walking distance', async () => {
+  for (const kind of ['event_lift', 'paired_lift']) {
+    const parts = [0, 8, -4].map(h => ({points: [[0, h, 0], [1, h, 0]]}));
+    const links = [8, -12].map(rise => ({kind, forward: true, reverse: true, rise, meters: 0}));
+    const trace = {id: 'lift', origin: 'hall', parts, receipt: {gaps: links.map(() => ({reason: kind}))},
+      guide: {levels: ['井口'], steps: [[0, 1, 0, '乘升降机', '', '', '', '衔接'],
+        [1, 1, 0, '乘升降机', '', '', '', '衔接'], [2, 1, 0, '取物', '', '', '']]}};
+    const edition = {route: async () => trace, connection: async () => ({routeId: trace.id, canDepart: true,
+      parts: parts.map(() => ({floor: 'hall', anchors: [null, null], reverse: true})), links})};
+    const track = await readTrack(edition, trace.id, trace.origin);
+    const back = pickupSpan(track, 5, 0);
+    assert.deepEqual(back.links.map(l => l.rise), [12, -8]);
+    assert.equal(back.guide.length, 3);
+    const rides = back.guide.steps.filter(s => s[7] === '衔接');
+    assert.deepEqual(rides.map(s => s[3]), ['乘升降机到上层', '乘升降机到下层']);
+    assert(rides.every(s => /拉杆/.test(s[4])));
+    assert.equal(pickupSpan(track, 2, 1).guide.length, 0);
+    for (const change of [{reverse: false}, {meters: 1}, {rise: 2}, {offsetY: 1}]) {
+      const changed = structuredClone(track);
+      Object.assign(changed.evidence.links[0], change);
+      assert.throws(() => pickupSpan(changed, 5, 0), /pickup return/);
+      assert.equal(pickupSpan(changed, 5, 2).links.length, 1);
+    }
+    track.evidence.parts[2].floor = 'roof';
+    assert.throws(() => pickupSpan(track, 5, 0), /pickup return crossing/);
+  }
+});
+
+test('a ladder after a return ride starts at the correct end and keeps its own restriction', async () => {
+  const parts = [0, 5, -4].map(h => ({points: [[0, h, 0], [1, h, 0]]}));
+  const links = ['ladder', 'event_lift'].map((kind, i) =>
+    ({kind, forward: true, reverse: true, rise: i ? -9 : 5, meters: 0}));
+  const trace = {id: 'tower', origin: 'hall', parts, receipt: {gaps: links.map(l => ({reason: l.kind}))},
+    guide: {levels: ['塔楼'], steps: [[0, 1, 0, '沿梯子向上爬', '', '', '', '衔接'],
+      [1, 1, 0, '乘升降机向下', '', '', '', '衔接'], [2, 1, 0, '取物', '', '', '']]}};
+  const edition = {route: async () => trace, connection: async () => ({routeId: trace.id, canDepart: true,
+    parts: parts.map(() => ({floor: 'hall', anchors: [null, null], reverse: true})), links})};
+  const track = await readTrack(edition, trace.id, trace.origin);
+  const cues = pickupSpan(track, 5, 0).guide.steps.filter(s => s[7] === '衔接');
+  assert.deepEqual(cues.map(s => s[3]), ['乘升降机到上层', '沿梯子向下爬']);
+  assert.match(cues[1][4], /梯顶.*攀爬提示.*梯底/);
+  links[0].reverse = false;
+  assert.throws(() => pickupSpan(track, 5, 0), /pickup return/);
+  assert.equal(pickupSpan(track, 5, 2).links.length, 1);
+});

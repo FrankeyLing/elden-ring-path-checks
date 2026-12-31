@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
+
+// The approved list is independent of the candidate manifest. A missing or unexpected detour fails the audit.
+// 复核名单独立于候选清单，绕行路线有增减就会被检出。
+const detours = new Set([
+  'walk-0009ec17113713', 'walk-001def3578e833', 'walk-004b0d6c5632bb', 'walk-00c50291b92432',
+  'walk-01db4b02ebef76', 'walk-01ed45732866f4', 'walk-02d3ac8e602bd0', 'walk-03ea52db340642',
+  'walk-03ff17b4c9d845', 'walk-05179eefa7956f', 'walk-0570baa603b77f', 'walk-0611d57b119c1b',
+  'walk-068afeefa89b55', 'walk-06a399374b78e9', 'walk-06a44cb5f21f95', 'walk-0759ee7dde7a92',
+  'walk-07f566ab2814e3', 'walk-09da67c102a052', 'walk-09dc4c1f37b695', 'walk-09f2d34f9dbffc',
+  'walk-0cebbd5f327ca6', 'walk-0d789aeb3cebe4', 'walk-0ed2456c8ba5f1', 'walk-0fc6ed98ccde52',
+  'walk-101f29ab037b21', 'walk-105527a0eb827d', 'walk-11652b2587362c', 'walk-11afd203dffc7d',
+  'walk-139373c75cd7d1', 'walk-14fc4510aa386f', 'walk-151f3ca7821c37', 'walk-156795908c68bd',
+  'walk-162dbf4245ac1c', 'walk-1681a74c9d0b0f', 'walk-170fda17b26583', 'walk-171ce5a4d6bdd6',
+  'walk-173e0e93ed58eb', 'walk-1747feb3339b2b', 'walk-175bfa34445873', 'walk-1786e0a1048f1b',
+  'walk-17d7ff5dea573d', 'walk-1808c7777ae9fb', 'walk-197a910d7a712f', 'walk-197f0af24da36a',
+  'walk-19ab4e9da02228', 'walk-1a25020f683d74', 'walk-1a49fdaac8e354', 'walk-1a827356cc6700',
+  'walk-1aaa4a264f5cf9', 'walk-1abd6dd338b060', 'walk-1c57b0d72f1067', 'walk-1c9e3da4893c93',
+  'walk-1cda2ba87b1075', 'walk-1d7b35aa1a6908', 'walk-1e3ebbaf22b91e', 'walk-1e481d72f6059c',
+  'walk-1f037933e304e4', 'walk-1f5b70b97b48bb', 'walk-1f74e536f0201e', 'walk-2051d1629ebf9b',
+  'walk-20fed49539933d', 'walk-21047bbb8c5545', 'walk-2167693e8d6923', 'walk-21876773da2915',
+  'walk-21c0177a45d616', 'walk-224ef6b5a392e6', 'walk-22b1b7caca60c5', 'walk-22ba5bf29da9e2',
+  'walk-2396ca4d6046ca', 'walk-2702ed867712dc', 'walk-2779dc932d9059', 'walk-286734391a8020',
+  'walk-28b51a61cf77ba', 'walk-28deda0db8f9c0', 'walk-2abaab2f3c9a07', 'walk-2af0faf9e3f74d',
+  'walk-2c426ed14d6a54', 'walk-2c61c5766f9e70', 'walk-2cd8382340e187', 'walk-2d3990e8649cee',
+  'walk-2d6b1f913d9274', 'walk-2db78aaecfc092', 'walk-2e009010270739', 'walk-2e916c8dde6094',
+  'walk-2f82e9df27db00', 'walk-2fb7b24bc43dad', 'walk-32c7eceab01c40', 'walk-3375096e47874c',
+  'walk-3399bffdb04b81', 'walk-343677810275b9', 'walk-354bff0edb0d10', 'walk-365c87aee535a8',
+  'walk-37260219527d85', 'walk-373f8d3df09e41', 'walk-3796f1c3d2279b', 'walk-38157696011357',
+  'walk-390a74b9dbf287', 'walk-3a0665a3a34116', 'walk-3a5f66d8b2e36b', 'walk-3af7591a90d7d1',
+  'walk-3b6ade96efe81c', 'walk-3c002ec2f702ff', 'walk-3c7d60651fe1c7', 'walk-3cb3463c1f5e27',
+  'walk-3d33e00558ddc3', 'walk-3dd3c991caedcf', 'walk-3e1a74136fa2e8', 'walk-3e4d4d92d1cf51',
+  'walk-3e5a3af5f4cd94', 'walk-3e807fb75492d0', 'walk-3ec51da314cf1e', 'walk-3ec9171ca0a643',
+  'walk-3fa78a3fdaca3f', 'walk-3fe7478a3fd5c0', 'walk-4078860f6d8c0c', 'walk-414a89b3275a93',
+  'walk-4171a26988e442', 'walk-4248f8865cd9c2', 'walk-45078b03fca4ec', 'walk-4551805bcc73fa',
+  'walk-45eced595f84a5', 'walk-46120cff2d3604', 'walk-46faa45602d3f7', 'walk-47a79b74522d99',
+  'walk-47d8df2ebe4ace', 'walk-48209ea474073b', 'walk-48adcb2b176f24', 'walk-48bf939fc845e7',
+  'walk-48fe137ea82f2b', 'walk-4990090b502e0a', 'walk-4a8e405369fc1d', 'walk-4abd4fb5455da9',
+  'walk-4b7a334f2f920f', 'walk-4c19df8b7128a2', 'walk-4c4cfefa25ae4a', 'walk-4ca911403ac7e1',
+  'walk-4de3543a11d917', 'walk-4e3a83704563da', 'walk-50541a7ecc1102', 'walk-51753b4c0d02aa',
+  'walk-51fa5a6e500d3f', 'walk-5248c7f97da3c3', 'walk-52501056944b1e', 'walk-53773842819b84',
+  'walk-5389d2afe5a054', 'walk-539d0073329cad', 'walk-53f0e7a712339f', 'walk-54528a01dfa124',
+  'walk-55159fa6a644a5', 'walk-5521a574fbb0fe', 'walk-5555f6672dad19', 'walk-569a26bb5f586d',
+  'walk-575d1ebfcd559c', 'walk-577d384750d366', 'walk-577eac46736394', 'walk-585c601e69a4bc',
+  'walk-58d3e8957924cf', 'walk-5a3d46f1268172', 'walk-5ad5498fee9153', 'walk-5b2fbb62b2b459',
+  'walk-5b9e8020a4980f', 'walk-5bd38ae4dc5aa9', 'walk-5ca8b60c3db556', 'walk-5caed49e5ca4c4',
+  'walk-5d60bc08fadb7b', 'walk-5fe1c4f71ba0b2', 'walk-600b6e50e0c4e2', 'walk-603bbb42b1d34f',
+  'walk-607c08620eb05b', 'walk-611d4ac64751b7', 'walk-61a38a85535b02', 'walk-61d922b35a5439',
+  'walk-62eb7afd8e5e05', 'walk-637980a663a4ba', 'walk-6382f3f4aa37ef', 'walk-63ecd6030e08df',
+  'walk-63f8af822f173f', 'walk-6432b874e54c7a', 'walk-65690ec885cba2', 'walk-65f1f8a82089eb',
+  'walk-6767512b657e16', 'walk-68b0724740df0c', 'walk-69937fcaf9bd81', 'walk-6a0e64686666a6',
+  'walk-6a499f8001ad64', 'walk-6a729fc2f339ba', 'walk-6a88584806ae11', 'walk-6ada5c01f0371e',
+  'walk-6b17c0a1aa49d0', 'walk-6be8989d7a019d', 'walk-6bea779eb0e242', 'walk-6c071db3b7c035',
+  'walk-6d105d4572b804', 'walk-6d50ed92ab91c2', 'walk-6d6a6db9b59dce', 'walk-6dc987c1dd2a37',
+  'walk-6e6a3b7c388286', 'walk-6fb26bd3955349', 'walk-707dd7b3c7705f', 'walk-71d6551e7aa25b',
+  'walk-7305f5e67e2116', 'walk-73d2f22f7694ce', 'walk-7411a926a9a404', 'walk-74213ad5e503a4',
+  'walk-74aadb8a97d2da', 'walk-74af0ad93cf7a9', 'walk-7549912a6c95de', 'walk-75dc07e48ec7b0',
+  'walk-7627f96df8a9a6', 'walk-76eb9e23ceebda', 'walk-7840ac4b2c7c70', 'walk-78eb842ff4d7af',
+  'walk-79523b043d4ba3', 'walk-7a29395de5885a', 'walk-7b80d120e83e7f', 'walk-7bb4d0b8698347',
+  'walk-7ca282c6ef7a32', 'walk-7d70df2c27b8d1', 'walk-7dd2cfed60e199', 'walk-7e1e1a20f64ed4',
+  'walk-7e8fa4a60719db', 'walk-7eb10cf168122d', 'walk-7eb17c22b2ec39', 'walk-7ebae2cae245d4',
+  'walk-7fd4c7040dae19', 'walk-80c81c1ab1ec01', 'walk-81f162851bbc6a', 'walk-84b5cf39ad6161',
+  'walk-84f6a87627b220', 'walk-8504cc35b8df24', 'walk-865b82179f6613', 'walk-8808922374499b',
+  'walk-88e4f0f62408a0', 'walk-891f6911003295', 'walk-89421b4e0c23c9', 'walk-89730dcde5b326',
+  'walk-89d397ab0d15a0', 'walk-8a48e071323a9f', 'walk-8aabf9fef06609', 'walk-8b0ac3ff6b2c31',
+  'walk-8b0b87e40f07b8', 'walk-8c19f94057ed5a', 'walk-8c9849aab898dc', 'walk-8dc91ddb7f2e2a',
+  'walk-8e4c4e2768bee3', 'walk-8fcefdf0ef32b6', 'walk-907d5cd97e0a60', 'walk-90e2dacc8b1d65',
+  'walk-91b6d7439b4094', 'walk-932bf831598017', 'walk-9375e5b45c0c5b', 'walk-93d15fcd7700b7',
+  'walk-93fbf55c946853', 'walk-94369ba038a56e', 'walk-949dfe57e34a6e', 'walk-95450b8391ed4d',
+  'walk-959de536d73500', 'walk-95a2d6ffbe326b', 'walk-9645878a3ded6a', 'walk-9727e1a6b2a21c',
+  'walk-98d6becca6edca', 'walk-9919e8450dfe89', 'walk-999e218f01e4e6', 'walk-9a26feecb1fc0b',
+  'walk-9ba475cb1451fe', 'walk-9c85589a6b13a4', 'walk-9cee176db75f34', 'walk-9e18ea1510c252',
+  'walk-9e59812ac32724', 'walk-9f05dd68c389e6', 'walk-9fa0c417f156b3', 'walk-a0e1c152587ad0',
+  'walk-a0fa8b6dbeb97f', 'walk-a39f5b85f1a2e5', 'walk-a43e3ce3d30a44', 'walk-a47a456889d4e7',
+  'walk-a4d1002ee7b6dc', 'walk-a5b63902fb6927', 'walk-a690a50d0738c4', 'walk-a696644b5efd6d',
+  'walk-a6b1e096257d46', 'walk-a6dbe10122ddd8', 'walk-a78326aa71697d', 'walk-a824f7556da62a',
+  'walk-a8a61acb6fd745', 'walk-a930aaf2015242', 'walk-aa564e2c1d090b', 'walk-aab3219f8738a5',
+  'walk-ab93f397ea2dc3', 'walk-ac33dbc457fb4f', 'walk-ac9b68ec142ace', 'walk-acd2570584ec3c',
+  'walk-ad736cf958e8a4', 'walk-ad7b17acaa77d4', 'walk-adba221d4c10e5', 'walk-af14ebb5a10f4c',
+  'walk-af3384ad25b704', 'walk-b017473ac19de3', 'walk-b181bf9821d562', 'walk-b1842ec2dff518',
+  'walk-b21858ca50064a', 'walk-b2da08c8dff340', 'walk-b39296913a6bae', 'walk-b46bfea1442825',
+  'walk-b54a8a9d25feac', 'walk-b68d22bf482a15', 'walk-b693199058e048', 'walk-b6b69c292f8f19',
+  'walk-b7022a1046ee09', 'walk-b8476e094a8f28', 'walk-b8929e7b9b6dac', 'walk-b95b36dcff5038',
+  'walk-b9f690875ca165', 'walk-bb78eb183a076a', 'walk-bc469e32b26127', 'walk-bde30d6f9bb493',
+  'walk-be281c26fa776f', 'walk-beaae77b6e5633', 'walk-bf829a3b2ebae9', 'walk-c049220c18060d',
+  'walk-c054814ec0d5cb', 'walk-c1046411b18882', 'walk-c1138a09da8103', 'walk-c13d3686758a76',
+  'walk-c1ad4e26d359f0', 'walk-c1c276b43864bf', 'walk-c2ab7c4e3b5b85', 'walk-c62033d4f1a8cc',
+  'walk-c7eb46d61d3eca', 'walk-c880b3edd89cd9', 'walk-c8cc971425b1c7', 'walk-c9fafb29168722',
+  'walk-ca0a26dd3f6c87', 'walk-cc001eaa57829b', 'walk-cc0b9e8c79a3d2', 'walk-cc84ff001b2702',
+  'walk-cf1915fe4b4e92', 'walk-d05368159ee61e', 'walk-d080919d54fef1', 'walk-d1b815bb7c5853',
+  'walk-d1ffd1988b5ce3', 'walk-d2336b6224ead2', 'walk-d2951858e781be', 'walk-d31febd6264b2d',
+  'walk-d64ba5cfbe2e6a', 'walk-d8d41eaf49753b', 'walk-d909633dc49369', 'walk-d97446349b901e',
+  'walk-d98b26e79e743b', 'walk-da2d3e8c2274d8', 'walk-da49157ba0e6d0', 'walk-da6b70bb7976cc',
+  'walk-da7f5d74728517', 'walk-dbf849a625f37a', 'walk-dd0ea8e866b1b0', 'walk-dd9c5d17c2db5e',
+  'walk-de3f1f38586000', 'walk-dec8fe321ac315', 'walk-df0957109c61fd', 'walk-df12c28587a620',
+  'walk-df37b31048308e', 'walk-df74d0086f1076', 'walk-dfee814a2c5be3', 'walk-dfeeb75b46fdaf',
+  'walk-e0ba8a2f2a7cf4', 'walk-e1749dee2cd0cd', 'walk-e196b0f23f0dd4', 'walk-e1c319af36358f',
+  'walk-e1fb740e45783c', 'walk-e20d07a88d2034', 'walk-e4f59be9dcde07', 'walk-e526f5e3f6ac4a',
+  'walk-e5714aaf13ecee', 'walk-e6071686297133', 'walk-e61e241b2f3e37', 'walk-e663e645289d85',
+  'walk-e6e46b124194f7', 'walk-e79c1d16f843ef', 'walk-e7dc3b0d7ab576', 'walk-e8e24b0de237a9',
+  'walk-e9022c0de141d0', 'walk-e91a0e0a7c6453', 'walk-ea96a74999385b', 'walk-eab0fde12bded6',
+  'walk-eb208176b6f9af', 'walk-eb56ba9f835948', 'walk-ebba8818346dff', 'walk-ec1820852771c0',
+  'walk-ec7c718f0f6ac2', 'walk-ec9e7c78f50af1', 'walk-eeeb033fd2907b', 'walk-efa8b33690bdc8',
+  'walk-efb4d612bc11b7', 'walk-f1497cfc360905', 'walk-f199211342fbe2', 'walk-f30960e4b8c27b',
+  'walk-f3d4cee9bcdedd', 'walk-f500100c957842', 'walk-f56e44c4153711', 'walk-f69048bac2d169',
+  'walk-f776fae5edd151', 'walk-f8642fa3faaacd', 'walk-f8785799685a6b', 'walk-fa43c7adb75dd6',
+  'walk-fac27f481f49fb', 'walk-fc2a1bdf81f5dc', 'walk-fda0615cfa375d', 'walk-fdf122109d32c9',
+  'walk-fe4a6e10e14360', 'walk-ff15cd2ab4147f',
+]);
+
+export function bindDetours(preserved, pickups, count) {
+  assert.equal(count, detours.size, 'detour count');
+  for (const id of detours) {
+    assert(preserved.delete(id), id);
+    const item = pickups.get(id);
+    assert(!item.aligned && !item.rerouted, id);
+    item.detour = true;
+  }
+}
+
+export function checkDetourProof(id, proof, previous) {
+  assert(detours.has(id), id);
+  const floor = previous.parts[0].floor;
+  for (const record of [previous, proof]) {
+    assert.equal(record.routeId, id, id);
+    assert.equal(record.canDepart, true, id);
+    assert([1, 2].includes(record.links.length) && record.parts.length === record.links.length + 1, id);
+    for (const part of record.parts) {
+      assert(part.reverse === true && part.floor === floor && part.anchors.length >= 2, id);
+    }
+    for (const link of record.links) {
+      assert(link.kind === 'native_transfer' && link.forward === true && typeof link.reverse === 'boolean', id);
+      assert(link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
+    }
+  }
+  for (const end of [0, -1]) {
+    const anchor = previous.parts.at(end).anchors.at(end);
+    assert(anchor && anchor === proof.parts.at(end).anchors.at(end), id);
+  }
+  assert.equal(proof.links.every(link => link.reverse), previous.links.every(link => link.reverse), id);
+}
+
+export function checkDetour(walk, source, {origin, proof, meters}) {
+  const {id, guide, receipt, parts} = walk;
+  assert(detours.has(id) && id === source.id && id === proof.routeId, id);
+  assert(!source.retrace && !source.returnParts?.length && !source.receipt.crossMap, id);
+  assert(source.receipt.gaps.every(g => g.reason === 'native_transfer'), id);
+  assert.equal(origin, source.origin, id);
+  assert.equal(parts.length, proof.parts.length, id);
+  assert.equal(receipt.gaps.length, proof.links.length, id);
+  assert.deepEqual(parts[0].points[0], source.parts[0].points[0], id);
+  assert.deepEqual(parts.at(-1).points.at(-1), source.parts.at(-1).points.at(-1), id);
+  checkUniqueKeys(Object.keys(guide), ['steps', 'labels', 'levels', 'length', 'relief'], id);
+  const spans = proof.parts.map(({floor, anchors}, i) => [
+    floor, anchors.length, guide.steps.filter(step => step[0] === i).length,
+  ]);
+  const cues = guide.steps.filter(step => step.at(-1) === '衔接');
+  assert.equal(cues.length, proof.links.length, id);
+  for (const [i, link] of proof.links.entries()) {
+    const gap = receipt.gaps[i];
+    checkUniqueKeys(Object.keys(gap), ['reason', 'detail'], id);
+    assert.equal(gap.reason, 'native_transfer', id);
+    assert.deepEqual(cues[i].slice(0, 2), [i, parts[i].points.length - 1], id);
+    assert.equal(cues[i][4], gap.detail, id);
+    const start = parts[i].points.at(-1);
+    const [dx, rise, dz] = parts[i + 1].points[0].map((value, axis) => value - start[axis]);
+    assert(Math.abs(link.rise - rise) < .0001, id);
+    if (link.reverse) {
+      assert(Math.abs(rise) <= 1 && Math.hypot(dx, rise, dz) <= 2.5, id);
+    } else {
+      assert(rise <= -.4 && rise >= -4.5 && Math.hypot(dx, dz) <= 2, id);
+      assert.match(gap.detail, /单向/, id);
+    }
+  }
+  return {from: origin, meters, relief: guide.relief, parts: spans, crossMap: false};
+}

@@ -3,6 +3,8 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
+import {bindDetours, checkDetourProof} from './低处绕行.mjs';
+
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const castleFront = 'grace_castle_front';
 const roadOfIniquity = 'grace_altus_plateau_mt_gelmir_road_of_iniquity';
@@ -61,6 +63,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
         pickup.aligned = true;
       }
     }
+    if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours);
     assert.equal(preserved.size, review.preserved, 'preserved pickups');
     for (const key of preserved) {
       const pickup = pickups.get(key);
@@ -71,8 +74,8 @@ export async function reviewPickupSites(current, original, review, pickups) {
   return {...current, sources};
 }
 
-// The reviewed cave crossings are outward only. Elsewhere only the first ascent can change.
-// 已复核的洞窟衔接只允许去程。其他路线只能撤掉第一次上跳的返程许可。
+// Keep outward-only caves distinct from separately surveyed ladders and lifts.
+// 单向洞窟与另行复核返程的梯子和升降机须分别核对。
 const crossings = new Set([
   'grace_scadu_altus_main_recluses_river_downstream', 'grace_altus_plateau_main_seethewater_cave',
   'grace_caelid_dragonbarrow_cave', 'grace_limgrave_weeping_peninsula_tombsward_cave',
@@ -80,6 +83,7 @@ const crossings = new Set([
 ]);
 
 export function checkPickupChange(id, proof, previous, pickup, caves) {
+  if (pickup?.detour) return checkDetourProof(id, proof, previous);
   const expected = {...previous, digest: proof.digest};
   if (isDeepStrictEqual(proof, expected)) return;
   assert.equal(pickup?.preserved, true, id);
@@ -88,6 +92,25 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     assert(previous.links.every(link => link.forward && ['native_transfer', 'stone_steps'].includes(link.kind)), id);
     assert.deepEqual(proof, {...expected, links: previous.links.map(link => ({...link, reverse: false}))}, id);
     pickup.cave = true;
+    return;
+  }
+  const rides = previous.links.filter(link => ['event_lift', 'paired_lift', 'ladder'].includes(link.kind));
+  if (rides.length) {
+    assert(previous.parts.every(p => p.reverse && p.floor === previous.parts[0].floor), id);
+    const links = previous.links.map(link => {
+      if (rides.includes(link)) {
+        assert(link.forward && !link.reverse && !Object.hasOwn(link, 'offsetY'), id);
+        assert(link.meters === 0 && Math.abs(link.rise) > 2, id);
+        return {...link, reverse: true};
+      }
+      assert(link.kind === 'map_edge' && link.forward && link.reverse, id);
+      return link;
+    });
+    assert.deepEqual(proof, {...expected, links}, id);
+    if (rides.some(link => link.kind === 'ladder')) {
+      const kinds = previous.links.map(link => link.kind);
+      if (!kinds.every(kind => kind === 'ladder')) assert.deepEqual(kinds, ['ladder', 'event_lift'], id);
+    } else pickup.returnRide = true;
     return;
   }
   const [ascent, ...rest] = previous.links;
@@ -102,11 +125,19 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review) {
   const evidence = new Map();
-  const ascents = [], caves = [];
-  for (const [key, {origin, proof, preserved, outbound, cave}] of pickups) {
+  const ascents = [], caves = [], rides = [], climbs = [];
+  for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
       assert(preserved && !outbound && proof.links.every(link => link.reverse === false), key);
       caves.push(key);
+    }
+    if (returnRide) rides.push(key);
+    if (proof?.links.some(link => link.kind === 'ladder' && link.reverse)) {
+      assert(proof.canDepart && proof.parts.every(p => p.reverse && p.floor === proof.parts[0].floor), key);
+      assert(proof.links.every(link => link.forward && link.reverse && link.meters === 0
+        && !Object.hasOwn(link, 'offsetY') && Math.abs(link.rise) > 2
+        && ['ladder', 'event_lift', 'paired_lift'].includes(link.kind)), key);
+      climbs.push(key);
     }
     if (outbound) {
       assert(preserved && proof.links[0].reverse === false, key);
@@ -122,6 +153,17 @@ export async function verifyPickupProofs(pickups, originals, review) {
       assert(proof.links.every(link => link.forward === true), key);
     }
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
+  }
+  assert.equal(climbs.length, review.returnClimbs ?? 0, 'ladder returns');
+  if (climbs.length) {
+    assert.equal(await hash(climbs.sort()), 'f148b3b620fde7342708f3362f68e9d869b1658af95ed65ce3ee5fc5cb292e7f',
+      'surveyed ladder return roster');
+    for (const id of climbs) pickups.get(id).returnClimb = true;
+  }
+  assert.equal(rides.length, review.returnRides ?? 0, 'lift returns');
+  if (rides.length) {
+    assert.equal(await hash(rides.sort()), '8486067fc74bac977cdef03a3d117094ae086e63d56f8fb28db443eaafb86fc5',
+      'surveyed lift return roster');
   }
   assert.equal(ascents.length, review.outbound ?? 0, 'outbound ascents');
   if (ascents.length) {
@@ -198,7 +240,7 @@ function checkSeam(walk, source, proof) {
   }
 }
 
-export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted, aligned}) {
+export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted, aligned, returnClimb = false}) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(source.origin, origin, id);
   assert(!receipt.crossMap && !source.returnParts?.length, id);
@@ -275,7 +317,7 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
       // 原生梯子仅改变取物地点的通行资格，沿路坐标和提示须逐项保留。
       const {entity, registration, up, scene} = prior.ladder;
       assert.equal(parts.length, 2, id);
-      assert(Number.isSafeInteger(entity) && entity > 0 && link.reverse === false, id);
+      assert(Number.isSafeInteger(entity) && entity > 0 && link.reverse === returnClimb, id);
       assert(registration.length === 4 && registration.every(Number.isSafeInteger), id);
       assert.equal(up, link.rise > 0, id);
       assert(link.rise !== 0 && Math.abs(Math.hypot(delta[0], delta[2]) - 1) < .0001, id);
