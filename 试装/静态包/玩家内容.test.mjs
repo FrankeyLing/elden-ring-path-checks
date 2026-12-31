@@ -2943,3 +2943,20 @@ test('The return passes below the pipe opening / 从弃置恶兆的底层返程�
     assert.throws(() => checkSewerReturnSteps(copy), assert.AssertionError);
   }
 });
+
+test('Check each exit seam independently / 留水洞窟两条出口各自核对地块边界', () => {
+  const link = {kind: 'map_edge', forward: true, reverse: false, meters: 0, rise: 0};
+  const seam = [[9984.0073, 237.56, 10517.3038], [9983.9948, 237.56, 10517.403]];
+  const id = 'grace-0c1774f7bf6f37', text = '沿路往西走到两段路面的交界处。';
+  checkPassageStep(id, 2, link, text, ...seam);
+  assert.throws(() => checkPassageStep(id, 2, {...link, reverse: true}, text, ...seam));
+  assert.throws(() => checkPassageStep(id, 2, link, text, ...seam.toReversed()));
+  assert.throws(() => checkPassageStep('grace-b2f1dd5b92d474', 2, link, text, ...seam));
+  const up = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: 2.9324};
+  const jump = [[26.249, 230.9493, -50.679], [20.792, 233.8817, -44.594]];
+  const cue = '先往北偏西跳约 2.6 米，再向西北跳约 1.3 米。站稳后往北偏西跳约 2.3 米。';
+  checkPassageStep(id, 0, up, cue, ...jump);
+  assert.throws(() => checkPassageStep(id, 0, up, '骑马二段跳。' + cue, ...jump));
+  assert.throws(() => checkPassageStep(id, 0, up, cue, ...jump.toReversed()));
+  assert.throws(() => checkPassageStep('m31_04_00_00', 0, up, cue, ...jump));
+});

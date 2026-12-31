@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {bypasses} from './王城外围跨步.mjs';
 import {measuredDescents, originalDescents} from './实测跳落.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
@@ -557,6 +558,98 @@ for (const id of [
 
 const outboundCount = ledgeJumps.size;
 for (const id of pairedLedges.keys()) ledgeJumps.add(id);
+// The descent uses a separate rock beside the one-way edge. The two terrain records cannot trade anchors.
+// 下行路线经原单向边旁的岩石绕行，两份地形记录的起落点不可互换。
+const westStone = {
+  origin: 'grace_scadu_altus_main_scadu_altus_west',
+  from: [12279.776, 386.3956, 11620.806], middle: [12281.1577, 386.2183687, 11619.95525],
+  to: [12281.049, 385.0638, 11618.0108],
+  detail: '向东偏南跳约 1.6 米，落到稍低的踏石上。站稳后向南跳约 1.9 米，落到下方约 1.2 米的岩坡。',
+  cue: '返程时从岩坡向北跳上踏石，再向西偏北跳回上方岩沿。',
+};
+const westBypasses = new Map();
+for (const id of [
+  'walk-57ea45b3a2afe6', 'walk-a55c765c3d4737', 'walk-d0916e5aae4d37',
+  'walk-d918138436dd42', 'walk-e13ac0d7c3c64c',
+]) westBypasses.set(id, {
+  ...westStone, tile: 'm61_47_45_00', terrain: '3ee4f19b8283dc7dc42894669ecd61ebe925b856a78ac9b48332f61b60432775',
+  anchors: ['b3205af595be112dbe3b72c6', '83aed83557958bfa7859ee50'],
+});
+for (const id of [
+  'walk-404cf88e84c7cb', 'walk-4ede0b579be7db', 'walk-632a48e5302eb8',
+  'walk-fc735e94eeaaf5',
+]) westBypasses.set(id, {
+  ...westStone, tile: 'm61_47_45_10', terrain: '16afc7a92e1ab231495f3347c4d70852917692e9b61abee26200bed85fb372d0',
+  anchors: ['28eebfb30538e0a8e1e76356', '377a8c58d1e4d6c9a0b955f5'],
+});
+
+// The old steps and new bypass must belong to the same terrain even where their coordinates coincide.
+// 即使坐标重合，原去程与踏石返程也必须取自同一份地形。
+const westDescents = new Map([
+  ['m61_47_45_00', ['cd5277d18bf11fa4e1ab72bb', '20be5efa6c889a22326d3167']],
+  ['m61_47_45_10', ['bf99bd8d03437937be01f7ab', '44e8ef3e63b32563533d7567']],
+]);
+
+const westHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+export function checkWestReturns(restrictions) {
+  const {oneWay, returnVia, sharedPaths} = restrictions;
+  const {keys, paths} = sharedPaths[westStone.origin];
+  assert.equal(keys.length, 155);
+  assert.equal(westHash({keys, paths}), 'f18a528354c9e4147444adddaea8b6e688b374f5ae1b4fbb049d14e8d41c5850',
+    'west shared walks');
+  const remaining = {...returnVia}, turns = [];
+  for (const key of keys) {
+    for (const rule of ['gates', 'thresholds', 'terrain', 'returns']) assert(!Object.hasOwn(restrictions[rule], key), key);
+    const via = remaining[key];
+    assert.equal(oneWay.includes(key), Boolean(via), key);
+    if (!via) continue;
+    assert(!westBypasses.has(key) && via.length === 1 && westBypasses.has(via[0]), key);
+    turns.push([key, via]);
+    delete remaining[key];
+  }
+  assert.equal(turns.length, 66);
+  assert.equal(westHash(turns), '0e15c51d2b7446fdc0766f15c69c55bca9241f4b62201c0607054352dc1b1b06',
+    'west return directions');
+  return {...restrictions, returnVia: remaining};
+}
+
+export function checkWestJunction(tail, branch) {
+  const {routeId: id, parts, links} = tail, bypass = westBypasses.get(branch.routeId);
+  assert(bypass && tail.canDepart && branch.canDepart, id);
+  assert([1, 2].includes(links.length) && parts.length === links.length + 1, id);
+  assert.equal(branch.parts.length, 2, id);
+  assert([...parts, ...branch.parts].every(p => p.floor === 'm61' && p.reverse === true), id);
+  assert.deepEqual([parts[0].anchors.at(-1), parts[1].anchors[0]], westDescents.get(bypass.tile), id);
+  assert.deepEqual([branch.parts[0].anchors.at(-1), branch.parts[1].anchors[0]], bypass.anchors, id);
+  assert.deepEqual(links[0], {kind: 'native_transfer', rise: -.9885, forward: true, reverse: false, meters: 0}, id);
+  if (links.length === 2) {
+    assert.deepEqual(links[1], {kind: 'native_transfer', rise: -.7845, forward: true, reverse: true, meters: 0}, id);
+  }
+  assert.deepEqual(branch.links, [{kind: 'stone_steps', rise: -1.3318, forward: true, reverse: true, meters: 0}], id);
+  // A turn must be possible below the one-way descent. Sharing the grace or upper approach is insufficient.
+  // 取物后须在单向落差下方接上回程，同处赐福或共用上方来路都不能算作岔口。
+  const path = new Set(branch.parts[1].anchors.filter(Boolean));
+  assert(parts.slice(1).some(p => p.anchors.some(a => path.has(a))), id);
+}
+
+export function verifyWestJunctions(pickups, restrictions) {
+  if (![...westBypasses.keys()].some(id => pickups.get(id)?.detour)) return;
+  checkWestReturns(restrictions);
+  const helpers = new Set();
+  for (const key of restrictions.sharedPaths[westStone.origin].keys) {
+    const via = restrictions.returnVia[key];
+    if (!via) continue;
+    const tail = pickups.get(key), branch = pickups.get(via[0]);
+    assert(tail.preserved && branch.detour, key);
+    assert.equal(tail.origin, westStone.origin, key);
+    assert.equal(branch.origin, westStone.origin, key);
+    checkWestJunction(tail.proof, branch.proof);
+    helpers.add(via[0]);
+  }
+  assert.deepEqual(helpers, new Set(westBypasses.keys()));
+}
+
 const stoneClimbs = new Map();
 for (const id of [
   'walk-04b834a983791f', 'walk-0bcaa0f15ef6f9', 'walk-149d12e09a2938', 'walk-175d3babad81dc',
@@ -751,7 +844,7 @@ function checkSluiceTrack(walk, source, cues) {
 }
 
 function isLedge(id) {
-  return stoneClimbs.has(id) || ledgeJumps.has(id) || descents.has(id) || measuredDescents.has(id);
+  return westBypasses.has(id) || stoneClimbs.has(id) || ledgeJumps.has(id) || descents.has(id) || measuredDescents.has(id);
 }
 
 export function bindDetours(preserved, pickups, count, slopes = 0) {
@@ -759,6 +852,11 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
   const approved = older ? adjoining : chains;
   const roster = count === detours.size ? detours : new Set([...detours, ...approved.keys()]);
   const latest = detours.size + chains.size + ledgeJumps.size + descents.size + measuredDescents.size;
+  const west = count === latest + sluices.size + stoneClimbs.size + westBypasses.size;
+  if (west) {
+    for (const id of westBypasses.keys()) roster.add(id);
+    count -= westBypasses.size;
+  }
   const climbs = count === latest + sluices.size + stoneClimbs.size;
   if (climbs) for (const id of stoneClimbs.keys()) roster.add(id);
   const forge = climbs || count === latest + sluices.size;
@@ -780,7 +878,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
     for (const id of ledgeJumps) if (!addedLedges.has(id) && !pairedLedges.has(id)) roster.add(id);
     if (ledgeCount > charoCount) for (const id of plateauLedges) roster.add(id);
   }
-  assert.equal(count, roster.size, 'detour count');
+  assert.equal(count + (west ? westBypasses.size : 0), roster.size, 'detour count');
   if (slopes) {
     assert.equal(slopes, caveSlopes.size);
     for (const id of caveSlopes) {
@@ -887,7 +985,15 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
   if (isLedge(id)) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
     assert.equal(previous.links[0].reverse, pairedLedges.has(id) || descents.has(id) || measuredDescents.get(id)?.priorReverse === true, id);
-    assert.equal(proof.links[0].reverse, caveSlope || pairedLedges.has(id), id);
+    assert.equal(proof.links[0].reverse, caveSlope || pairedLedges.has(id) || westBypasses.has(id), id);
+    const west = westBypasses.get(id);
+    if (west) {
+      assert(!returnStep && !caveSlope, id);
+      assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: -.9885, forward: true, reverse: false, meters: 0}], id);
+      assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -1.3318, forward: true, reverse: true, meters: 0}], id);
+      assert.deepEqual(proof.parts.map(p => p.floor), ['m61', 'm61'], id);
+      assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]], west.anchors, id);
+    }
   }
   const floor = previous.parts[0].floor;
   for (const record of [previous, proof]) {
@@ -914,7 +1020,7 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     assert(previous.links.some(link => !link.reverse), id);
     checkStep(id, proof);
   } else {
-    assert.equal(proof.links.every(link => link.reverse), caveSlope ||
+    assert.equal(proof.links.every(link => link.reverse), caveSlope || westBypasses.has(id) ||
       (!descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
@@ -977,8 +1083,15 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
           assert.deepEqual([edge, opposite, digest], [descent.edge, descent.opposite, descent.terrain], id);
         }
       }
-      const landing = descent ?? pairedLedges.get(id) ?? addedLedges.get(id);
-      assert.equal(link.reverse, paired, id);
+      const west = westBypasses.get(id);
+      const landing = west ?? descent ?? pairedLedges.get(id) ?? addedLedges.get(id);
+      assert.equal(link.reverse, paired || Boolean(west), id);
+      if (west) {
+        const {edge, opposite, fromFace, toFace, digest} = source.receipt.gaps[0].transition;
+        assert.equal(origin, west.origin, id);
+        assert.deepEqual([edge, opposite, fromFace, toFace, digest], [65968, 65970, 12891, 5647, west.terrain], id);
+        assert(!returnStep && !caveSlope && link.rise === -1.3318, id);
+      }
       if (stoneClimbs.has(id)) {
         const {edge, opposite, fromFace, toFace, digest} = source.receipt.gaps[0].transition;
         assert.equal(origin, landing.origin, id);

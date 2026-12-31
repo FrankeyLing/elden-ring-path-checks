@@ -283,6 +283,15 @@ const viaductMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.110': {
+    ...viaductMeasurements,
+    jumps: new Set([...viaductMeasurements.jumps, 'grace-0c1774f7bf6f37', 'grace-b2f1dd5b92d474']),
+    catalog: 'ca904c0f96d2e8deb480d8bf33cd116f87e4423121137f296e2f2b2d3c05ef33',
+    registry: '67b56c18bee0d254aad1ec963cd8754622dcc4d282c08f8400d26edd0956ba75',
+    shifts: [129, '07ba0b883d554132499448e96e65546544526829996c5ab4468aeef9d49a0480'],
+    traces: [409, '1b0e98dfc0db14251ea4cd0e047597670635db7f04c27df24f10d583b089cfd9'],
+    passages: [409, 'c9a200535e5c7ea4faf030d6729173eee8ab128369d13a8c242b426eff50667f'],
+  },
   '1.0.0-alpha.109': {
     ...viaductMeasurements,
     catalog: 'b50031fe4a45f80dbb308e9111d232cc0a62185cf2ba0630b6bed1e4a83a8f7c',

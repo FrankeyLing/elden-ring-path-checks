@@ -15,12 +15,13 @@ import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
+import {checkMeasuredFloor} from './实测站位.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange, checkStopTrace, checkStairTrace} from './取物步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs';
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
 import {checkMalikethEncounter} from './黑剑.mjs';
-import {checkCharoReturns, checkDetour, checkSluiceReturns} from './低处绕行.mjs';
+import {checkCharoReturns, checkDetour, checkSluiceReturns, checkWestReturns} from './低处绕行.mjs';
 import {checkGroundTrace} from './共用山坡.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
@@ -1572,7 +1573,24 @@ const steppingStoneSurvey = {
   },
 };
 
+const stillwaterSurvey = {
+  ...steppingStoneSurvey, tool: '1.0.0-alpha.108', elevations: 2993,
+  notices: [187, '3663a8613b6864604d91194137c2b3ff569d1a7a4d7ddc9c9f4a1301eda3721a'],
+  restrictions: 'f711baf203986331aaefdae0ac811a47013dd1a699e1a5577a96e9c3456696b2',
+  pickups: {
+    ...steppingStoneSurvey.pickups, sites: 5079, routes: 4901, preserved: 2599, underground: 150,
+    detours: 1340, returnClimbs: 440, measuredFloors: 75,
+    bindings: '353f35789641e4fa7d0fa4c9b3198548e9b1bba1b355bc4d18df4dd4c71523b1',
+    evidence: 'ae24ae6be4ab12d5f8b5dd3b67f060aea19026708d70221a459929527470ab75',
+  },
+  verify(book) {
+    steppingStoneSurvey.verify({...book, restrictions: checkWestReturns(book.restrictions)});
+    checkStillwaterDirections(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.110': stillwaterSurvey,
   '1.0.0-alpha.109': steppingStoneSurvey,
   '1.0.0-alpha.108': windmillSurvey,
   '1.0.0-alpha.107': viaductSurvey,
@@ -2245,7 +2263,30 @@ const charoDescent = 'grace-8995290d8aae1c';
 const rootCrossing = 'grace-b67031dd032c0a';
 const viaductDescent = 'grace-6849066c297629';
 const rauhDescent = 'grace-aefc08432eeb6a';
+// Both exits use four jumps and two steps, then cross different outdoor seams.
+// 两条路线都经过四次跳跃和两段短步，出洞后会经过不同的地块边界。
+const stillwaterCave = 'grace_liurnia_of_the_lakes_main_stillwater_cave';
+const stillwaterExits = new Map([
+  ['grace-0c1774f7bf6f37', {
+    to: 'grace_liurnia_of_the_lakes_main_laskyar_ruins', entry: 'grace-bf920dda0a850f',
+    meters: 632, relief: 11, count: 23, seam: [-125, 0, 992], heading: /往西走.*交界处/,
+  }],
+  ['grace-b2f1dd5b92d474', {
+    to: 'grace_liurnia_of_the_lakes_main_liurnia_highway_south', entry: 'grace-e2cf17f79b6717',
+    meters: 665, relief: 71, count: 27, seam: [455, -34, 377], heading: /往北走.*交界处/,
+  }],
+]);
+
 const movements = new Map([
+  ...Array.from(stillwaterExits, ([id, {seam, heading}]) => [id, {
+    floors: ['m31_04_00_00', 'm31_04_00_00', 'm60_39_40_00', 'm60'],
+    continuousRelief: true, sill: 1, verifyGuide: checkStillwaterSteps,
+    steps: [
+      ['stone_steps', [-54570, 29324, 60850], /北偏西跳约 2\.6 米.*西北跳约 1\.3 米.*北偏西跳约 2\.3 米/],
+      ['map_edge', [-757, 204, 6], /往西北走到洞口.*石拱/, null, [10112, 0, 10368]],
+      ['map_edge', seam, heading],
+    ],
+  }]),
   [viaductDescent, {
     floor: 'm61', continuousRelief: true, verifyGuide: checkViaductSteps,
     steps: [
@@ -3659,6 +3700,38 @@ export function checkViaductDirection({routes, pairs, notices, restrictions, way
   assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
 }
 
+export function checkStillwaterDirections({pairs, routes, notices, restrictions}) {
+  for (const [id, {to, entry, meters, relief}] of stillwaterExits) {
+    assert.equal(pairs[stillwaterCave]?.[to], id);
+    assert.equal(pairs[to]?.[stillwaterCave], entry);
+    assert.deepEqual(routes[id], [stillwaterCave, to, meters, relief]);
+    assert.deepEqual(routes[entry].slice(0, 2), [to, stillwaterCave]);
+    assert(!Object.hasOwn(restrictions.gates, id));
+    assert(!Object.hasOwn(restrictions.returns, id));
+    assert.match(notices[id], /跳四次.*站稳.*岩壁.*尚未实走.*联机.*雾墙/);
+  }
+}
+
+export function checkStillwaterSteps(walk) {
+  const {id, origin, guide, parts, receipt} = walk;
+  const {meters, count, relief} = stillwaterExits.get(id);
+  const [climb, door] = checkTransferSteps(walk, meters, count, [1, 3, 11]);
+  assert.equal(origin, stillwaterCave, id);
+  assert.equal(guide.relief, relief, id);
+  assert.equal(climb[3], '分四次跳上洞口石沿', id);
+  assert.match(climb[4], movements.get(id).steps[0][2], id);
+  assert.match(climb[5], /往西跳约 2\.3 米.*向南略偏.*往北收回.*向北偏西挪一步.*向北走/, id);
+  assert.match(climb[6], /岩壁.*无法站稳.*退回洞内/, id);
+  assert.match(door[5], /联机.*雾墙.*结束多人联机/, id);
+  assert.deepEqual(parts[0].points.at(-1), [26.249, 230.9493, -50.679], id);
+  assert.deepEqual(parts[1].points[0], [20.792, 233.8817, -44.594], id);
+  assert.deepEqual(receipt.gaps[0].footholds, [
+    [24.935, 231.46238541110344, -48.385000000000005], [23.945, 231.6482112034267, -47.575],
+    [23.18, 232.51847656075103, -45.415], [20.919999999999998, 233.7460657850219, -45.5],
+    [20.83, 233.80818797696514, -45.215], parts[1].points[0],
+  ], id);
+}
+
 export function checkViaductSteps(walk) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(id, viaductDescent);
@@ -4321,6 +4394,12 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
   // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
+  if (pickup?.measuredFloor) {
+    fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
+    fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
+    checkSpans(value, checkMeasuredFloor(value, source, pickup), frames);
+    return {measuredFloors: 1};
+  }
   if (pickup?.priorOrigin) {
     // A single uninterrupted walk replaces the old sequence of drops.
     // 原先连续落下的分段路线改为一段连续地面，按对应的两种格式分别核对。
@@ -5641,6 +5720,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
       ...(pickups.liftStops && {liftStops: pickups.liftStops}),
       ...(pickups.stairDescents && {stairDescents: pickups.stairDescents}),
       ...(pickups.detours && {detours: pickups.detours}),
+      ...(pickups.measuredFloors && {measuredFloors: pickups.measuredFloors}),
       ...(pickups.groundApproaches && {groundApproaches: pickups.groundApproaches}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
   }
@@ -5768,7 +5848,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.stairDescent || pickup.priorOrigin) {
+        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.stairDescent || pickup.measuredFloor || pickup.priorOrigin) {
           checkPickupChange(id, proof, old[id], pickup, review?.caves);
         }
       }

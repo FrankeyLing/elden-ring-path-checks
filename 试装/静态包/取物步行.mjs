@@ -4,9 +4,10 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
+import {bindMeasuredFloors, checkFloorProof} from './实测站位.mjs';
 import {bindBranches, checkBranchProof} from './城墙取物.mjs';
 import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
-import {bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding} from './低处绕行.mjs';
+import {bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding, verifyWestJunctions} from './低处绕行.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const fogRift = 'grace_shadow_realm_fog_rift_catacombs';
@@ -88,6 +89,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
     if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches, review.passageTurns);
     if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours, review.caveSlopes);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
+    if (review.measuredFloors) bindMeasuredFloors(preserved, pickups, review.measuredFloors);
     if (review.liftStops) bindLiftStops(preserved, pickups, review.liftStops);
     if (review.returnSeams) {
       assert.equal(review.returnSeams, bridgeMeters.size);
@@ -396,6 +398,7 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup && battlePassages.has(id)) return checkBattlePassage(id, proof, previous, pickup);
   if (pickup?.origin === 'grace_belurat_tower_settlement' && previous.links[1]?.kind === 'switch_door')
     return checkWell(id, proof, previous, pickup);
+  if (pickup?.measuredFloor) return checkFloorProof(id, proof, previous);
   if (pickup?.stairDescent) return checkStairProof(id, proof, previous, pickup);
   if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
@@ -600,6 +603,40 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       assert(proof.links.every(link => link.forward && link.reverse && link.meters === 0
         && !Object.hasOwn(link, 'offsetY') && Math.abs(link.rise) > 2
         && ['ladder', 'event_lift', 'paired_lift'].includes(link.kind)), key);
+      if (origin === 'grace_limgrave_main_fort_haight_west') {
+        // Both versions use this tower. Verify their separate pairs of floor anchors.
+        // 两期路线都要登上要塞塔楼，梯脚和梯顶须分别对应各期地面。
+        const fort = {
+          'walk-6d6f7a7da5ccf4': ['intact', 'c8a525d122f402b1f5509c65', '8aabc943d17872f42c5501df'],
+          'walk-b604e2ebfcc98a': ['crater', 'c041a825e502510e15bf27ee', '5978b95c2f721260c76ab1d6'],
+        };
+        assert.deepEqual(proof.links, [{kind: 'ladder', forward: true, reverse: true, meters: 0, rise: 18.8926}], key);
+        assert.deepEqual(proof.parts.map(p => p.floor), ['m60', 'm60'], key);
+        assert.deepEqual([restrictions.terrain[key], proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]], fort[key], key);
+        assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+        assert(!restrictions.gates[key] && !restrictions.thresholds[key], key);
+      }
+      if (origin === 'grace_castle_ensis_checkpoint') {
+        // Only the two lower approaches cross the checkpoint gate. Pair each with its own terrain.
+        // 两条低处路线穿过检查站铁门。每条路线都须核对当期的梯脚和梯顶。
+        const ends = new Map([
+          ['5e61ea22a37e7734303019cf', ['509e82cc8c85e8ebe11d1a21', -10.868, true]],
+          ['b654fce3b6eae4ce7ea16c94', ['8321f448f82f9ce6e3b71705', -10.868, true]],
+          ['fe59eac485b85d9be220cc1a', ['5b0c9c9eb516d1e469d2375f', 7.9673, true]],
+          ['1ba339cf0bbbfbfbc24d3c50', ['7fc81f55100d70efae17367c', 7.9673, true]],
+          ['2b5d81e7ddc7ad257384866d', ['c8a1022c4052c7807d635f8e', 12.0169, false]],
+          ['32bfca142a3a703358b935df', ['c247b4cbc0877ee1144380f6', 12.0169, false]],
+        ]);
+        const start = proof.parts[0].anchors.at(-1);
+        assert(ends.has(start), key);
+        const [end, rise, guarded] = ends.get(start);
+        assert.equal(proof.parts[1].anchors[0], end, key);
+        assert.deepEqual(proof.parts.map(p => p.floor), ['m61', 'm61'], key);
+        assert.deepEqual(proof.links, [{kind: 'ladder', forward: true, reverse: true, meters: 0, rise}], key);
+        assert.deepEqual(restrictions.gates[key], guarded ? ['flag:2047448500'] : undefined, key);
+        assert(!restrictions.terrain[key] && !restrictions.thresholds[key] && !restrictions.oneWay.includes(key), key);
+        assert(!restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+      }
       climbs.push(key);
     }
     if (outbound) {
@@ -610,6 +647,11 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       assert(!preserved && !restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key], key);
       assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
       assert(!restrictions.returns[key], key);
+    }
+    if (pickups.get(key).measuredFloor) {
+      assert(!preserved && !proof.canDepart && restrictions.oneWay.includes(key), key);
+      assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
+      assert(!restrictions.returns[key] && !restrictions.returnVia?.[key], key);
     }
     const reference = originals.get(key);
     assert.equal(reference?.origin, pickups.get(key).priorOrigin ?? origin, key);
@@ -622,6 +664,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     }
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
   }
+  verifyWestJunctions(pickups, restrictions);
   if (review.platformSequences) {
     const stamps = {
       85: 'efb9214ab4c934d9ad07ed6540350db0c7fea0eaceb979e916dcb11873251765',
@@ -658,6 +701,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       [344, '3060f6a6e42d805364244ea171804981dc2c6c2af01421469284d90c7dc40f53'],
       [390, '75e8d27bcb60989752580c2012aebc032a93688e3b4a8c909404e82138779f51'],
       [392, '5843e901a44dc7322d57f22016ea39953b81c03b81871c17d2f5160de3420f20'],
+      [440, '9d3601a8eb2a66741f56fa9d7724f4927cb1c4464faf34f5acc28ac7652bb5d1'],
     ]).get(climbs.length);
     assert.equal(await hash(climbs.sort()), roster, 'surveyed ladder return roster');
     for (const id of climbs) pickups.get(id).returnClimb = true;
@@ -904,7 +948,7 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
       assert(ladderDescents.has(origin) && parts.length === 2 && link.reverse === returnClimb, id);
       if (returnClimb) {
         assert(!source.receipt.trigger && !source.receipt.crossMap, id);
-        assert(['grace_altus_plateau_main_shaded_castle_inner_gate',
+        assert(['grace_altus_plateau_main_shaded_castle_inner_gate', 'grace_castle_ensis_checkpoint',
           'grace_liurnia_of_the_lakes_main_black_knife_catacombs',
           'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside'].includes(origin), id);
       }

@@ -5,10 +5,36 @@ from unittest import TestCase, main
 from unittest.mock import patch
 
 from scripts import surveyed_pickups as pickups
+from scripts.connection_proofs import ladder_tile
 from scripts.snapshot_reader import content_digest
 
 
 class JoinedSteps(TestCase):
+    def test_tower_ladder_requires_the_matching_terrain_and_registration(self):
+        # The tower retains both mesh names after impact, but not the original event file.
+        # 陨石坠落后，塔楼上下两处地面的名称仍然相同，事件文件却换了。
+        mesh = 'n60_46_36_00_463600.hkx'
+        parts = [dict(faces=[[mesh, i]]) for i in (3229, 3197)]
+        sources = {
+            'm60_45_36_10.json.gz': '2d6fa1d36f73cafcd695e45b0be492a9d4fa097830b0981b49ee93fa0f116f6c',
+            'm60_46_36_10.json.gz': 'b4ef34854cf64d5a804f38980d1204ac095fda67025de37fe5a2aafea9f97b14',
+        }
+        ladder = dict(scene='m60_46_36_10', part='AEG030_902_2001', entity=1046361580, model='AEG030_902',
+                      registration=[1046362203, 0, 46360580, 46360851], up=True)
+        certificate = '5fc92440a0a7047581ff6e4c8c1d0a7ac99866dd4c431c1293a7ccbf472d8811'
+        gap = dict(ladder=ladder, returnClimb=[{}, certificate])
+        receipt = dict(map='m60_45_36_10', variant=True, gaps=[gap])
+        route = dict(id='walk-b604e2ebfcc98a', receipt=receipt, parts=parts, sources=sources)
+        self.assertEqual(ladder_tile(route, 0), ladder['scene'])
+        for change in [{'sources': {}}, {'parts': parts[::-1]}, {'id': 'walk-6d6f7a7da5ccf4'},
+                       {'receipt': receipt | {'variant': False}},
+                       {'receipt': receipt | {'gaps': [gap | {'returnClimb': []}]}},
+                       {'receipt': receipt | {'gaps': [gap | {'returnClimb': [certificate]}]}},
+                       {'receipt': receipt | {'gaps': [gap | {'returnClimb': [{}, '0' * 64]}]}},
+                       {'receipt': receipt | {'gaps': [gap | {'ladder': ladder | {'scene': 'm60_46_36_00'}}]}}]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'changed ladder scene'):
+                ladder_tile(route | change, 0)
+
     def test_intermediate_ledge_requires_two_independent_downward_steps(self):
         tile = 'm31_00_00_00'
         a, via, b = [0, 8, 0], [3, 4, 0], [6, 0, 0]
