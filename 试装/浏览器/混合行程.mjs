@@ -173,6 +173,8 @@ function overviewTrips(version) {
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
+    if (hasMixedRoutes(version, 99) && trip.to === dense[1].to)
+      return {...trip, outward: [21, 2], drawing: {spans: 97, points: 3014, rows: [3, 17]}};
     // Bonny Gaol now connects directly to the village. Only three written legs remain.
     // 波尼监牢可直接步行到波尼村，全程剩三段文字指引。
     if (hasMixedRoutes(version, 59) && trip.to === dense[1].to)
@@ -680,13 +682,26 @@ export async function checkOverviews(open, url, version, webDigest) {
             assert.equal(await lift.getAttribute('data-from'), 'grace_shadow_keep_main_gate');
             assert.equal(await lift.getAttribute('data-to'), 'grace_scadu_altus_highroad_cross');
             assert.equal(await block.locator('.passage-condition').filter({hasText: /正门已打开.*升降机已启用/}).count(), 1);
-            if (measured) {
+            if (hasMixedRoutes(version, 99)) {
+              // Check the whole detour, including the entrance and exit of Rivermouth Cave.
+              // 核对整段绕行，尤其是进出河尾洞窟的方向。
+              const corridor = ['grace_scadu_altus_highroad_cross', 'grace_scadu_altus_moorth_ruins',
+                'grace_rauh_ancient_ruins_base', 'grace_land_of_the_tower_rauh_base_temple_town_ruins',
+                'grace_shadow_realm_rivermouth_cave', 'grace_gravesite_plain_main_ellac_river_cave'];
+              for (const [offset, from] of corridor.slice(0, -1).entries()) {
+                const walk = block.locator('li[data-leg="' + (9 + offset) + '"] [data-action="travel-walk"]');
+                assert.equal(await walk.getAttribute('data-from'), from);
+                assert.equal(await walk.getAttribute('data-to'), corridor[offset + 1]);
+              }
+            } else if (measured) {
               const door = block.locator('li[data-leg="11"] [data-action="travel-walk"]');
               assert.equal(await door.getAttribute('data-from'), 'grace_castle_lord_chamber');
               assert.equal(await door.getAttribute('data-to'), 'grace_castle_ensis_checkpoint');
             } else await checkEnds(page, block, 11, '城主房间东侧的过道口', '恩希斯城门外的岔路');
             await checkEnds(page, block, 3, measured ? '教区大道隧道口外的土坡' : '隧道东南侧的土坡', '教区入口东侧的石阶上端');
-            await checkEnds(page, block, 13, measured ? '水潭西侧的岩坡' : '大螃蟹出没的水潭西岸', '水潭西南侧通往洞窟的岩坡');
+            if (!hasMixedRoutes(version, 99)) {
+              await checkEnds(page, block, 13, measured ? '水潭西侧的岩坡' : '大螃蟹出没的水潭西岸', '水潭西南侧通往洞窟的岩坡');
+            }
             await checkEnds(page, block, 17, measured ? '大洞北侧半岛的陡坡上方' : '大洞北侧登上半岛的陡坡下方', '大洞底部最后一跳的落脚处');
           } else {
             await checkEnds(page, block, 8, '幽影城正门升降机上层的门廊', '幽影城正门南侧的上坡尽头');
