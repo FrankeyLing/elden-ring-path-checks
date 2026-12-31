@@ -308,3 +308,51 @@ test('travel and an earlier route with the same part number cannot move the curr
     [route.id, [xy(1), xy(2)]], [route.id, [xy(2), xy(3)]],
   ]);
 });
+
+test('Round a verified pickup once / 完整取物步道在合计里程后取整', () => {
+  const trace = {id: 'walk-water', receipt: {gaps: [{reason: 'paired_lift'}]}, parts: [
+    {points: [[0, 0, 0], [57.046, 0, 0]]},
+    {points: [[1, 36, 0], [108.493, 36, 0]]},
+  ], links: [{rise: 36, meters: 0}], guide: {length: 164, levels: ['下层', '上层'],
+    steps: [[0, 0, 0, '出发'], [0, 1, 0, '上梯'], [1, 0, 1, '离梯'], [1, 1, 1, '到达']],
+    labels: ['起点', '梯下', '梯上', '终点']}};
+  const access = {level: 'walk', routeId: trace.id, meters: 164};
+  const detail = {site: {...site, access}};
+  const section = {ref: {sectionId: 'pickup', routeId: trace.id}, walkingMeters: 164, kind: 'walk'};
+  const plan = {parts: [{trace, section, origin, arrival: site}], meters: 164, share: 'frozen'};
+  const original = structuredClone(plan);
+  for (const variant of [detail, {...detail, shared: plan}]) {
+    const view = pathView(plan, variant);
+    assert.equal(view.plan.meters, 165);
+    assert.equal(view.plan.share, plan.share);
+    assert(Math.abs(view.plan.pickupMeters - 164.539) < 1e-8);
+    assert.equal(view.elevation.meters, view.plan.pickupMeters);
+    const [, enter, leave, finish] = view.elevation.stops;
+    assert.equal(enter.distance, leave.distance);
+    assert.equal(leave.height - enter.height, 36);
+    assert.equal(Math.round(finish.distance), view.plan.meters);
+  }
+  assert.deepEqual(plan, original);
+  // A shortened overview, a different route or a text-only step cannot certify a new length.
+  // 简化的预览线、其他路线和文字步骤都不能替换原里程。
+  for (const change of [
+    part => part.trace.parts[0].points[1][0] = 20,
+
+    part => part.section.ref.routeId = 'another',
+    part => part.section.ref.sectionId = 'approach',
+    part => part.section.kind = 'transition',
+    part => part.trace.receipt.gaps.pop(),
+  ]) {
+    const altered = structuredClone(plan);
+    change(altered.parts[0]);
+    const view = pathView(altered, detail);
+    assert.equal(view.plan.meters, 164);
+    assert.equal(view.plan.pickupMeters, undefined);
+    assert.equal(view.elevation.meters, 164);
+  }
+  for (const level of ['recorded', 'local', 'here']) {
+    const view = pathView(plan, {site: {...site, access: {...access, level}}});
+    assert.equal(view.plan.meters, 164);
+    assert.equal(view.plan.pickupMeters, undefined);
+  }
+});

@@ -90,7 +90,7 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
 
   // Both pickers must agree with the itinerary. A written crossing has no walking distance.
   // 正选终点、反查起点都要与行程一致。文字指引不计入步行里程。
-  function trip(from, to, status, meters, progress) {
+  function trip(from, to, status, meters, progress, guided = status === 'guided') {
     const label = from + ' → ' + to;
     const network = progress ? graph.forCycle(progress) : graph;
     const query = progress ? {...options, facts: {...options.facts, fulfilled: progress}} : options;
@@ -102,7 +102,7 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
       const other = reverse ? from : to;
       assert(reach.complete, label);
       assert.equal(reach.costs.get(other)?.meters, meters, label);
-      assert.equal(reach.guided.has(other), status === 'guided', label);
+      assert.equal(reach.guided.has(other), guided, label);
       assert.equal(reach.conditional.has(other), status === 'locked', label);
       assert(!reach.guidedPreview.has(other), label);
     }
@@ -121,6 +121,28 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
     if (readTraces) await checkClimb(edition, id, from, meters);
   }
 
+  if (hasMixedRoutes(edition.version.programVersion, 122)) {
+    const lake = 'grace_liurnia_of_the_lakes_main_east_gate_bridge_trestle';
+    const mine = 'grace_liurnia_of_the_lakes_main_raya_lucaria_crystal_tunnel';
+    const gates = ['session:crystal-north', 'session:solo-play'];
+    for (const [from, to, id] of [[lake, mine, 'grace-a619a21a02629e'], [mine, lake, 'grace-6d095cb9a2a75a']]) {
+      const missing = gates.filter(key => !fulfilled.has(key));
+      // A complete written route remains in the picker until the measured shortcut opens.
+      // 只要实测路线缺少确认，选点列表就会同时保留可用的分段绕行。
+      const route = missing.length ? trip(from, to, 'locked', undefined, undefined, true) : trip(from, to, 'available', 489);
+      assert.deepEqual(route.gates, missing.length ? missing : gates, id);
+      if (!missing.length) assert.deepEqual(route.legs.map(leg => leg.id), [id]);
+      else assert(route.waypoints.some(stop => stop.directions), id);
+      if (readTraces) {
+        for (const key of gates) {
+          const locked = graph.inspect(from, to, budget, world, new Set(gates.filter(open => open !== key)));
+          assert.equal(locked.state, 'locked', id);
+          assert.deepEqual(locked.gates, [key], id);
+          assert.equal(locked.meters, undefined, id);
+        }
+      }
+    }
+  }
   const guide = (from, to) => trip(from, to, 'guided').waypoints[0];
   if (hasMixedRoutes(edition.version.programVersion, 84)) {
     await checkDragonTemple({edition, book, trip, fulfilled, readTraces});

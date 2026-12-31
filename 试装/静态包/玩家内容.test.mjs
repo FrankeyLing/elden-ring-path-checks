@@ -3,7 +3,7 @@ import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkDrainageReturn,
+  checkDrainageReturn, checkEnsisDescent,
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
@@ -22,6 +22,23 @@ import {
   checkShadedDirection,
   checkCharoDirection,
 } from './玩家内容.mjs';
+
+test('crystal tunnel jumps keep their own mouth and lift direction / 结晶坑道按方向核对起跳与乘梯', () => {
+  const gate = '先确认联机雾墙已经消失。向东走约 2 米，在洞口岩面站稳，再向东跳约 3.5 米。';
+  const call = '升降机离这里约 3 米。平台不在本层时，请先拉动旁边的拉杆。';
+  for (const [id, index, kind, rise, detail, a, b] of [
+    ['grace-a619a21a02629e', 1, 'stone_steps', .038, gate, [9485.6, 243.0993, 12185.8], [-109.4, 243.1373, 26.2]],
+    ['grace-6d095cb9a2a75a', 0, 'event_lift', 36.0469, call, [-88.4382, 207.1648, 26.022], [-97.2382, 243.2117, 26.022]],
+  ]) {
+    const link = {kind, rise, forward: true, reverse: false, meters: 0};
+    checkPassageStep(id, index, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, index, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, index, {...link, meters: 36}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, index, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, index, link, '直接穿过', a, b));
+    assert.throws(() => checkPassageStep(id, index, link, detail, a, [b[0], b[1] + .1, b[2]]));
+  }
+});
 
 test('Preserve the directed drop at Rauh / 断桥只登记向下跳落', () => {
   const id = 'grace-aefc08432eeb6a';
@@ -3209,6 +3226,32 @@ test('往穆斯废墟只准沿东崖逐级跳下，上山仍须骑马并解封',
   const link = {forward: true, reverse: false, meters: 0, kind: 'stone_steps', rise: -29.7851};
   const inspect = gap => checkPassageStep(id, 0, gap, '第一跳朝东偏北，落稳后跳至第二根石柱，再跳至斜坡。',
     [12780.265, 420.1872, 11277.822], [12796.767, 390.4021, 11277.66]);
+  inspect(link);
+  assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
+});
+
+test('从幽影亚坛跳入恩希斯城后必须穿过已打开的门，长方平台只能向下跳', () => {
+  const id = 'grace-f96d9b042136a3';
+  const a = 'grace_scadu_altus_main_scadu_altus_west', b = 'grace_castle_ensis_checkpoint';
+  const book = {
+    pairs: {[a]: {[b]: id}}, routes: {[id]: [a, b, 486, 45]},
+    notices: {[id]: '先打开恩希斯城检查站旁的门。三次单向下跳，跳偏可能摔死。尚未实走。'},
+    restrictions: {gates: {[id]: ['flag:2047448500']}, returns: {}, returnVia: {}, terrain: {}, thresholds: {}},
+    waypoints: {edges: [], directions: []},
+  };
+  checkEnsisDescent(book);
+  for (const edit of [
+    v => delete v.restrictions.gates[id], v => v.restrictions.gates[id] = ['flag:2047448501'],
+    v => v.pairs[b] = {[a]: id}, v => v.waypoints.edges.push([a, b]), v => v.waypoints.directions.push([b, a]),
+    v => v.notices[id] = '直接进城。', v => v.restrictions.returns[id] = true,
+  ]) {
+    const bad = structuredClone(book);
+    edit(bad);
+    assert.throws(() => checkEnsisDescent(bad), assert.AssertionError);
+  }
+  const link = {forward: true, reverse: false, meters: 0, kind: 'stone_steps', rise: -10.0326};
+  const inspect = gap => checkPassageStep(id, 2, gap, '向东南跳约 7.1 米，落在低约 10 米的下层地面。',
+    [12309.773, 378.7814, 11429.954], [12315.2019, 368.7488, 11425.4456]);
   inspect(link);
   assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
 });

@@ -45,9 +45,11 @@ export function laterGates(version) {
   if (hasMixedRoutes(version, 65)) added.push('flag:18000542', 'flag:18000850', 'flag:1050560570');
   if (hasMixedRoutes(version, 66)) added.push('flag:39200514');
   if (hasMixedRoutes(version, 76)) added.push('flag:11000600', 'flag:11000546');
+  if (hasMixedRoutes(version, 92)) added.push('flag:2049480800');
   if (hasMixedRoutes(version, 98)) added.push('flag:20010800');
   if (hasMixedRoutes(version, 107)) added.push('flag:20008562');
   if (hasMixedRoutes(version, 120)) added.push('belurat:first-stairs-intact');
+  if (hasMixedRoutes(version, 122)) added.push('session:crystal-north');
   return added;
 }
 
@@ -164,6 +166,39 @@ function checkShadowKeep(graph, book, world, budget, all, labels) {
   }
 }
 
+// The return follows the lift and the arena. None of the drops works uphill.
+// 返程要乘升降机并经过战场。三处跳落都不能反向使用。
+function checkEnsisGate(graph, world, budget, all) {
+  const west = 'grace_scadu_altus_main_scadu_altus_west', post = 'grace_castle_ensis_checkpoint';
+  const required = ['flag:2047448500', 'flag:2047448540', 'flag:2048440800'];
+  const descent = 'grace-f96d9b042136a3';
+  const climb = ['grace-3ca49406d9db1a', 'grace-6efcba60745019', 'grace-bb3979615bc02d', 'return:grace-5cc46162808bf3'];
+  for (let mask = 0; mask < 8; mask++) {
+    const opened = new Set(required.filter((_, i) => mask & (1 << i)));
+    for (const flags of [opened, new Set([...all].filter(key => !required.includes(key) || opened.has(key)))]) {
+      const down = graph.inspect(west, post, budget, world, flags);
+      if (opened.has(required[0])) {
+        assert.equal(down.state, 'available', descent);
+        assert.equal(down.meters, 486, descent);
+        assert.deepEqual(down.gates, [required[0]], descent);
+        assert.deepEqual(down.legs.map(leg => leg.id), [descent]);
+      } else {
+        assert.deepEqual(down, {state: 'locked', gates: [required[0]]}, descent);
+      }
+      const up = graph.inspect(post, west, budget, world, flags);
+      const missing = required.filter(key => !opened.has(key));
+      if (missing.length) {
+        assert.deepEqual(up, {state: 'locked', gates: missing}, descent);
+      } else {
+        assert.equal(up.state, 'available', descent);
+        assert.equal(up.meters, 1092, descent);
+        assert.deepEqual(up.gates, required, descent);
+        assert.deepEqual(up.legs.map(leg => leg.id), climb, descent);
+      }
+    }
+  }
+}
+
 // Test each passage with its own flag and with every flag except its own.
 // 分别只开本段的门和只关本段的门，检验其他门的状态会不会误放行。
 function checkSeals(graph, book, world, budget, version) {
@@ -218,6 +253,7 @@ function checkSeals(graph, book, world, budget, version) {
     assert.deepEqual(book.restrictions.gates['walk-1d1355fd5d077f'], ['flag:1049390800']);
     assert.deepEqual(book.restrictions.gates['walk-f7b00024752f6d'], ['flag:1049390201']);
   }
+  if (hasMixedRoutes(version, 122)) checkEnsisGate(graph, world, budget, all);
   const ensis = hasMixedRoutes(version, 44);
   const bridge = ensis || version === '1.0.0-alpha.43';
   if (ensis) {

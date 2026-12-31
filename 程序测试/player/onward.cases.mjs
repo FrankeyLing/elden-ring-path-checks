@@ -52,7 +52,7 @@ test('Leave a shared landing toward another grace / 取物后从下层岩台转�
 
 // Two short pickup walks meet separate graces. Their only connection is a written crossing.
 // 两段取物路线各自通往一处赐福，两处赐福之间只有一段文字走法。
-function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = false, fork = false} = {}) {
+function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = false, fork = false, distance = 5} = {}) {
   const version = {snapshotId: 'b'.repeat(64), rulesVersion: 'test'};
   const position = {layer: 'M00', point: [1, 1]};
   const graces = [{id: 'tower', name: '高塔', position}, {id: 'bank', name: '河岸', position}];
@@ -72,9 +72,9 @@ function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = 
   }
   const network = graceNetwork({schema: 1, ...version, ...middle, restrictions: {terrain, gates, thresholds}},
     version, graces.map(g => g.id), null);
-  const guide = {steps: [[0, 0, 0, '出发'], [0, 1, 0, '抵达']], levels: ['地表'], labels: []};
+  const guide = {length: Math.round(distance), steps: [[0, 0, 0, '出发'], [0, 1, 0, '抵达']], levels: ['地表'], labels: []};
   const edition = {version, routeOrder: ids => [...ids],
-    route: async id => ({id, parts: [{points: [[0, 0, 0], [5, 0, 0]]}], receipt: {gaps: []}, guide, retrace: guide}),
+    route: async id => ({id, parts: [{points: [[0, 0, 0], [distance, 0, 0]]}], receipt: {gaps: []}, guide, retrace: guide}),
     connection: async routeId => ({routeId, canDepart: true, links: [],
       parts: [{floor: 'road', anchors: ['start', 'end'], reverse}]})};
   const graceWalk = (graph, a, b, {world, opened}) => {
@@ -129,6 +129,18 @@ test('a terrain-specific pickup offers only its own world and no invented total 
   assert.equal((await plan([], 'crater')).state, 'locked');
   assert.equal((await plan([seal], 'crater')).state, 'guided');
   assert.equal((await trip({terrain: {head: 'intact', tail: 'crater'}})()).state, 'interrupted');
+});
+
+test('Retain fractional approaches / 两端步行段在合并后才取整', async () => {
+  const plan = trip({measured: true, distance: 5.49});
+  assert.deepEqual((await plan()).costs, {intact: 31, crater: 51});
+  const result = await plan([], 'intact');
+  const lengths = result.legs.map(edge => edge.part?.trace.guide.length ?? edge.cost);
+  assert.deepEqual(lengths, [5.49, 20, 5.49]);
+  assert.equal(result.meters, Math.round(lengths.reduce((total, n) => total + n, 0)));
+  const written = await trip({distance: 5.49})();
+  assert.equal(written.state, 'guided');
+  assert.equal(written.meters, undefined);
 });
 
 test('the pickup legs never become the total for a written crossing near the crater', async () => {

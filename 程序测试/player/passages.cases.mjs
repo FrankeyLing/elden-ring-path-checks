@@ -110,6 +110,35 @@ test('a receipt implies activation only for its cycle and never overwrites a man
   await assert.rejects(boot([{flag: 'session:solo-play', claim}]), /Invalid progress switch/);
 });
 
+test('the lake crossing expires on both banks / 结晶坑道两端都会清除湖岸临时确认', async () => {
+  const lake = 'grace_liurnia_of_the_lakes_main_east_gate_bridge_trestle';
+  const mine = 'grace_liurnia_of_the_lakes_main_raya_lucaria_crystal_tunnel';
+  const north = 'session:crystal-north', fog = 'session:solo-play';
+  const graces = [{id: lake, name: '东门桥的桥柱'}, {id: mine, name: '雷亚卢卡利亚结晶坑道'}];
+  const boot = () => cycle({items: [], names: [], graces, claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  assert.match(passagePrompt({id: north}).reminder, /灵庙.*北边.*停步/);
+  for (const [origin, destination] of [[lake, mine], [mine, lake]]) {
+    const view = await boot();
+    view.store.save = async () => ({status: 'saved'});
+    view.selectTrip({origin, destination});
+    const initial = view.store.state.view;
+    for (const id of [north, fog]) assert.equal((await view.change('mechanism', id)).status, 'temporary');
+    assert.equal(view.store.state.view, initial);
+    view.selectTrip({origin, destination, section: 1});
+    assert.deepEqual(new Set(view.opened()), new Set([north, fog]));
+    assert.deepEqual((await boot()).opened(), []);
+    await view.change('mechanism', north);
+    assert.deepEqual(view.opened(), [fog]);
+    await view.change('mechanism', north);
+    await view.markGraces([destination], 'select');
+    assert.deepEqual(view.opened(), []);
+    await view.change('mechanism', north);
+    view.selectTrip({origin: destination, destination: origin});
+    assert.deepEqual(view.opened(), []);
+  }
+});
+
 test('a shared solo check expires at each landing / 到达任一通道的终点后都要重新确认联机状态', async () => {
   const id = 'session:solo-play';
   const graces = [

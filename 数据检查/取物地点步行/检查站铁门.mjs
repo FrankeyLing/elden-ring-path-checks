@@ -15,13 +15,17 @@ const hash = ids => digest(Buffer.from(JSON.stringify([...ids].sort())));
 
 export async function checkpointRoutes(book, sites, version) {
   const {gates} = book.restrictions;
-  // Both directions through the castle share the checkpoint with the 74 pickup routes.
-  // 城内往返路线与 74 条取物路线共用检查站铁门，往返还要经过第二道门。
+  // The descent reaches the checkpoint without going through the chapel side door.
+  // 从崖上跳进城后，玩家经过检查站铁门即可抵达赐福，途中不经过教堂侧门。
   const guarded = Object.keys(gates).filter(id => gates[id].includes(checkpoint));
   const crossings = guarded.filter(id => book.routes[id]).sort();
-  const expected = hasMixedRoutes(version, 56) ? ['grace-3862f1d7e83d6e', 'grace-3ca49406d9db1a'] : [];
-  assert.deepEqual(crossings, expected);
-  for (const id of crossings) assert.deepEqual(gates[id], [checkpoint, 'flag:2047448540'], id);
+  const expected = new Map();
+  if (hasMixedRoutes(version, 56)) {
+    for (const id of ['grace-3862f1d7e83d6e', 'grace-3ca49406d9db1a']) expected.set(id, [checkpoint, 'flag:2047448540']);
+  }
+  if (hasMixedRoutes(version, 122)) expected.set('grace-f96d9b042136a3', [checkpoint]);
+  assert.deepEqual(crossings, [...expected.keys()].sort());
+  for (const [id, flags] of expected) assert.deepEqual(gates[id], flags, id);
   const ids = guarded.filter(id => !book.routes[id]);
   assert.equal(await hash(ids), '490f5ae4c7492fc78a840e4e3ef34249470a84c2e37d1427707aaa975e081722');
   const routes = new Map(sites.filter(site => ids.includes(site.routeId)).map(site => [site.routeId, site]));
@@ -31,7 +35,14 @@ export async function checkpointRoutes(book, sites, version) {
     assert.equal(site.origin, origin, id);
     assert.deepEqual(book.restrictions.gates[id], [checkpoint], id);
   }
-  const walking = ids.filter(id => routes.get(id).level === 'walk');
+  // Keep the original 56 walking routes pinned independently of the six new traces.
+  // 分开核对原有的 56 条步行路线和后来补齐的 6 条轨迹。
+  const added = new Set(hasMixedRoutes(version, 92) ? [
+    'walk-26728a4cceecc8', 'walk-2b56b204f89006', 'walk-4243a9a532ac7c',
+    'walk-50a58b10a0dec1', 'walk-7b73a60b36affe', 'walk-b55c62add6527d',
+  ] : []);
+  for (const id of added) assert.equal(routes.get(id)?.level, 'walk', id);
+  const walking = ids.filter(id => !added.has(id) && routes.get(id).level === 'walk');
   assert.equal(await hash(walking), 'd41fa5ff2654338fad3fc98c25482a7ea6c414e019c72017989393e707a8258b');
   return ids;
 }

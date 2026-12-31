@@ -33,6 +33,10 @@ const towerMeasurements = {
 // The signed offset points out of the keep. The entrance uses its exact inverse.
 // 有向位移从城内指向城外，入城时三轴全部取反。
 export const keepSill = {room: 'm21_00_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-150, 206, -260]};
+export const crystalSill = {
+  room: 'm32_02_00_00', field: 'm60', shift: [9600, 0, 12160], span: [-50000, -380, -4000],
+};
+
 export const beluratSill = {room: 'm20_00_00_00', field: 'm61', shift: [11500.45, 432.72, 11045.03], span: [1697, 0, -1697]};
 
 const keepMeasurements = {
@@ -334,12 +338,22 @@ const scaduviewMeasurements = {
   passages: [414, '5a3194838b4e472a40fc71de7165bee851298d63524e2fa245d2d00d50b9635e'],
 };
 
+const moatMeasurements = {
+  ...scaduviewMeasurements,
+  catalog: 'bab42891811eaede542423bb44533ed92f420965c191638bab6d2bf24da0c3bd',
+  registry: '8c4b69899a9025586798e2c9d19d64bff2e94e300d6784278b4080b97fba5492',
+};
+
 const measurements = {
-  '1.0.0-alpha.121': {
-    ...scaduviewMeasurements,
-    catalog: 'bab42891811eaede542423bb44533ed92f420965c191638bab6d2bf24da0c3bd',
-    registry: '8c4b69899a9025586798e2c9d19d64bff2e94e300d6784278b4080b97fba5492',
+  '1.0.0-alpha.122': {
+    ...moatMeasurements,
+    sills: [...moatMeasurements.sills, crystalSill],
+    jumps: new Set([...moatMeasurements.jumps, 'grace-f96d9b042136a3']),
+    registry: 'd63390b84f4afe924eb158b1a23e816056e2672af1e78e4b75b2a6447376878d',
+    traces: [417, '6ae8e98e65903de68a3a554b3569a21642fe55626e6cc3f7edc3d9dbc7c67351'],
+    passages: [417, 'ce4691cf1c7ab53d0387bc66a5aad3dc2edcc9619dc4933dfacb1672b89bfc3b'],
   },
+  '1.0.0-alpha.121': moatMeasurements,
   '1.0.0-alpha.120': scaduviewMeasurements,
   '1.0.0-alpha.119': {
     ...canopyMeasurements,
