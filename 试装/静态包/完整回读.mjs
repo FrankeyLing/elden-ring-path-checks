@@ -171,10 +171,10 @@ for (const root of roots) {
 }
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;
-const reviewed = {routes: 0, rebuilt: 0, jumps: 0, seams: 0};
-for (const field of ['ladders', 'descents', 'preserved', 'detours', 'groundApproaches', 'branches', 'liftStops']) {
-  if (projection?.pickups?.[field] !== undefined) reviewed[field] = 0;
-}
+// The approved projection counts sites once per binding. All other totals are per route.
+// 站位数已按绑定关系逐一核过，其余核准数量都要按路线重新统计。
+const reviewed = Object.fromEntries(Object.keys(projection?.pickups ?? {})
+  .filter(field => field !== 'sites').map(field => [field, 0]));
 for (const [key, rows] of packs) {
   const bytes = await compare('objects/' + key + '.bin');
   verifyAdjacent(rows, bytes);
