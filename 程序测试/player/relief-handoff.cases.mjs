@@ -1,7 +1,8 @@
 import {source as program} from '../../源码.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const {createRelief} = await import(program('player/map/relief.js'));
+import {setImmediate as nextTurn} from 'node:timers/promises';
+const {createRelief, terrainIndex} = await import(program('player/map/relief.js'));
 
 // Deliver real cache requests by hand so a late draw never depends on timer precision.
 // 手动交付缓存请求，让迟到的绘图结果不受计时精度影响。
@@ -40,15 +41,36 @@ async function scene(t, neighbor = false) {
     relief.update({id: 'M00', center: [left + 25, 50], x: -left * 2, y: -50,
       width: 100, height: 100, density: 1, scale: 2, native, moving});
   }
+  // Flush each read before drawing the next frame, regardless of the number of promise callbacks.
+  // 每次读取结束后再绘制下一帧，避免把回调次数当作读取完成的标志。
   frame(0);
-  await Promise.resolve();
+  await nextTurn();
   frame(0);
-  await Promise.resolve();
+  await nextTurn();
   frame(0);
+  assert.equal(jobs.length, 1);
   jobs[0].finish();
   frame(0);
   return {jobs, shown, discarded, frame};
 }
+
+test('the chart and map share a single terrain read and can retry a failed index', async () => {
+  let reads = 0;
+  const data = {version: 1, tiles: [], graces: {start: ['m60_32_43_00', 56]}};
+  const index = terrainIndex(async () => {
+    reads++;
+    if (reads === 1) throw new Error('offline');
+    return new TextEncoder().encode(JSON.stringify(data));
+  });
+  const failure = index();
+  assert.equal(index(), failure);
+  await assert.rejects(failure, /offline/);
+  const [map, chart] = await Promise.all([index(), index()]);
+  assert.deepEqual(chart, data);
+  assert.equal(map, chart);
+  assert.equal(await index(), map);
+  assert.equal(reads, 2);
+});
 
 test('panning back keeps the current terrain and releases the redundant bitmap', async t => {
   const {frame, jobs, shown, discarded} = await scene(t);
