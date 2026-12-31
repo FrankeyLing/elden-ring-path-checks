@@ -668,7 +668,48 @@ async function checkCanopy(open, url) {
   }
 }
 
+async function checkProfiles(open, url) {
+  const page = await open({width: 390, height: 844});
+  const from = 'grace_avenue_balcony';
+  const prefix = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
+  const via = prefix + 'underground_roadside', end = prefix + 'forsaken_depths';
+  async function show(start, destination) {
+    await page.goto(url + '?' + new URLSearchParams({page: 'explore', from: start, destination}));
+    const box = page.locator('.profile-slot .elevation');
+    await box.locator('svg').waitFor();
+    return box;
+  }
+  try {
+    const box = await show(from, end);
+    const slider = box.locator('svg');
+    assert.match(await box.innerText(), /实线 1020 米 · 下降 229 米/);
+    assert.match(await box.innerText(), /文字指引段下降 41 米，里程未知/);
+    assert.equal(await box.locator('.profile-delta').count(), 1);
+    await slider.press('Home');
+    assert.match(await slider.getAttribute('aria-valuetext'), /大道旁露台，高差 0 米/);
+    await slider.press('End');
+    assert.match(await slider.getAttribute('aria-valuetext'), /下降 229 米/);
+    const zoom = page.locator('.waypoints .gap-preview');
+    await zoom.click();
+    await zoom.click();
+    assert.equal(await box.count(), 1);
+    await page.locator('.waypoints [data-action="travel-walk"]').click();
+    const segment = page.locator('#page .elevation svg');
+    await segment.waitFor();
+    await segment.press('End');
+    await page.locator('#page .elevation').getByText(/951 米 · 下降 181 米/).waitFor();
+    const well = await show(from, via);
+    assert.match(await well.innerText(), /实线 69 米 · 下降 49 米/);
+    const direct = await show(via, end);
+    assert.equal(await direct.locator('.profile-break').count(), 0);
+    assert.match(await direct.innerText(), /951 米 · 下降 181 米/);
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkOverviews(open, url, version, webDigest) {
+  if (hasMixedRoutes(version, 115)) await checkProfiles(open, url);
   if (hasMixedRoutes(version, 114)) await checkCanopy(open, url);
   if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74), hasMixedRoutes(version, 112));
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url, version);

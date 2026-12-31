@@ -1,0 +1,77 @@
+import {source} from '../../源码.mjs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const {itineraryProfiles} = await import(source('player/views/profiles.js'));
+const {elevationData} = await import(source('player/views/geometry.js'));
+const {elevationChart} = await import(source('player/views/elevation.js'));
+const {terrainIndex} = await import(source('player/map/relief.js'));
+
+const place = (id, x) => ({id, name: id, position: {layer: 'M00', point: [x, 0]}});
+const a = place('a', 10), b = place('b', 20), c = place('c', 30);
+const baseline = {a: ['m11_00_00_00', 10], b: ['m35_00_00_00', -5], c: ['m35_00_00_00', -14]};
+const before = {part: 0, landmark: 'roof'}, after = {part: 0, landmark: 'ladder'};
+const trail = {parts: [{points: [[0, 0, 0], [3, -4, 0]]}]};
+
+function leg(arrival) {
+  const trace = {parts: [{points: [[0, 20, 0], [1, 11, 0]]}], guide: {length: 12, steps: [[0, 0], [0, 1]]}};
+  return {arrival, elevation: elevationData([{section: {kind: 'walk'}, trace}]), steps: [b, c]};
+}
+
+test('a reversed approach meets the following walk without measuring the text gap', () => {
+  const edge = {to: c.id};
+  const points = [{...a, directions: 'well', trails: {before, after}}, {...b, walk: c.id, preview: [edge]}, c];
+  const loaded = new Map([[before, trail], [after, trail], [edge, leg(c)]]);
+  const [profile] = itineraryProfiles(points, loaded, baseline);
+  const {stops, meters, gaps} = profile.elevation;
+  assert.deepEqual(stops.map(p => [p.distance, p.height]), [[0, 0], [5, -4], [5, -19], [10, -15], [10, -15], [22, -24]]);
+  assert.equal(meters, 22);
+  assert.equal(gaps[0].b.height - gaps[0].a.height, -15);
+  assert.deepEqual(profile.steps.slice(0, 4).map(p => p.title), ['a', 'roof', 'ladder', 'b']);
+  assert.deepEqual(itineraryProfiles(points, loaded, baseline), [profile]);
+  assert.deepEqual(trail.parts[0].points[0], [0, 0, 0]);
+});
+
+test('text alone can compare two elevations without assigning a horizontal distance', () => {
+  const points = [{...a, directions: 'wall'}, {...b, directions: 'steps'}, c];
+  const [profile] = itineraryProfiles(points, new Map(), baseline);
+  assert.equal(profile.elevation.meters, 0);
+  const {bands, marks} = elevationChart(profile.elevation);
+  assert.deepEqual(bands.map(b => b.rise), [-15, -9]);
+  assert.deepEqual(marks.map(m => m.x), [6, 150, 294]);
+  assert.deepEqual(itineraryProfiles(points, new Map()), []);
+});
+
+test('incomparable heights keep separate scales and preserve both surveyed approaches', () => {
+  const items = [{...a, directions: 'portal', trails: {before, after}}, b];
+  const scales = {...baseline, b: ['m12_01_00_00', 1400]};
+  for (const heights of [scales, undefined]) {
+    const rows = itineraryProfiles(items, new Map([[before, trail], [after, trail]]), heights);
+    assert.deepEqual(rows.map(p => [p.first, p.last, p.elevation.stops.at(-1).height]),
+      [['a', 'roof', -4], ['ladder', 'b', 4]]);
+  }
+});
+
+test('a failed middle download never joins the two measured lines', () => {
+  const d = place('d', 40);
+  const preview = [b, c, d].map(p => ({to: p.id}));
+  const items = [{...a, walk: d.id, preview}, d];
+  const loaded = new Map([[preview[0], leg(b)], [preview[2], leg(d)]]);
+  const [chart] = itineraryProfiles(items, loaded, baseline);
+  assert.equal(chart.elevation.gaps[0].kind, 'missing');
+  assert.equal(chart.elevation.meters, 24);
+  assert.equal(chart.elevation.runs.length, 2);
+});
+
+test('the map and the chart share the index and can retry a failed load', async () => {
+  let calls = 0;
+  const read = terrainIndex(async () => {
+    if (++calls === 1) throw new Error('offline');
+    return new TextEncoder().encode(JSON.stringify({version: 1, tiles: [], graces: baseline}));
+  });
+  await assert.rejects(read(), /offline/);
+  const [map, chart] = await Promise.all([read(), read()]);
+  assert.equal(map, chart);
+  assert.deepEqual(chart.graces, baseline);
+  assert.equal(calls, 2);
+});
