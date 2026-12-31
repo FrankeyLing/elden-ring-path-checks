@@ -71,12 +71,25 @@ export async function reviewPickupSites(current, original, review, pickups) {
   return {...current, sources};
 }
 
-// Only the first ascent may lose its reverse permission. The next jump keeps its own evidence.
-// 仅允许撤去第一次上跳的返程许可。后续跳跃的凭据须原样保留。
-export function checkPickupChange(id, proof, previous, pickup) {
+// The reviewed cave crossings are outward only. Elsewhere only the first ascent can change.
+// 已复核的洞窟衔接只允许去程。其他路线只能撤掉第一次上跳的返程许可。
+const crossings = new Set([
+  'grace_scadu_altus_main_recluses_river_downstream', 'grace_altus_plateau_main_seethewater_cave',
+  'grace_caelid_dragonbarrow_cave', 'grace_limgrave_weeping_peninsula_tombsward_cave',
+  'grace_gravesite_plain_stone_coffin_fissure_fissure_cross', 'grace_mountaintops_main_cave_of_forlorn',
+]);
+
+export function checkPickupChange(id, proof, previous, pickup, caves) {
   const expected = {...previous, digest: proof.digest};
   if (isDeepStrictEqual(proof, expected)) return;
   assert.equal(pickup?.preserved, true, id);
+  if (caves && crossings.has(pickup.origin)) {
+    assert(previous.links.some(link => link.reverse), id);
+    assert(previous.links.every(link => link.forward && ['native_transfer', 'stone_steps'].includes(link.kind)), id);
+    assert.deepEqual(proof, {...expected, links: previous.links.map(link => ({...link, reverse: false}))}, id);
+    pickup.cave = true;
+    return;
+  }
   const [ascent, ...rest] = previous.links;
   assert(ascent?.kind === 'native_transfer' && ascent.forward && ascent.reverse, id);
   assert(ascent.rise > 0 && ascent.rise <= 1.2 && !Object.hasOwn(ascent, 'offsetY'), id);
@@ -89,8 +102,12 @@ export function checkPickupChange(id, proof, previous, pickup) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review) {
   const evidence = new Map();
-  const ascents = [];
-  for (const [key, {origin, proof, preserved, outbound}] of pickups) {
+  const ascents = [], caves = [];
+  for (const [key, {origin, proof, preserved, outbound, cave}] of pickups) {
+    if (cave) {
+      assert(preserved && !outbound && proof.links.every(link => link.reverse === false), key);
+      caves.push(key);
+    }
     if (outbound) {
       assert(preserved && proof.links[0].reverse === false, key);
       ascents.push(key);
@@ -110,6 +127,11 @@ export async function verifyPickupProofs(pickups, originals, review) {
   if (ascents.length) {
     assert.equal(await hash(ascents.sort()), '0a2c0ff189211e11eeb5e95ddde251e741dd68f019896a2f7e68689bcc1db8a1',
       'surveyed ascent roster');
+  }
+  assert.equal(caves.length, review.caves ?? 0, 'outbound cave crossings');
+  if (caves.length) {
+    assert.equal(await hash(caves.sort()), '369ac49766f57b8a02780e7bd3076050c4f9d7bc34937320daf243202658bfc1',
+      'surveyed cave roster');
   }
   await reconcile(evidence, review.routes, review.evidence, 'pickup evidence');
 }

@@ -8,7 +8,7 @@ assert(web && pack, 'Expected a staged player and its matching pack');
 const site = await stageSite(resolve(web), resolve(pack), 'local', []);
 const browser = await launch();
 
-async function scan({checkPalette, checkJoins}) {
+async function scan({checkPalette, checkJoins, checkSlope}) {
   const {openEdition} = await import('./core/dist/release/index.js');
   const {sheetsFor, visibleSheets} = await import('./player/map/sheets.js');
   const {doorwayView, passages} = await import('./player/map/passages.js');
@@ -112,6 +112,26 @@ async function scan({checkPalette, checkJoins}) {
     for (const {id: release} of [main, neighbor]) worker.postMessage({release});
     return colors;
   }
+  // Compare a real worker frame before and after changing the height samples inside a single band.
+  // 同一高度带内只改变采样高度，直接对比绘图线程交付的两幅图。
+  async function slope() {
+    const layers = [[0, [box(0, 0, 128, 100)], []]];
+    const tile = {kind: 'outside', point: [0, 100], sha256: 'hill', id: 'hill', bounds: [0, 0, 128, 100]};
+    const view = {tiles: [tile], scale: 5, width, height, left: 0, top: 0, localRaster: true};
+    async function sample(rise) {
+      const heights = Array.from({length: 65 * 51}, (_, i) => 96 + (rise ? Math.floor(i % 65 / 2) : 16));
+      const relief = [[[0, 0, 65, 51, btoa(String.fromCharCode(...heights))], []]];
+      await ask({key: tile.sha256, bytes: new TextEncoder().encode(JSON.stringify({layers, relief}))});
+      const colors = [];
+      for (const left of [0, .2, 0]) {
+        const ctx = await draw({...view, left});
+        colors.push([80, 320, 560].map(x => [...ctx.getImageData(x, 250, 1, 1).data]));
+      }
+      return colors;
+    }
+    return {hill: await sample(true), level: await sample(false)};
+  }
+  const slopes = checkSlope && await slope();
   const palette = checkPalette && {
     outside: await shades('outside', false, 12),
     survey: await shades('scene', true, 8),
@@ -207,7 +227,7 @@ async function scan({checkPalette, checkJoins}) {
     results.push(row);
   }
   worker.terminate();
-  return {rows: results, overview, entrance, follow, palette, joins};
+  return {rows: results, overview, entrance, follow, palette, joins, slopes};
 }
 
 function verifyJoins(joins) {
@@ -252,7 +272,21 @@ try {
   await page.goto(site.url + 'launch.json');
   const {programVersion} = site.configuration.pin;
   const checkPalette = hasMixedRoutes(programVersion, 78), checkJoins = hasMixedRoutes(programVersion, 87);
-  const {rows, overview, entrance, follow, palette, joins} = await page.evaluate(scan, {checkPalette, checkJoins});
+  const checkSlope = hasMixedRoutes(programVersion, 93);
+  const {rows, overview, entrance, follow, palette, joins, slopes} =
+    await page.evaluate(scan, {checkPalette, checkJoins, checkSlope});
+  if (checkSlope) {
+    const {hill, level} = slopes;
+    assert.deepEqual(hill[0], hill[2]);
+    for (const [foot, middle, crest] of hill) {
+      assert(foot[0] + 36 < middle[0] && middle[0] + 24 < crest[0]);
+      assert(foot[1] < middle[1] && middle[1] < crest[1]);
+    }
+    for (const colors of level) {
+      const reds = colors.map(c => c[0]);
+      assert(Math.max(...reds) - Math.min(...reds) < 15, 'False slope on level ground');
+    }
+  }
   if (checkPalette) verifyPalette(palette);
   if (checkJoins) verifyJoins(joins);
   const ink = points => points.map(([r, g, , alpha]) => alpha < 255 ? 'missing' : r + 9 < g ? 'room' : 'field');

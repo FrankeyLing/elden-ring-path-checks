@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {atlasOffset} from '@elden-ring-path/program/catalog';
 import {digest, isDigest} from '@elden-ring-path/program/release';
+import {hasMixedRoutes} from '../版本.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 
 const atlas = {M00: [9728, 9216], M01: [6400, 6912], M10: [5120, 6144]};
@@ -46,7 +47,31 @@ function tileIndex(tiles, resources) {
   return {scenes, objects};
 }
 
-function checkContours({origin, layers}, tile) {
+// Keep measurements separate from the polygon topology. A missing grid can be a sub-cell ledge.
+// 高度样本与地面轮廓分开核验。窄于采样间距的岩台可能没有任何格点。
+export function checkBand(data, base, lines, [low, high], inside, id) {
+  assert(Array.isArray(data) && data.length === 2, id);
+  const [grid, tags] = data;
+  assert(Array.isArray(tags) && tags.length === lines.length, id);
+  for (const h of tags) assert(Number.isInteger(h) && h % 2 === 0 && h >= low && h <= high, id);
+  if (grid === null) return;
+  assert(Array.isArray(grid) && grid.length === 5, id);
+  const [x, z, w, h, encoded] = grid;
+  assert([x, z, w, h].every(Number.isSafeInteger) && x % 2 === 0 && z % 2 === 0, id);
+  assert(w > 0 && h > 0 && w * h <= 1048576 && typeof encoded === 'string', id);
+  assert(inside([x, z]) && inside([x + 2 * (w - 1), z + 2 * (h - 1)]), id);
+  const raw = Buffer.from(encoded, 'base64');
+  assert(raw.length === w * h && raw.toString('base64') === encoded && raw.some(Boolean), id);
+  // Each quarter-metre sample can lie half a step outside the original vertical extent.
+  // 四舍五入到四分之一米，极值最多偏离原地面八分之一米。
+  for (const value of raw) {
+    if (!value) continue;
+    const elevation = base - 24 + value / 4;
+    assert(elevation >= low - .125 && elevation <= high + .125, id);
+  }
+}
+
+function checkContours({origin, layers, relief}, tile, sampled) {
   const {id, point: [x, y], frame, bounds: [left, top, right, bottom], height: [low, high]} = tile;
   assert(vector(origin, 3) && Array.isArray(layers) && layers.length, id);
   assert(Math.abs(x - origin[0] - frame[0]) < 1e-6 && Math.abs(y + origin[2] - frame[1]) < 1e-6, id);
@@ -55,7 +80,9 @@ function checkContours({origin, layers}, tile) {
   const inside = p => vector(p, 2) && x + p[0] >= left - .005 && x + p[0] <= right + .005
     && y - p[1] >= top - .005 && y - p[1] <= bottom + .005;
   let previous = -Infinity;
-  for (const row of layers) {
+  if (sampled && tile.kind !== 'scene') assert(Array.isArray(relief) && relief.length === layers.length, id);
+  else assert.equal(relief, undefined, id);
+  for (const [i, row] of layers.entries()) {
     assert(Array.isArray(row) && row.length === 3, id);
     const [base, rings, lines] = row;
     assert(Number.isInteger(base) && base % 12 === 0 && base > previous && base <= high && base + 12 >= low, id);
@@ -65,6 +92,7 @@ function checkContours({origin, layers}, tile) {
       assert(Array.isArray(ring) && ring.length >= 4 && ring.every(inside), id);
       assert.deepEqual(ring[0], ring.at(-1), id);
     }
+    if (relief) checkBand(relief[i], base, lines, tile.height, inside, id);
     for (const line of lines) assert(Array.isArray(line) && line.length >= 2 && line.every(inside), id);
   }
 }
@@ -130,7 +158,7 @@ export async function checkTerrain(candidate, approved) {
   // 共用的地形文件只解压一次，每个场景及其变体都要复核坐标。
   for (const [name, placements] of objects) {
     const shape = await read(candidate, name);
-    for (const tile of placements) checkContours(shape, tile);
+    for (const tile of placements) checkContours(shape, tile, hasMixedRoutes(candidate.manifest.programVersion, 93));
   }
   return {keys, counts: {index: approved, tiles: scenes.size, objects: objects.size, graces: Object.keys(graces).length}};
 }

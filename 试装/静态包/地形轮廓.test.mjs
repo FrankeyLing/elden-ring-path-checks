@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {gzipSync} from 'node:zlib';
 import {digest, openEdition} from '@elden-ring-path/program/release';
-import {checkTerrain} from './地形轮廓.mjs';
+import {checkBand, checkTerrain} from './地形轮廓.mjs';
 
 const atlas = {M00: [9728, 9216], M01: [6400, 6912], M10: [5120, 6144]};
 const indexKey = 'terrain/index';
@@ -113,5 +113,16 @@ test('核对场景入口的两端，拒绝错层、重复和越界的预览点',
   ]) {
     const test = await fixture({index(data) { review(data); change(data.passages); }});
     await assert.rejects(test.check, /passage/);
+  }
+});
+
+test('高程数据逐条对应等高线，并且必须位于原地形边界之内', () => {
+  const grid = [0, 0, 2, 1, Buffer.from([96, 104]).toString('base64')];
+  const check = row => checkBand(row, 12, [[]], [12, 14], ([x, y]) => x >= 0 && x <= 2 && y === 0, 'hill');
+  check([grid, [12]]);
+  check([null, [14]]);
+  for (const bad of [[grid, []], [grid, [13]], [grid, [16]], [[2, ...grid.slice(1)], [14]],
+    [[0, 0, 2, 1, 'AAAA'], [14]], [[0, 0, 2, 1, 'AAA='], [14]], [[0, 0, 2, 1, 'YP8='], [14]]]) {
+    assert.throws(() => check(bad), /hill/);
   }
 });

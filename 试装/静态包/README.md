@@ -6,11 +6,11 @@
 
 从程序版本 `1.0.0-alpha.55` 起，完整回读必须通过地形核验。检查器先按独立留存的内容摘要核对 `terrain/index`，再用程序的资源读取器打开索引中列出的每一份地形文件。索引缺项、文件损坏、解压后的摘要不符或包内多出无来源的地形文件都会使验收失败。
 
-本版 832 个场景共用 788 份地形文件。检查器只解压每份文件一次，然后逐个场景核对地图原点、地形范围、每隔 12 米划分的高度层、多边形闭合情况和等高线。地形索引必须包含玩家地图上全部 419 处有坐标的赐福。检查器会按裁切后的底图复算赐福位置，再检查坐标和高度是否落在对应场景内。回读结果中的 `projection.terrain` 记录索引摘要及三项数量。
+本版 832 个场景共用 788 份地形文件。检查器只解压每份文件一次，然后逐个场景核对地图原点、地形范围、每隔 12 米划分的高度层、多边形闭合情况和等高线。检查器会逐条核对室外和地底的等高线高度，并检查每层采样网格的坐标、尺寸、编码和高度范围。地形索引必须包含玩家地图上全部 419 处有坐标的赐福。检查器会按裁切后的底图复算赐福位置，再检查坐标和高度是否落在对应场景内。回读结果中的 `projection.terrain` 记录索引摘要及三项数量。
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.92` uses authoring tools `1.0.0-alpha.90`. The reader checks 415 walking passages and 223 written directions. It verifies 301 references to measured tracks, including 120 pickup junctions. It also verifies the route and connection digests for 100 independent approach tracks, including two previews that end at the Divine Bridge waygate.
+Program `1.0.0-alpha.93` uses authoring tools `1.0.0-alpha.91`. The reader checks 415 walking passages and 225 written directions. It verifies 305 references to measured tracks, including 120 pickup junctions. It also verifies the route and connection digests for 100 independent approach tracks, including two previews that end at the Divine Bridge waygate.
 
 The return from Haligtree Promenade to Haligtree Town requires defeating Loretta. The nine steps include waiting for invasion fog to clear and boarding the shortcut lift from the lower landing on first use. The reader checks both landings, the 66-metre ascent and the exit to the west. The lift contributes to the 72-metre elevation range but adds nothing to the 197 metres on foot.
 
@@ -32,7 +32,7 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the climb into Redmane Castle and the separate drop past its northwest tower. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.92` 配套使用制作工具 `1.0.0-alpha.90`。完整回读会核对 415 个实线路段、223 个方向的文字指引和 301 处实线引用。检查器会校验 100 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 120 处允许转向取物的接点。
+程序包 `1.0.0-alpha.93` 配套使用制作工具 `1.0.0-alpha.91`。完整回读会核对 415 个实线路段、225 个方向的文字指引和 305 处实线引用。检查器会校验 100 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 120 处允许转向取物的接点。
 
 玩家须先击败罗蕾塔，才能从圣树城大舞台返回圣树镇。全程共 9 步，手册会提醒玩家等入侵结束、雾墙消失后再走。首次启用捷径升降机时，玩家要从下层登上平台。检查器会核对两端的站位、上行方向和上站西侧的出口。升降机上行约 66 米，这段高度计入全程 72 米的高差，不计入 197 米的步行距离。
 
@@ -105,7 +105,7 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 
 程序版本 `1.0.0-alpha.55` 增加了 82 条从城前镇下到艾拉克河的取物路线。它们在岩沿共用一个起跳点，向东跳下约 11 米后分向 11 处岔口。完整回读会核对每一次跳落的三轴位移、起跳提示和禁止原路跳回的提示。通过检查的路线计入 `projection.pickups.descents`，同时也计入 `jumps`。
 
-检查器会按原始编号核对 2,153 个取物地点和 2,117 条路线。其中 1,568 条路线沿用原轨迹，须保留里程、指引和落脚点。检查器只允许其中指定的 175 条撤销返程许可。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。其余 453 条沿用各自的复核清单，其中 317 条更改了路线坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 305 处接缝。
+检查器会按原始编号核对 2,612 个取物地点和 2,562 条路线。其中 2,013 条路线沿用原轨迹，须保留里程、指引和落脚点。只有清单里指定的 175 条上坡路线和 205 条洞窟路线可以撤销对应动作的返程许可。检查器会分别核对这两组路线的编号和动作。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。其余 453 条沿用各自的复核清单，其中 317 条更改了路线坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 305 处接缝。
 
 程序版本 `1.0.0-alpha.55` 共核对 381 个取物地点和 380 条路线，其中 244 条更改了路线坐标。全程共核对 91 次单向跳落、148 次地块交接和 148 次爬梯。
 

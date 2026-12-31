@@ -1249,7 +1249,32 @@ const arenaExitSurvey = {
   },
 };
 
+const hillsideSurvey = {
+  ...arenaExitSurvey, tool: '1.0.0-alpha.91',
+  terrain: '868765f9a01931ee8f6f3836ce9a6878b46f4261b9924c39be48816b3bca308d',
+  directions: 225, approaches: 305,
+  complete: '76a649c138b0ba3f239b15c0727a1811a7a2a18a2efab1c4b72af9ac3ad35c54',
+  restrictions: 'e4b4973ac992f9164b0e4464b16af0d2fbe1f294e44d0706cf2d50f5c013a2af',
+  pickups: {
+    ...arenaExitSurvey.pickups,
+    sites: 2612, routes: 2562, shadow: 790, underground: 95, preserved: 2013, caves: 205,
+    bindings: 'a7ac02c3d799aa05d79f91b21b50fa0c02a013bcdd15eea9ec005a02e87449e5',
+    evidence: '9fb872830cc5d5188990226386553d2b04d816bb28f4a10aac652a84c823696f',
+  },
+  verify(book) {
+    arenaExitSurvey.verify(book);
+    checkBearing(book, 'grace_farum_tempest_facing_balcony', 'grace_crumbling_farum_azula_main_dragon_temple',
+      ['沿途要从断柱跳下。拱顶附近有弓箭手，请先找掩体避开箭矢。'],
+      /朝东跳约 3 米.*朝东跳约 4 米/, ['walk-56dfd581b67a1a', 7, 9], ['walk-013aaffa23cd26', 0, 1]);
+    checkBearing(book, 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside',
+      'grace_leyndell_royal_capital_main_lower_capital_church',
+      ['王城尚未化灰。请先从大道旁露台下井，沿途打开井底铁门和地底大道入口的木门。'],
+      /水井.*排水口.*跳约 5 米.*水道.*短梯/, ['walk-8cbf40fb74e9ce', 0, 8], ['walk-1e008c07aea1d1', 0, 4]);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.93': hillsideSurvey,
   '1.0.0-alpha.92': arenaExitSurvey,
   '1.0.0-alpha.91': liftAndLedgeSurvey,
   '1.0.0-alpha.90': abandonedCaveSurvey,
@@ -4619,6 +4644,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
 }
 
 export async function checkConnections(candidate, baseline, variants) {
+  const review = surveys[candidate.manifest.programVersion]?.pickups;
   const covered = new Set();
   for (const key of Object.keys(candidate.manifest.resources)) {
     if (!key.startsWith('connections/')) continue;
@@ -4649,13 +4675,12 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved) checkPickupChange(id, proof, old[id], pickup);
+        if (!pickup || pickup.preserved) checkPickupChange(id, proof, old[id], pickup, review?.caves);
       }
       covered.add(id);
     }
   }
   checkUniqueKeys([...covered, ...variants], candidate.entries.keys(), 'connection');
-  const review = surveys[candidate.manifest.programVersion]?.pickups;
   if (review) await verifyPickupProofs(candidate.pickups, baseline.entries, review);
   return covered.size;
 }
