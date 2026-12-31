@@ -266,6 +266,14 @@ const wheelMeasurements = {
   passages: [404, '5bc20bee1825e2c6fc8a5b19f1b27cedae5a08f1d6784004cc2312c2fa6f26ba'],
 };
 const measurements = {
+  '1.0.0-alpha.105': {
+    ...wheelMeasurements,
+    jumps: new Set([...wheelMeasurements.jumps, 'grace-b67031dd032c0a', 'grace-aefc08432eeb6a']),
+    catalog: 'b7f5146029689516453ce3c9914b4de1f7aee80e1370cf5bfcf57b6e7b548d37',
+    registry: '0f9a3426c81bf016aa895a7376d8369a515fd42679af437096c097915d783b70',
+    traces: [406, '7e1e11e30f8343d6f7d19e59a80e700980a9f14ab8d92941ae52c9edb4509265'],
+    passages: [406, '12d3c2989bf09effc1170146283ad04647aad1633282b29dd53ccb4149d80db5'],
+  },
   '1.0.0-alpha.104': {
     ...wheelMeasurements,
     jumps: new Set([...wheelMeasurements.jumps, 'grace-b67031dd032c0a']),

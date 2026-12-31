@@ -57,6 +57,37 @@ class LiftTests(unittest.TestCase):
                    distance=8, horizontal=0, landmarks=markers)
         return gap, LiftSurvey(self.maps, self.events, self.tile)
 
+    def test_parking_requires_an_unconditional_once_only_initializer(self):
+        gap, _ = self.fixture()
+        file = self.events / (self.tile + ".json")
+        script = json.loads(file.read_bytes())
+        # Only the preconstructor calls the two-command event. Its guard reads its own completion flag.
+        # 预加载事件直接调用两条指令，第一条只检查这组指令此前是否执行过。
+        guard = dict(index=0, bank=1003, id=2, args_hex=pack("<4Bi", 0, 1, 0, 0, 40).hex())
+        stop = dict(index=1, bank=2003, id=66, args_hex=pack("<3i", 0, 31, 1).hex())
+        init = dict(id=40, rest_behavior="Default", parameters=[], instructions=[guard, stop])
+        boot = dict(id=50, rest_behavior="Default", parameters=[], instructions=[call(0, 0, 0, 40, 0)])
+        script["events"].extend([boot, init])
+
+        def inspect():
+            file.write_text(json.dumps(script), encoding="utf8")
+            return LiftSurvey(self.maps, self.events, self.tile).review(gap)
+
+        self.assertEqual(inspect()["drive"], self.drive)
+        for item, changes in [
+            (guard, dict(args_hex=pack("<4Bi", 0, 1, 0, 0, 41).hex())),
+            (stop, dict(args_hex=pack("<3i", 0, 31, 2).hex())),
+            (boot, dict(instructions=[call(0, 0, 0, 40, 1)])),
+            (init, dict(instructions=[guard, stop, stop])),
+            (init, dict(rest_behavior="Restart")),
+            (init, dict(parameters=[{"instruction_index": 1}])),
+        ]:
+            with patch.dict(item, changes), self.assertRaises(ValueError):
+                inspect()
+        script["events"][0]["instructions"].append(call(2, 0, 0, 40, 0))
+        with self.assertRaises(ValueError):
+            inspect()
+
     def test_default_levers_require_the_original_model_action_and_button(self):
         from scripts.snapshot_reader import content_digest
 

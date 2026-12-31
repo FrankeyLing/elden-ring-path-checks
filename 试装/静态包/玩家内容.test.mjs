@@ -22,6 +22,20 @@ import {
   checkCharoDirection,
 } from './玩家内容.mjs';
 
+test('Preserve the directed drop at Rauh / 断桥只登记向下跳落', () => {
+  const id = 'grace-aefc08432eeb6a';
+  const a = [11706.615, 556.5998, 11999.531], b = [11704.512, 544.313, 12001.346];
+  const detail = '从断桥右侧向西北跳约 2.8 米，落到低约 12 米的石桥上。';
+  const link = {kind: 'native_transfer', forward: true, reverse: false, meters: 0, rise: -12.2868};
+  checkPassageStep(id, 0, link, detail, a, b);
+  for (const change of [{reverse: true}, {kind: 'stone_steps'}, {rise: -12.3}]) {
+    assert.throws(() => checkPassageStep(id, 0, {...link, ...change}, detail, a, b));
+  }
+  assert.throws(() => checkPassageStep(id, 0, link, detail, b, a));
+  assert.throws(() => checkPassageStep(id, 0, link, detail, a, [b[0], b[1], b[2] + .1]));
+  assert.throws(() => checkPassageStep(id, 0, link, detail.replace('西北', '西南'), a, b));
+});
+
 test('Keep the root ascent and descent directed / 树根两端的跳跃须按原方向登记', () => {
   const id = 'grace-b67031dd032c0a';
   const jumps = [

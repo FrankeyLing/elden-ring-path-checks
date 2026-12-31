@@ -1159,6 +1159,7 @@ const gaolSurvey = {
     }
     const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
     assert(!directions.some(([from, to]) => from === west && to === east));
+    if (book.rauhDescent) return checkRauhDirection(book);
     const descent = directions.find(([from, to]) => from === east && to === west);
     assert.equal(descent[4].after.anchor, 'e2fa959dc65819c6ff340dcf');
   },
@@ -1494,7 +1495,26 @@ const rootSurvey = {
   },
 };
 
+const rauhSurvey = {
+  ...rootSurvey, tool: '1.0.0-alpha.103', elevations: 2990,
+  edges: 99, directions: 216, approaches: 287, turns: 69,
+  fragments: rootSurvey.fragments.filter(([id]) => !['walk-d8abae4436dc6c', 'walk-4131e1119c6e94'].includes(id)),
+  references: 'cfcb97cc0ec4d25ad2f122c771ccac1cff8d88377d204d610b9567b4888b4d51',
+  notices: [184, '9e1ae5daaa512e2a75f8d6a2018c6190369147a480d3f60c25c9a7be304e8a4e'],
+  complete: '170e4f0c5aa1c1663a69a0765458cb0f7fc5a587f8c93321d5144dc0d31251aa',
+  restrictions: '188a7037ed9c4264d7ca0db9aaef725daeae6b58e6c932f6a3112dcf25b39973',
+  pickups: {
+    ...rootSurvey.pickups, sites: 4554, routes: 4446, preserved: 2404, shadow: 1545, returnRides: 333,
+    bindings: 'a354e090c220f79cc00d146c09eeb564fb74c6e511c69340c37c013120ba706b',
+    evidence: '2de782eea679139a8cb1f4c52ab5ab024bb67b7c74f1eb47b53541e7f317c0ff',
+  },
+  verify(book) {
+    rootSurvey.verify({...book, rauhDescent: true});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.105': rauhSurvey,
   '1.0.0-alpha.104': rootSurvey,
   '1.0.0-alpha.103': prefixSurvey,
   '1.0.0-alpha.102': wheelSurvey,
@@ -2160,7 +2180,14 @@ export function checkEllacSteps(walk) {
 const shadedReturn = 'grace-e1230084145947';
 const charoDescent = 'grace-8995290d8aae1c';
 const rootCrossing = 'grace-b67031dd032c0a';
+const rauhDescent = 'grace-aefc08432eeb6a';
 const movements = new Map([
+  [rauhDescent, {
+    floor: 'm61', continuousRelief: true, verifyGuide: checkRauhSteps,
+    steps: [
+      ['native_transfer', [-21030, -122868, 18150], /断桥右侧.*西北跳约 2\.8 米.*低约 12 米.*石桥/],
+    ],
+  }],
   [rootCrossing, {
     floor: 'm12_03_00_00', singleLanding: true, verifyGuide: checkRootSteps,
     steps: [
@@ -3525,6 +3552,40 @@ export function checkRootSteps(walk) {
     assert.match(row[4], cue, id);
   }
   assert.equal(guide.steps.at(-1)[3], '抵达「深根底层」', id);
+}
+
+// The original ledge permits the descent only. The return keeps its unresolved edge.
+// 断桥的原生连接只允许下落，保留未核实的返程。
+export function checkRauhDirection({routes, pairs, notices, waypoints, restrictions}) {
+  const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
+  assert.deepEqual(routes[rauhDescent], [east, west, 533, 23]);
+  assert.equal(pairs[east]?.[west], rauhDescent);
+  assert(!pairs[west]?.[east]);
+  assert(!Object.hasOwn(restrictions.gates, rauhDescent));
+  assert(!Object.hasOwn(restrictions.returns, rauhDescent));
+  assert.match(notices[rauhDescent], /断桥右侧.*西北.*低约 12 米.*无法原路跳回.*尚未实走/);
+  assert(!waypoints.edges.some(([a, b]) => a === east && b === west));
+  assert(waypoints.edges.some(([a, b]) => a === west && b === east));
+  assert(!waypoints.directions.some(([a, b]) => a === east && b === west || a === west && b === east));
+}
+
+export function checkRauhSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, rauhDescent);
+  const [step] = checkTransferSteps(walk, 533, 19, [5]);
+  assert.equal(guide.relief, 23, id);
+  assert.deepEqual(guide.steps.map(row => row.slice(0, 2)), [
+    [0, 0], [0, 2], [0, 7], [0, 11], [0, 14], [0, 16],
+    [1, 0], [1, 3], [1, 8], [1, 13], [1, 19], [1, 23], [1, 26],
+    [1, 29], [1, 31], [1, 34], [1, 35], [1, 43], [1, 45],
+  ], id);
+  assert.deepEqual(parts[0].points.at(-1), [11706.615, 556.5998, 11999.531], id);
+  assert.deepEqual(parts[1].points[0], [11704.512, 544.313, 12001.346], id);
+  assert.equal(receipt.gaps[0].reason, 'native_transfer', id);
+  assert.match(step[4], movements.get(id).steps[0][2], id);
+  assert.match(step[5], /西南.*下层石桥/, id);
+  assert.match(step[6], /看不清.*上层.*原路退回/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「劳弗古遗迹（西方）」', id);
 }
 
 function checkCharoSteps(walk) {
@@ -4916,6 +4977,7 @@ export function checkMountedBearings(book) {
     /矮石.*东北.*5\.6 米.*高石顶.*转向南.*5\.8 米.*坡沿.*南稍偏东.*5\.4 米.*石壁脚下.*西南.*2\.5 米.*岩台.*跌回毒沼.*重新起跳/,
     ['walk-67d55dec05458e', 0, 144], ['walk-8acc64227fe054', 0, 215]);
   const east = 'grace_rauh_ancient_ruins_east', west = 'grace_rauh_ancient_ruins_west';
+  if (book.rauhDescent) return checkRauhDirection(book);
   checkBearing(book, east, west, [], /上层桥面.*西南.*4 米.*右下方.*12 米.*右侧落到下层.*西南.*实线/,
     ['walk-d8abae4436dc6c', 0, 54], ['walk-4131e1119c6e94', 0, 113]);
   assert(!book.pairs[west]?.[east]);

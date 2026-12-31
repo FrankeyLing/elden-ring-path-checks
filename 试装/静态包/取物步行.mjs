@@ -116,11 +116,25 @@ const arenas = new Map([
   ['grace_church_of_bud', ['m61', .0211, 'flag:2044450800']],
 ]);
 
+// The door opens from the grace side. Every reward uses the same ordered pair of anchors.
+// 正门可从赐福一侧推开。各处取物路线都必须按同一顺序通过门两侧的锚点。
+const cathedral = new Set(['walk-16a4fa37bcd699', 'walk-528d01c741fdf7', 'walk-7edf9bf159f1e1']);
+
 export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
   if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep, pickup.caveSlope);
   const expected = {...previous, digest: proof.digest};
+  if (cathedral.has(id)) {
+    assert.equal(pickup.origin, 'grace_scadu_altus_main_cathedral_of_manus_metyr', id);
+    assert(pickup.preserved && proof.canDepart && proof.parts.length === 2, id);
+    assert(proof.parts.every(p => p.reverse && p.floor === 'm61'), id);
+    assert.equal(proof.parts[0].anchors.at(-1), '1df6ae8d059393da09c23764', id);
+    assert.equal(proof.parts[1].anchors[0], 'b563c10d27cda3d4223a10b4', id);
+    assert.deepEqual(proof.links, [{kind: 'switch_door', rise: .007, meters: 0, forward: true, reverse: false}], id);
+    assert.deepEqual(proof, expected, id);
+    return;
+  }
   // For the first ascent, the raw mesh already exposed both directions. Bind those unchanged proofs too.
   // 原始地面已经为第一处上跳登记了两个方向，所以凭据未变的路线也须逐条核对。
   const ledge = pickup?.origin === 'grace_stormhill_shack' ? .7536
@@ -209,6 +223,10 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     }
     if (returnRide) rides.push(key);
     if (pickups.get(key).returnLeap) leaps.push(key);
+    if (cathedral.has(key)) {
+      assert(restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+      assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
+    }
     if (pickups.get(key).branch) {
       assert(restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
     }
@@ -262,8 +280,11 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
   }
   assert.equal(rides.length, review.returnRides ?? 0, 'lift returns');
   if (rides.length) {
-    assert.equal(await hash(rides.sort()), '8486067fc74bac977cdef03a3d117094ae086e63d56f8fb28db443eaafb86fc5',
-      'surveyed lift return roster');
+    const roster = new Map([
+      [312, '8486067fc74bac977cdef03a3d117094ae086e63d56f8fb28db443eaafb86fc5'],
+      [333, '896bc2a16c8283409ed4d586850b9c9e3f02a4208720a75d890d13b56d282b36'],
+    ]).get(rides.length);
+    assert.equal(await hash(rides.sort()), roster, 'surveyed lift return roster');
   }
   assert.equal(ascents.length, review.outbound ?? 0, 'outbound ascents');
   assert.equal(exits.length, review.returnArenas ?? 0, 'arena returns');

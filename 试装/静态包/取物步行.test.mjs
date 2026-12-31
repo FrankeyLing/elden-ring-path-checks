@@ -9,6 +9,21 @@ const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const key = 'walk-cliff';
 const origin = 'overlook';
 
+test('the cathedral door keeps the same approach anchors and never grants an exit', () => {
+  const id = 'walk-16a4fa37bcd699';
+  const pickup = {origin: 'grace_scadu_altus_main_cathedral_of_manus_metyr', preserved: true};
+  const parts = ['1df6ae8d059393da09c23764', 'b563c10d27cda3d4223a10b4']
+    .map(anchor => ({floor: 'm61', reverse: true, anchors: [anchor]}));
+  const entry = {kind: 'switch_door', forward: true, reverse: false, rise: .007, meters: 0};
+  const proof = {canDepart: true, parts, links: [entry], digest: 'entry'};
+  checkPickupChange(id, proof, proof, pickup);
+  for (const bad of [{...proof, parts: [...parts].reverse()}, {...proof, links: [{...entry, reverse: true}]},
+    {...proof, links: [{...entry, kind: 'map_edge'}]}, {...proof, canDepart: false}]) {
+    assert.throws(() => checkPickupChange(id, bad, bad, pickup));
+  }
+  assert.throws(() => checkPickupChange(id, proof, proof, {...pickup, origin: 'other'}));
+});
+
 test('the pickup review cannot be applied to an older release', () => {
   const current = {programVersion: '1.0.0-alpha.31', toolVersion: '1.0.0-alpha.30'};
   const previous = {programVersion: '1.0.0-alpha.30', toolVersion: '1.0.0-alpha.29'};
