@@ -81,6 +81,9 @@ export function tripsFor(version) {
   const back = hasMixedRoutes(version, 38) ? [11, 7] : [10, 9];
   return longTrips.map(trip => {
     if (trip.to === 'grace_deep_siofra_well') return {...trip, back};
+    // Only Dectus still needs written directions on the descent through the Bower.
+    // 经丰饶森林下山后，只有迪可达斯大升降机需要文字指引。
+    if (trip === longTrips[0] && hasMixedRoutes(version, 98)) return {...trip, outward: [10, 1]};
     if (trip.from !== repose) return trip;
     // The Forbidden Lands now have measured walks to the lift in both directions.
     // 禁域到洛德大升降机的往返路线都已实测。

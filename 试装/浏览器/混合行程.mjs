@@ -183,6 +183,9 @@ function overviewTrips(version) {
       return {...trip, outward: [19, 4], drawing: {spans: 85, points: 2682, rows: [0, 3, 13, 17]}};
     if (hasMixedRoutes(version, 55) && trip.to === dense[1].to)
       return {...trip, outward: [18, 5], drawing: {spans: 85, points: 2444, rows: [0, 3, 11, 13, 17]}};
+    if (hasMixedRoutes(version, 98) && journey(trip) === journey(longTrips[0])) {
+      return {...trip, drawing: {spans: 21, points: 1388, rows: [6]}};
+    }
     const extra = surveyed.get(journey(trip));
     if (!extra) return trip;
     const points = hasMixedRoutes(version, 56) ? extended.get(journey(trip)) : undefined;
@@ -644,6 +647,12 @@ export async function checkOverviews(open, url, version, webDigest) {
           const conditions = await block.locator('.passage-condition').allInnerTexts();
           assert.equal(conditions.length, trip.conditions.length);
           trip.conditions.forEach((pattern, i) => assert.match(conditions[i], pattern));
+        }
+        if (hasMixedRoutes(version, 98) && journey(trip) === journey(longTrips[0])) {
+          assert.match(texts[0], /高举迪可达斯符节/);
+          const descent = block.locator('li[data-leg="8"] [data-action="travel-walk"]');
+          assert.equal(await descent.getAttribute('data-from'), 'grace_altus_highway_junction');
+          assert.equal(await descent.getAttribute('data-to'), 'grace_altus_plateau_main_bower_of_bounty');
         }
         const measured = hasMixedRoutes(version, 56);
         if (trip.tower) {
