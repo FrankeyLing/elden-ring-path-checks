@@ -83,6 +83,19 @@ class JoinedSteps(TestCase):
         stances[1][1] += .03
         self.assertFalse(test())
 
+    def test_near_stations_must_match_across_the_whole_bridge_width(self):
+        original = dict(reason='map_edge', boundary=dict(record=dict(row=55)))
+        route = dict(id='bridge', receipt=dict(gaps=[original]), guide=dict(length=478))
+        proof = dict(canDepart=True, links=[dict(forward=True, reverse=False)])
+        start, end = [0, 0, 0], [0, .05, 0]
+        north = dict(interval=[[-.45, 0, 0], [.45, 0, 0]])
+        for record, rise in [(56, .05), (55, .1), (55, .15)]:
+            south = dict(interval=[[-.45, .05, 0], [.45, rise, 0]])
+            edges = dict(record=dict(row=record), left=north, right=south)
+            row = dict(priorMeters=478, returnSeam=dict(boundary=edges, end=end, start=start))
+            with self.subTest(record=record, rise=rise), self.assertRaisesRegex(ValueError, 'Unmatched bridge'):
+                pickups._bridge_return(route, proof, row)
+
     def test_one_way_seam_cannot_gain_a_return(self):
         first = dict(reason='map_edge', boundary={}, end=[2, 0, 0], start=[2, 0, .01])
         second = dict(reason='native_transfer', transition={}, end=[4, 0, 1], start=[5, 0, 2])

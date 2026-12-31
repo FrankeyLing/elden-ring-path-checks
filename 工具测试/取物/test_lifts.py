@@ -169,6 +169,68 @@ class LiftTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Changed timed descent"):
                     _check_lifts(route, proof, row)
 
+    def test_fog_rift_keeps_the_stairs_and_only_moves_the_lower_hall_landing(self):
+        from scripts.surveyed_pickups import _stair_descent
+
+        tile = "m40_00_00_00"
+        origin = "grace_shadow_realm_fog_rift_catacombs"
+
+        def floor(faces, points):
+            return dict(faces=faces, points=points, trace=points, joins=[])
+
+        high = floor([1], [[0, 10, 0], [1, 10, 0]])
+        low = floor([3], [[3, 0, 0], [5, 0, 0]])
+        parts = [{}, high, low, {}]
+        gaps = [{}, dict(reason="native_transfer"), {}]
+        receipt = dict(map=tile, endMap=tile, count=2, gaps=gaps)
+        route = dict(id="stairs", origin=origin, parts=parts, guide=dict(length=3), receipt=receipt)
+        proof = dict(parts=[{}, {}, {}, {}], links=[{}, dict(kind="native_transfer"), dict(kind="paired_lift")])
+        upper = floor([1, 2], [*high["trace"], [2, 10, 0]])
+        gap = dict(reason="stone_steps", end=upper["trace"][-1], start=[4, 0, 0])
+        plan = dict(walk=upper, display=[gap["start"], low["trace"][-1]], gap=gap, proof=[{}, {}])
+        row = dict(stairDescent=plan, priorMeters=3, guide=dict(length=4))
+        with self.assertRaisesRegex(ValueError, "Changed staircase survey"):
+            _stair_descent(deepcopy(route), proof, row)
+
+        stamps = (content_digest(plan), content_digest([parts[1:3], proof["parts"][1:3], gaps[1], proof["links"][1]]))
+        with patch("scripts.surveyed_pickups._FOG_STAIRS", stamps):
+            updated = deepcopy(route)
+            result = _stair_descent(updated, proof, row)
+            self.assertFalse(result["links"][1]["reverse"])
+            self.assertEqual(result["links"][2], proof["links"][2])
+            self.assertEqual(updated["receipt"]["count"], 3)
+            self.assertEqual(updated["parts"][2]["trace"], plan["display"])
+            for target, update in ((gap, dict(start=[4, 2, 0])), (high, dict(faces=[9])),
+                                   (route, dict(origin="other")), (proof["links"][1], dict(reverse=True)),
+                                   (receipt, dict(endMap="other")), (row, dict(priorMeters=4))):
+                with patch.dict(target, update), self.assertRaisesRegex(ValueError, "Changed staircase survey"):
+                    _stair_descent(deepcopy(route), proof, row)
+
+    def test_hero_lever_action_disables_only_the_repeated_junction(self):
+        from scripts.surveyed_pickups import _lever_action
+
+        def mechanism(entity):
+            return {"mechanism": {"entity": entity, "flag": 30080542}}
+
+        lever = "3d6edd717806a674d731d081"
+        pull = dict(mechanism(30081543), start=[1, 0, 0], end=[1, 0, 0])
+        door = mechanism(30081542)
+        blade = mechanism(30081500)
+        receipt = dict(map="m30_08_00_00", gaps=[{}, pull, door, blade, {}])
+        route = dict(id="hero", receipt=receipt)
+        approach = {"anchors": ["hall", lever]}
+        exit_path = {"anchors": [lever, "gate"]}
+        proof = dict(parts=[{}, approach, exit_path, {}, {}, {}])
+        result = _lever_action(route, proof)
+        self.assertEqual(result["parts"][1], approach)
+        self.assertEqual(result["parts"][2]["anchors"], [None, "gate"])
+        self.assertEqual(exit_path["anchors"][0], lever)
+        for target, update in ((pull, dict(start=[2, 0, 0])), (exit_path, dict(anchors=["other", "gate"])),
+                               (door["mechanism"], dict(entity=30081565)), (blade["mechanism"], dict(entity=30081501)),
+                               (pull["mechanism"], dict(flag=30080565)), (receipt, dict(map="m30_05_00_00"))):
+            with patch.dict(target, update), self.assertRaisesRegex(ValueError, "Changed blade platform controls"):
+                _lever_action(route, proof)
+
     def test_parking_requires_an_unconditional_once_only_initializer(self):
         gap, _ = self.fixture()
         file = self.events / (self.tile + ".json")

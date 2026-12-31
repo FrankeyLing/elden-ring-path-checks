@@ -713,3 +713,44 @@ test('the rising floor only opens the measured descent past the ladder', async (
       {...restrictions, ...patch}), {name: 'AssertionError', message: key});
   }
 });
+
+test('Fog Rift stairs bind the new landing to the original pickup and reject an unmeasured descent', async () => {
+  const origin = 'grace_shadow_realm_fog_rift_catacombs';
+  const catalog = (level, meters) => ({sources: [{sourceId: 'ore', sites: [{siteId: 'hall', position: {layer: 'M10'},
+    access: {origin, routeId: key, level, meters}}]}]});
+  const before = catalog('recorded', 23), current = catalog('walk', 24);
+  const review = {sites: 1, routes: 1, shadow: 1, stairDescents: 1, bindings: await hash({hall: ['ore', key, origin, 24]})};
+  const pickups = new Map();
+  assert.deepEqual(await reviewPickupSites(current, before, review, pickups), before);
+  assert.deepEqual(pickups.get(key), {origin, meters: 24, stairDescent: true});
+  const parts = Array.from({length: 4}, () => ({floor: 'm40_00_00_00', reverse: true, anchors: ['a', 'b']}));
+  const links = ['stone_steps', 'native_transfer', 'paired_lift'].map((kind, i) =>
+    ({kind, rise: [0, -10.4027, -34.99][i], meters: 0, forward: true, reverse: false}));
+  const previous = {canDepart: true, parts, links};
+  const unchecked = structuredClone(previous);
+  Object.assign(unchecked.links[1], {kind: 'stone_steps', rise: -10.0126});
+  assert.throws(() => checkPickupChange(key, unchecked, previous, pickups.get(key)));
+  const rules = {oneWay: [], gates: {}, thresholds: {}, terrain: {}, returns: {}};
+  pickups.get(key).proof = unchecked;
+  await assert.rejects(verifyPickupProofs(pickups, new Map(), {platformSequences: 161}, rules),
+    {name: 'AssertionError', message: key});
+});
+
+test('a lever and its iron gate must stay in order before the moving blade', () => {
+  const lever = '3d6edd717806a674d731d081';
+  const pickup = {origin: 'grace_altus_plateau_main_sainted_hero_s_grave', preserved: true};
+  const parts = Array.from({length: 6}, () => ({floor: 'm30_08_00_00', anchors: ['a', 'b'], reverse: true}));
+  parts[1].anchors[1] = parts[2].anchors[0] = lever;
+  const links = ['stone_steps', 'switch_door', 'switch_door', 'event_lift', 'stone_steps'].map((kind, i) =>
+    ({kind, forward: true, reverse: false, meters: 0, rise: [-10.48, 0, -0.0475, 4.895, 0.0335][i]}));
+  const previous = {canDepart: true, parts, links, digest: 'old'};
+  const proof = {...structuredClone(previous), digest: 'new'};
+  proof.parts[2].anchors[0] = null;
+  checkPickupChange(key, proof, previous, pickup);
+  for (const mutate of [p => p.parts[2].anchors[0] = lever, p => p.parts[1].anchors[1] = null,
+    p => p.links[2].reverse = true, p => p.links[1].rise++, p => p.links.splice(1, 1)]) {
+    const bad = structuredClone(proof);
+    mutate(bad);
+    assert.throws(() => checkPickupChange(key, bad, previous, pickup));
+  }
+});

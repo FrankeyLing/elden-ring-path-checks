@@ -273,15 +273,22 @@ const rauhMeasurements = {
   traces: [406, '7e1e11e30f8343d6f7d19e59a80e700980a9f14ab8d92941ae52c9edb4509265'],
   passages: [406, '0f34607f022575174b7aee05b37b5a1b02eca403e19a10046d3590acca45b187'],
 };
+const viaductMeasurements = {
+  ...rauhMeasurements,
+  jumps: new Set([...rauhMeasurements.jumps, 'grace-6849066c297629']),
+  catalog: '57afebb2849a898c71fb422bc7f41fe78c2382dbe04d750a493593a8dd655eff',
+  registry: 'f02f15cfb135a955b0e8db3dbb1d6d5b8f6a0038818bb670954fca1f455e61a4',
+  traces: [407, '8e9832d375a8adb5e4715eb3af1fbe3d74a459320d7188b2a9e1ed55593528ac'],
+  passages: [407, 'ca2880eb7d2b47b35410c495a68aa65cfc5207cd6b16dbdc1f8c277697ee0929'],
+};
+
 const measurements = {
-  '1.0.0-alpha.107': {
-    ...rauhMeasurements,
-    jumps: new Set([...rauhMeasurements.jumps, 'grace-6849066c297629']),
-    catalog: '57afebb2849a898c71fb422bc7f41fe78c2382dbe04d750a493593a8dd655eff',
-    registry: 'f02f15cfb135a955b0e8db3dbb1d6d5b8f6a0038818bb670954fca1f455e61a4',
-    traces: [407, '8e9832d375a8adb5e4715eb3af1fbe3d74a459320d7188b2a9e1ed55593528ac'],
-    passages: [407, 'ca2880eb7d2b47b35410c495a68aa65cfc5207cd6b16dbdc1f8c277697ee0929'],
+  '1.0.0-alpha.108': {
+    ...viaductMeasurements,
+    catalog: '51b9945ee91f9e15d05d53148457d077831f920e2821ae11e41ef48dbbdc0388',
+    registry: '2d8dc1a2c73941b9895e1fc68559f1e98dd771755c7ef30184fba57e6f062a70',
   },
+  '1.0.0-alpha.107': viaductMeasurements,
   '1.0.0-alpha.106': {
     ...rauhMeasurements,
     catalog: 'e78563b0843629d941523941142d3f7ccf31915887d7b59888a4014e07a687a2',

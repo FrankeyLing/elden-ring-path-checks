@@ -15,7 +15,7 @@ import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
-import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange, checkStopTrace} from './取物步行.mjs';
+import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange, checkStopTrace, checkStairTrace} from './取物步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs';
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
@@ -1550,7 +1550,19 @@ const viaductSurvey = {
   },
 };
 
+const windmillSurvey = {
+  ...viaductSurvey, tool: '1.0.0-alpha.106',
+  restrictions: '242acbd58ee396111ce9a1e065cc73af2d7d0ca8c34aa692709512ba32670a1e',
+  pickups: {
+    ...viaductSurvey.pickups, sites: 4883, routes: 4748, preserved: 2601, shadow: 1680,
+    platformSequences: 172, stairDescents: 41, rebuilt: 419, seams: 307, returnSeams: 2,
+    bindings: '4d52efd3c0ba86b6c4333d3afe99b9e1e5b84e0ddc658f0babbafcd88adffffd',
+    evidence: 'f19e20ca9683b50ebcca2bf4ee1f06e61d8b3f3c86f94aeecdbc1f43d607643e',
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.108': windmillSurvey,
   '1.0.0-alpha.107': viaductSurvey,
   '1.0.0-alpha.106': fissureSurvey,
   '1.0.0-alpha.105': rauhSurvey,
@@ -4317,11 +4329,12 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
     checkSpans(value, checkBranch(value, source, pickup), frames);
     return {branches: 1};
   }
-  if (pickup?.liftStop) {
+  if (pickup?.liftStop || pickup?.stairDescent) {
     fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
     fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
-    checkSpans(value, checkStopTrace(value, source, pickup), frames);
-    return {liftStops: 1};
+    const inspect = pickup.stairDescent ? checkStairTrace : checkStopTrace;
+    checkSpans(value, inspect(value, source, pickup), frames);
+    return pickup.stairDescent ? {stairDescents: 1} : {liftStops: 1};
   }
   if (pickup?.detour) {
     fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
@@ -5614,6 +5627,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
       ...(pickups.descents && {descents: pickups.descents}),
       ...(pickups.branches && {branches: pickups.branches}),
       ...(pickups.liftStops && {liftStops: pickups.liftStops}),
+      ...(pickups.stairDescents && {stairDescents: pickups.stairDescents}),
       ...(pickups.detours && {detours: pickups.detours}),
       ...(pickups.groundApproaches && {groundApproaches: pickups.groundApproaches}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
@@ -5742,7 +5756,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.priorOrigin) {
+        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.stairDescent || pickup.priorOrigin) {
           checkPickupChange(id, proof, old[id], pickup, review?.caves);
         }
       }
