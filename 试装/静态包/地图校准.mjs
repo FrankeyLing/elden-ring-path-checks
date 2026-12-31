@@ -326,6 +326,11 @@ const canopyMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.118': {
+    ...canopyMeasurements,
+    catalog: '892793dd7ccab9cd87a672ac6913d915f7e1a02ecd11c04231989a4f0bf15762',
+    registry: 'f2227bb2c22ba42f6a4afa4bf08d8f5cd2294bbf5a1fa50d3067284f41174f24',
+  },
   '1.0.0-alpha.117': {
     ...canopyMeasurements,
     catalog: '892793dd7ccab9cd87a672ac6913d915f7e1a02ecd11c04231989a4f0bf15762',

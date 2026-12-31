@@ -1667,6 +1667,11 @@ const canopySurvey = {
 };
 
 const surveys = {
+  '1.0.0-alpha.118': {
+    ...canopySurvey, tool: '1.0.0-alpha.116',
+    restrictions: '4d52fe65d0e12f8e8741b82bd46c5999939ed94549e133b5033b931614d30bda',
+    complete: '6a69388709628558a6eee05f47fbf9d41f27ec53de2552a82cd7ddca4a3d189e',
+  },
   '1.0.0-alpha.117': {
     ...canopySurvey, tool: '1.0.0-alpha.115',
     restrictions: '4d52fe65d0e12f8e8741b82bd46c5999939ed94549e133b5033b931614d30bda',
@@ -5532,7 +5537,17 @@ export function checkPickupDirections(directions) {
     assert.equal(after.join, true, to);
     const landingStop = after.prefix ?? after;
     assert.deepEqual([landingStop.routeId, landingStop.part, landingStop.point], [id, 0, point], to);
-    if (after.prefix) {
+    if (after.prefix && id === 'walk-8cbf40fb74e9ce') {
+      assert.equal(before.anchor, 'e2b2c1a50a793371699ea52c');
+      assert.deepEqual(after, {
+        routeId: 'walk-2fc7cfac4f607b', part: 1, point: 1, anchor: '01e884384525a001476a5393',
+        landmark: '地底大道入口木门内侧', join: true, prefix: {
+          routeId: id, part: 0, point: 8, anchor: '901d63147b949b44c44ae905', landmark: '地底大道入口的梯脚',
+        },
+      });
+      assert.deepEqual(row[3], ['王城尚未化灰。首次进入时，须从井底一侧依次推开两道门。']);
+      assert.match(row[2], /第一架梯子下井约 9\.4 米.*井底的铁门.*第二架梯子下约 10\.1 米.*推开木门.*接上实线.*第三架长梯下约 10 米/);
+    } else if (after.prefix) {
       assert.equal(id, 'walk-b3035fa5744a65');
       assert.deepEqual(after, {
         routeId: 'walk-27d630353f18dc', part: 2, point: 1, anchor: 'd746bcbcc26a668b76f5e727',
@@ -5668,7 +5683,8 @@ function checkPassageExits(directions) {
   assert.match(ride, /高举秘密符节.*下层.*22 米/);
   assert.match(gates.join(''), /左右两半.*双扇门已打开/);
   const [, , sewer, access] = exit('grace_avenue_balcony', 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside');
-  assert.match(sewer, /顺梯下井.*铁门.*木门.*顺长梯/);
+  const extended = exit('grace_avenue_balcony', 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside')[4]?.after?.prefix;
+  assert.match(sewer, extended ? /第一架梯子下井.*铁门.*第二架梯子.*木门.*第三架长梯/ : /顺梯下井.*铁门.*木门.*顺长梯/);
   assert.match(access.join(''), /王城尚未化灰.*井底一侧/);
 }
 
@@ -5761,6 +5777,36 @@ async function checkMineLanding(edition, restrictions, stop, track, origin) {
   }
 }
 
+// The wooden door is outside the measured span. Reverse only the last ladder and its approach.
+// 实线止于木门内侧，反向使用的只有末段长梯和实测地面。
+async function checkRoadsideLanding(edition, restrictions, stop, track, origin) {
+  const {prefix} = stop;
+  assert.equal(prefix.routeId, 'walk-8cbf40fb74e9ce');
+  assert.equal(stop.routeId, 'walk-2fc7cfac4f607b');
+  const original = await readTrack(edition, prefix.routeId, origin);
+  const low = trailStop(original, prefix, true);
+  const high = trailStop(track, stop, true);
+  assert.equal(low, original.stops.at(-1));
+  assert.equal(high, track.stops[10]);
+  assert.equal(track.evidence.digest, 'e7f7278505365beaf62fb580867edfc7d5bf3cb780f9b4e4e4d6c7c0751baa09');
+  assert.deepEqual(original.evidence.parts, [track.evidence.parts[0]]);
+  assert.deepEqual(original.trace.parts[0].points, track.trace.parts[0].points);
+  assert.equal(Math.round((high.distance - low.distance) * 1000), 8535);
+  assert.deepEqual(low.position, [-151.6689, -98.551, -186.6159]);
+  assert.deepEqual(track.trace.parts[1].points[0], [-152.376, -88.5412, -187.323]);
+  assert.deepEqual(high.position, [-160.5155, -88.4311, -189.8898]);
+  assert.deepEqual(track.evidence.links, [
+    {kind: 'ladder', forward: true, reverse: true, rise: 10.0098, meters: 0},
+  ]);
+  assert(track.evidence.parts.every(part => part.reverse && part.floor === 'm35_00_00_00'));
+  assert(!track.trace.receipt.crossMap && track.trace.parts.every(part => !part.frame));
+  for (const id of [prefix.routeId, stop.routeId]) {
+    assert(!restrictions.oneWay.includes(id));
+    for (const key of ['gates', 'thresholds', 'terrain', 'returns', 'returnVia'])
+      assert.equal(restrictions[key]?.[id], undefined, id);
+  }
+}
+
 async function checkWalkBook({edition, passages, fragments}, baseline, catalog) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
@@ -5816,10 +5862,19 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
         assert(trailStop(track, stop, reverse).distance > 0, stop.landmark);
         if (Object.hasOwn(stop, 'prefix')) {
           assert(reverse && stop.join === true && !stop.throughText);
-          assert.equal(from, 'grace_liurnia_of_the_lakes_main_ravine_veiled_village');
-          assert.equal(to, 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_ruin_strewn_precipice');
-          await checkMineLanding(edition, restrictions, stop, track, to);
-          assert(unused.delete(stop.prefix.routeId), stop.prefix.routeId);
+          if (from === 'grace_avenue_balcony') {
+            assert(hasMixedRoutes(edition.version.programVersion, 118));
+            assert.equal(to, 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside');
+            await checkRoadsideLanding(edition, restrictions, stop, track, to);
+            // The old landing also starts the route to the Lower Capital Church.
+            // 旧梯脚同时供前往王城底层教堂的路线使用。
+            assert(fragments.has(stop.prefix.routeId));
+          } else {
+            assert.equal(from, 'grace_liurnia_of_the_lakes_main_ravine_veiled_village');
+            assert.equal(to, 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_ruin_strewn_precipice');
+            await checkMineLanding(edition, restrictions, stop, track, to);
+            assert(unused.delete(stop.prefix.routeId), stop.prefix.routeId);
+          }
           joins++;
         } else if (stop.join !== undefined) {
           assert.equal(stop.join, true);

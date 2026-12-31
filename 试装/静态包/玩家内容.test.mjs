@@ -950,6 +950,30 @@ test('五段取物交点各自保留出发侧轨迹，并在指引结束后接�
     },
   };
   checkPickupDirections(extended);
+  const well = structuredClone(extended);
+  const descent = well[3];
+  descent[2] = '到龙翼下方的水井，顺第一架梯子下井约 9.4 米，推开井底的铁门。顺第二架梯子下约 10.1 米，推开木门，接上实线。顺第三架长梯下约 10 米，避开恶兆之子往东北走。';
+  descent[3] = ['王城尚未化灰。首次进入时，须从井底一侧依次推开两道门。'];
+  descent[4].before.anchor = 'e2b2c1a50a793371699ea52c';
+  descent[4].after = {
+    routeId: 'walk-2fc7cfac4f607b', part: 1, point: 1, anchor: '01e884384525a001476a5393',
+    landmark: '地底大道入口木门内侧', join: true, prefix: {
+      routeId: 'walk-8cbf40fb74e9ce', part: 0, point: 8, anchor: '901d63147b949b44c44ae905', landmark: '地底大道入口的梯脚',
+    },
+  };
+  checkPickupDirections(well);
+  for (const change of [
+    item => { item[4].after.prefix.point--; },
+    item => { item[4].after.point++; },
+    item => { item[4].after.anchor = item[4].after.prefix.anchor; },
+    item => { item[3] = []; },
+    item => { item[2] = item[2].replace('第二架梯子', '通道'); },
+    item => { item[2] = item[2].replace('10.1 米', '10.9 米'); },
+  ]) {
+    const copy = structuredClone(well);
+    change(copy[3]);
+    assert.throws(() => checkPickupDirections(copy), assert.AssertionError);
+  }
   for (const change of [
     item => { item[4].after.prefix.point--; },
     item => { delete item[4].after.prefix; },
