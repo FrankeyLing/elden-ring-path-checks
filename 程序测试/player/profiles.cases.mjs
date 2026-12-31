@@ -32,6 +32,23 @@ test('a reversed approach meets the following walk without measuring the text ga
   assert.deepEqual(trail.parts[0].points[0], [0, 0, 0]);
 });
 
+test('drawing extra footholds never charges the crossing twice on a clipped approach', () => {
+  const trace = {parts: [{points: [[0, 0, 0], [2, 0, 0]]}, {points: [[5, 4, 0], [6, 4, 0]]}],
+    links: [{rise: 4, meters: 5}], receipt: {gaps: [{reason: 'stone_steps', footholds: [[5, 4, 0]]}]}};
+  const {meters, stops} = elevationData([{trace, section: {kind: 'walk'}}]);
+  assert.equal(meters, 8);
+  assert.equal(stops.at(-1).height, 4);
+});
+
+test('each written descent starts at the nearest calibrated grace', () => {
+  const edge = {to: b.id};
+  const points = [{...a, walk: b.id, preview: [edge]}, {...b, directions: 'well'}, c];
+  const [profile] = itineraryProfiles(points, new Map([[edge, leg(b)]]), baseline);
+  const {gaps, stops} = profile.elevation;
+  assert.equal(stops[1].height, -9);
+  assert.equal(gaps[0].b.height - gaps[0].a.height, -9);
+});
+
 test('text alone can compare two elevations without assigning a horizontal distance', () => {
   const points = [{...a, directions: 'wall'}, {...b, directions: 'steps'}, c];
   const [profile] = itineraryProfiles(points, new Map(), baseline);
