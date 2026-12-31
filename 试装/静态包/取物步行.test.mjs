@@ -747,10 +747,19 @@ test('a lever and its iron gate must stay in order before the moving blade', () 
   const proof = {...structuredClone(previous), digest: 'new'};
   proof.parts[2].anchors[0] = null;
   checkPickupChange(key, proof, previous, pickup);
-  for (const mutate of [p => p.parts[2].anchors[0] = lever, p => p.parts[1].anchors[1] = null,
-    p => p.links[2].reverse = true, p => p.links[1].rise++, p => p.links.splice(1, 1)]) {
-    const bad = structuredClone(proof);
-    mutate(bad);
-    assert.throws(() => checkPickupChange(key, bad, previous, pickup));
+  const branch = {...previous, parts: structuredClone(parts.slice(0, 4)), links: links.slice(0, 3)};
+  branch.parts[3].anchors[0] = '75c17aa59daf428390a163ea';
+  const short = {...structuredClone(branch), digest: 'new'};
+  short.parts[2].anchors[0] = null;
+  checkPickupChange(key, short, branch, pickup);
+  for (const [before, after] of [[previous, proof], [branch, short]]) {
+    for (const mutate of [p => p.parts[2].anchors[0] = lever, p => p.parts[1].anchors[1] = null,
+      p => p.links[2].reverse = true, p => p.links[1].rise++, p => p.links.splice(1, 1)]) {
+      const bad = structuredClone(after);
+      mutate(bad);
+      assert.throws(() => checkPickupChange(key, bad, before, pickup));
+    }
   }
+  short.parts[3].anchors[0] = branch.parts[3].anchors[0] = 'other';
+  assert.throws(() => checkPickupChange(key, short, branch, pickup));
 });

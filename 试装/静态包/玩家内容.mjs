@@ -1590,6 +1590,16 @@ const stillwaterSurvey = {
 };
 
 const surveys = {
+  '1.0.0-alpha.111': {
+    ...stillwaterSurvey, tool: '1.0.0-alpha.109',
+    restrictions: '0c298496b30e8790646fad0250029fc5a058dd708ad70b13c227873894f1df18',
+    pickups: {
+      ...stillwaterSurvey.pickups, sites: 5127, routes: 4949, preserved: 2647, underground: 165, shadow: 1754,
+      beamReturns: 8,
+      bindings: '14ac1b34a21e27dd1f4ffeba88ae8b8a04f0e76a2ccd900fe4e97b5b8d720095',
+      evidence: 'aa84a53dd505a191d718831a331e8464c961ec1fc02b19e559fdd17b8270003c',
+    },
+  },
   '1.0.0-alpha.110': stillwaterSurvey,
   '1.0.0-alpha.109': steppingStoneSurvey,
   '1.0.0-alpha.108': windmillSurvey,

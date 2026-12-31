@@ -231,6 +231,20 @@ class LiftTests(unittest.TestCase):
             with patch.dict(target, update), self.assertRaisesRegex(ValueError, "Changed blade platform controls"):
                 _lever_action(route, proof)
 
+    def test_hero_gate_rejects_unlisted_paths_and_forged_branches(self):
+        from scripts.surveyed_pickups import _lever_action, register_pickups
+
+        row = dict(original="a" * 64, origin="grave", guide={}, sites={}, heroGate="b" * 64)
+        with self.assertRaisesRegex(ValueError, "Changed hero gate pickup roster"):
+            register_pickups({"gate": row}, {}, {})
+        floor = "m30_08_00_00"
+        proof = dict(canDepart=True, parts=[dict(reverse=True, floor=floor) for _ in range(4)], links=[{}] * 3)
+        route = dict(id="gate", guide={}, parts=[{}] * 4, receipt=dict(map=floor, endMap=floor, gaps=[{}] * 3))
+        for target, change in ((row, dict(returnLeap=True)), (proof, dict(canDepart=False)),
+                               (proof["parts"][3], dict(floor="elsewhere")), (route["receipt"], dict(locks=[1]))):
+            with patch.dict(target, change), self.assertRaisesRegex(ValueError, "Changed gate approach"):
+                _lever_action(route, proof, gate_record=row)
+
     def test_parking_requires_an_unconditional_once_only_initializer(self):
         gap, _ = self.fixture()
         file = self.events / (self.tile + ".json")

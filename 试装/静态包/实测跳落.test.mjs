@@ -30,3 +30,25 @@ test('surveyed descents retain their entry and exit and close the uphill directi
     assert.throws(() => checkDetourProof(routeId, shifted, before));
   }
 });
+
+test('the eight two-way beam surveys preserve both endpoints and replace only their measured landing', () => {
+  const beams = [...measuredDescents].filter(([, row]) =>
+    row.origin === 'grace_ancestral_woods' && row.edge === 10428);
+  assert.equal(beams.length, 8);
+  const part = (...anchors) => ({floor: 'm12_02_00_00', reverse: true, anchors});
+  const jump = {kind: 'stone_steps', forward: true, reverse: true, meters: 0, rise: -1.5906};
+  for (const [routeId, {priorReverse}] of beams) {
+    const link = {kind: 'native_transfer', forward: true, reverse: priorReverse, meters: 0};
+    const before = {routeId, canDepart: true, parts: [part('entry', 'rim'), part('foot', 'exit')], links: [link]};
+    const changed = {...before, parts: [part('entry', '9df6834ba81cd006e2263e5d'),
+      part('dbf4424b80c75ba91e04f5f8', 'exit')], links: [jump]};
+    const verify = proof => checkDetourProof(routeId, proof, before, false, false, true);
+    verify(changed);
+    assert.throws(() => checkDetourProof(routeId, changed, before));
+    for (const patch of [{forward: false}, {reverse: false}, {rise: 1.5906}, {meters: 1}]) {
+      assert.throws(() => verify({...changed, links: [{...jump, ...patch}]}));
+    }
+    assert.throws(() => verify({...changed, parts: [changed.parts[0], part('other', 'exit')]}));
+    assert.throws(() => verify({...changed, parts: [part('other', '9df6834ba81cd006e2263e5d'), changed.parts[1]]}));
+  }
+});

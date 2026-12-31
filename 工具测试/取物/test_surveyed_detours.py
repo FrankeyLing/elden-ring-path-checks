@@ -156,6 +156,43 @@ class SharedApproaches(TestCase):
                 build()
 
 
+    def test_shared_walks_bind_one_way_outlet_to_the_reachable_landing(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths
+
+        keys = ["branch", "drop"]
+        floor, exit_id = "woods", "exit"
+        sites = [{"access": dict(level="walk", routeId=k, origin=floor),
+                  "position": dict(layer="M01")} for k in keys]
+        catalog = {"sources": [{"sites": sites}]}
+        rules = {"gates": {}, "terrain": {}, "oneWay": ["drop"], "returnVia": {"drop": [exit_id]}}
+        tail = dict(floor=floor, reverse=True, anchors=["ledge", "site"])
+        before = dict(floor=floor, reverse=True, anchors=["start", "rim"])
+        proofs = {"branch": dict(routeId="branch"), "drop": dict(
+            routeId="drop", canDepart=True, parts=[before, tail], links=[{"reverse": False}])}
+        outlets = {floor: {(floor, "ledge"): {exit_id}}}
+        paths = [[], [0]]
+        receipts = [[k, proofs[k], None, k == "drop", rules["returnVia"].get(k)] for k in keys]
+        receipt = content_digest([receipts, [[exit_id, "signed"]], paths])
+        record = dict(scope="outlet", paths=paths, evidence=receipt)
+        review = SimpleNamespace(pickups={}, shared_paths={floor: record})
+
+        def build():
+            return _shared_paths(review, catalog, rules, proofs=proofs, outlets=outlets)
+
+        with patch.dict("scripts.walk_restrictions._PICKUP_OUTLETS", {exit_id: "signed"}):
+            self.assertEqual(build(), {floor: {"keys": keys, "paths": paths}})
+            for row, change in [(record, {"scope": "catalog"}), (record, {"paths": [[], []]}),
+                                (outlets, {floor: {(floor, "rim"): {exit_id}}}),
+                                (outlets, {floor: {("elsewhere", "ledge"): {exit_id}}}),
+                                (rules, {"returnVia": {"drop": ["unknown"]}}),
+                                (rules, {"thresholds": {exit_id: [["flag:1", 0, 1]]}}),
+                                (rules, {"terrain": {"drop": "crater"}}),
+                                (rules, {"gates": {"branch": ["flag:1"]}}),
+                                (tail, {"anchors": ["ledge", "other"]})]:
+                with patch.dict(row, change), self.assertRaises(ValueError):
+                    build()
+
     def test_full_group_keeps_isolated_and_unchanged_routes(self):
         from types import SimpleNamespace
         from scripts.walk_restrictions import _shared_paths

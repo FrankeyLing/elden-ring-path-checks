@@ -7,7 +7,7 @@ import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 import {bindMeasuredFloors, checkFloorProof} from './实测站位.mjs';
 import {bindBranches, checkBranchProof} from './城墙取物.mjs';
 import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
-import {bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding, verifyWestJunctions} from './低处绕行.mjs';
+import {bindBeamReturns, bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding, verifyWestJunctions} from './低处绕行.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const fogRift = 'grace_shadow_realm_fog_rift_catacombs';
@@ -88,6 +88,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
     }
     if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches, review.passageTurns);
     if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours, review.caveSlopes);
+    if (review.beamReturns !== undefined) bindBeamReturns(pickups, review.beamReturns);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
     if (review.measuredFloors) bindMeasuredFloors(preserved, pickups, review.measuredFloors);
     if (review.liftStops) bindLiftStops(preserved, pickups, review.liftStops);
@@ -315,11 +316,13 @@ function bladePlatform(proof) {
 
 function checkLeverAction(id, proof, previous, pickup) {
   assert.equal(pickup.origin, 'grace_altus_plateau_main_sainted_hero_s_grave', id);
-  assert(previous.canDepart && previous.parts.length === 6 && previous.parts[2].anchors[0] === heroLever, id);
+  const gateOnly = previous.parts.length === 4;
+  assert(previous.canDepart && (gateOnly || previous.parts.length === 6) && previous.parts[2].anchors[0] === heroLever, id);
+  if (gateOnly) assert.equal(previous.parts[3].anchors[0], '75c17aa59daf428390a163ea', id);
   assert(previous.parts.every(p => p.floor === 'm30_08_00_00' && p.reverse), id);
   assert.deepEqual(previous.links.map(link => link.kind),
-    ['stone_steps', 'switch_door', 'switch_door', 'event_lift', 'stone_steps'], id);
-  assert.deepEqual(previous.links.map(link => link.rise), [-10.48, 0, -0.0475, 4.895, 0.0335], id);
+    ['stone_steps', 'switch_door', 'switch_door', 'event_lift', 'stone_steps'].slice(0, gateOnly ? 3 : 5), id);
+  assert.deepEqual(previous.links.map(link => link.rise), [-10.48, 0, -0.0475, 4.895, 0.0335].slice(0, gateOnly ? 3 : 5), id);
   assert(previous.links.every(link => link.forward && !link.reverse && link.meters === 0), id);
   // A second junction at the lever would let the planner omit the action before the gate.
   // 拉杆操作前后若都标作路口，规划器就可能在穿门前跳过拉杆操作。
@@ -329,7 +332,7 @@ function checkLeverAction(id, proof, previous, pickup) {
 }
 
 function platformSequence(proof) {
-  if (bladePlatform(proof)) return true;
+  if (bladePlatform(proof)) return proof.links.length === 5;
   if (proof.links.some(({kind}, i) => kind === 'native_transfer' && timedDrop(proof, i))) return true;
   if (proof.parts[0].floor === 'm30_18_00_00' && proof.parts[0].anchors.at(-1) === '45093225dde45936c7ce20fb') {
     return proof.parts[1]?.anchors[0] === 'd5841592ec8d9f174855f87d';
@@ -403,7 +406,7 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
-  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep, pickup.caveSlope);
+  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep, pickup.caveSlope, pickup.beamReturn);
   const expected = {...previous, digest: proof.digest};
   if (cathedral.has(id)) {
     assert.equal(pickup.origin, 'grace_scadu_altus_main_cathedral_of_manus_metyr', id);
@@ -528,14 +531,18 @@ function checkMovingExit(proof, restrictions, key, stop) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review, restrictions) {
   const evidence = new Map();
-  const platforms = [], sequences = new Map(), wells = [], battles = [];
+  const platforms = [], sequences = new Map(), sidePaths = new Map(), wells = [], battles = [];
   const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [], exits = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
       assert(preserved && !outbound && proof.links.every(link => link.reverse === false), key);
       caves.push(key);
     }
-    if (review.platformSequences && (pickups.get(key).stairDescent || preserved && platformSequence(proof))) {
+    // The gate also leads to pickups that never board the blade platform.
+    // 穿过铁门后有一批取物点不经过升降台，须单独核对这些路线的单向许可。
+    const gateOnly = bladePlatform(proof) && proof.links.length === 3;
+    if (gateOnly || review.platformSequences && (pickups.get(key).stairDescent || preserved && platformSequence(proof))) {
+      if (gateOnly) assert(preserved, key);
       const {parts, links} = proof;
       assert(restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
       assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
@@ -548,7 +555,8 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
         assert(meters === 0 && forward === true && reverse === false, key);
         return [kind, rise, parts[i].anchors.at(-1), parts[i + 1].anchors[0]];
       });
-      sequences.set(key, [origin, parts[0].floor, steps]);
+      if (gateOnly) sidePaths.set(key, [origin, parts[3].anchors[0]]);
+      else sequences.set(key, [origin, parts[0].floor, steps]);
     }
     if (review.movingExits && proof?.links.at(-1)?.kind === 'event_lift') {
       const stop = movingExits.get(proof.parts.at(-1).anchors[0]);
@@ -570,6 +578,11 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     }
     if (pickups.get(key).branch) {
       assert(restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
+    }
+    if (pickups.get(key).beamReturn) {
+      assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia[key], key);
+      assert(!restrictions.terrain[key] && !restrictions.gates[key] && !restrictions.thresholds[key], key);
+      assert(!restrictions.returns[key] && proof.canDepart && proof.links[0].reverse, key);
     }
     if (pickups.get(key).returnStep) {
       assert(!restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.returnVia?.[key], key);
@@ -665,6 +678,21 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
   }
   verifyWestJunctions(pickups, restrictions);
+  if (review.beamReturns) {
+    // The signed grace exit is directional and must stay out of the two-way helper list.
+    // 已核验的赐福出口有方向限制，不能把它纳入可双向借用的岔路名单。
+    const {keys, paths} = restrictions.sharedPaths.grace_ancestral_woods;
+    assert.equal(keys.length, 394, 'ancestral woods approaches');
+    assert.equal(await hash({keys, paths}),
+      '29afb9654279220648e4a3e9febdff0f5bfa28d8cff2ab0b2d3563b580585150', 'ancestral woods junctions');
+    const starts = new Set(restrictions.oneWay);
+    const policy = keys.map(k => [k, starts.has(k), restrictions.returnVia[k] ?? null]);
+    assert.equal(await hash(policy),
+      'c3559ed55be62f8beb50c5d9642173aff0c93284b770d8d6c9a2f64d74679b9c', 'ancestral woods outlets');
+  }
+  if (sidePaths.size) {
+    await reconcile(sidePaths, 13, '89af5f6ebfed2bc0d88df072e5e68cff0751e2766fb98ffce0abc9f2f5c3f95e', 'hero gate paths');
+  }
   if (review.platformSequences) {
     const stamps = {
       85: 'efb9214ab4c934d9ad07ed6540350db0c7fea0eaceb979e916dcb11873251765',
