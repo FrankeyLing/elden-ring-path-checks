@@ -132,6 +132,63 @@ class SiteHistory(unittest.TestCase):
         self.assertTrue((self.output / "v" / new / "objects").is_dir())
         self.assertEqual(sum(p.is_file() for p in self.output.rglob("*")), 13)
 
+    def test_cli_shares_every_edition_then_accepts_an_all_shared_previous_site(self):
+        previous, old, current = self.hosting()
+        new, (folder, receipt) = self.pack("new")
+        subprocess.run([sys.executable, "-IB", stage_history.__file__, "--previous", previous,
+                        "--archive", current, "--edition", folder, receipt, "--share-new",
+                        "--max-files", "10", "--out", self.output], check=True)
+        self.assertTrue((previous / "v" / current / "objects").is_dir())
+        latest, edition = self.pack("latest")
+        next_site = self.root / "next"
+        with self.assertRaisesRegex(ValueError, "Only direct"):
+            stage([edition], next_site, previous=self.output, archive=[new], share_new=True)
+        stage([edition], next_site, previous=self.output, share_new=True, max_files=13)
+        sources = {old: previous / "v" / old, current: previous / "v" / current, new: folder}
+        for site in (self.output, next_site):
+            if site == next_site:
+                sources[latest] = edition[0]
+            self.assertEqual((site / "_headers").read_bytes(), (previous / "_headers").read_bytes())
+            self.assertEqual((site / "_redirects").read_text("ascii").splitlines(),
+                             [f"/v/{k}/objects/* /v/history/objects/:splat 200" for k in sorted(sources)])
+            self.assertEqual(len(list((site / "v/history/objects").iterdir())), 2 * len(sources) + 1)
+            for key, source in sources.items():
+                hosted = site / "v" / key
+                self.assertFalse((hosted / "objects").exists())
+                self.assertEqual((hosted / "manifest.json").read_bytes(), (source / "manifest.json").read_bytes())
+        default_site = self.root / "default"
+        stage([edition], default_site, previous=self.output)
+        self.assertTrue((default_site / "v" / latest / "objects").is_dir())
+        self.assertEqual((default_site / "_redirects").read_bytes(), (self.output / "_redirects").read_bytes())
+
+    def test_sharing_new_editions_preserves_old_direct_files_and_enforces_the_exact_limit(self):
+        previous, old, current = self.hosting()
+        first, a = self.pack("one")
+        second, b = self.pack("two")
+        with self.assertRaisesRegex(ValueError, "14 content files"):
+            stage([a, b], self.output, previous=previous, share_new=True, max_files=13)
+        self.assertFalse(self.output.exists())
+        stage([a, b], self.output, previous=previous, share_new=True, max_files=14)
+        self.assertEqual(len(list((self.output / "v" / current / "objects").iterdir())), 3)
+        self.assertEqual((self.output / "_redirects").read_text("ascii").splitlines(),
+                         [f"/v/{k}/objects/* /v/history/objects/:splat 200" for k in sorted([old, first, second])])
+
+    def test_pool_cannot_cover_a_corrupt_or_missing_new_object(self):
+        previous, _, _ = self.hosting()
+        _, (folder, receipt) = self.pack("new")
+        shared = folder / "objects" / (sha256(b"shared").hexdigest() + ".bin")
+        shared.write_bytes(b"broken")
+        with self.assertRaisesRegex(ValueError, "Corrupt"):
+            stage([(folder, receipt)], self.output, previous=previous, share_new=True)
+        shared.unlink()
+        audit = json.loads(receipt.read_bytes())
+        names = "\n".join(sorted(path.name for path in (folder / "objects").iterdir()))
+        audit.update(files=3, objectsHash=sha256(names.encode()).hexdigest())
+        receipt.write_text(json.dumps(audit), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            stage([(folder, receipt)], self.output, previous=previous, share_new=True)
+        self.assertFalse(self.output.exists())
+
     def test_incremental_preserves_direct_exceptions_and_shares_only_selected_editions(self):
         previous, old, current = self.hosting()
         kept, (folder, _) = self.pack("kept")
