@@ -56,3 +56,13 @@ test('all calibrated scenes and local-only exceptions retain their checked milli
   assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
     'c54350061b674faa397759c3e1f06b50e6d033b01b65146291c4978951cf49ac');
 });
+
+test('the manor uses only the adjacent field tile for each calibrated exit', () => {
+  const manor = 'm16_00_00_00';
+  for (const gate of ['m60_36_53_00', 'm60_36_54_00']) {
+    assert.deepEqual(heightFrame(manor, gate), {group: 'm60', offset: 978.952});
+  }
+  assert.deepEqual(heightFrame(manor, 'm60_37_52_00'), {group: 'm60', offset: 978.823});
+  assert.deepEqual(heightFrame(manor, 'm60_37_53_00'), heightFrame(manor));
+  assert.equal(heightFrame(manor).group, manor);
+});

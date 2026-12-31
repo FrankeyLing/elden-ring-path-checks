@@ -111,3 +111,15 @@ test('the map and the chart share the index and can retry a failed load', async 
   assert.deepEqual(chart.graces, baseline);
   assert.equal(calls, 2);
 });
+
+test('the east cave and Seethewater give a signed height difference without adding walking meters', () => {
+  const heights = {a: ['m16_00_00_00', -133.13], b: ['m60_37_52_00', 792.704]};
+  for (const [origin, end, rise] of [[a, b, -52.989], [b, a, 52.989]]) {
+    const charts = itineraryProfiles([{...origin, directions: 'cave'}, end], new Map(), heights);
+    assert.equal(charts.length, 1);
+    const {gaps, meters} = charts[0].elevation;
+    assert.equal(meters, 0);
+    assert.equal(gaps.length, 1);
+    assert.ok(Math.abs(gaps[0].b.height - gaps[0].a.height - rise) < 1e-8);
+  }
+});
