@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {digest} from '@elden-ring-path/program/release';
+import {checkDivinityEncounter, divinity} from '../../试装/静态包/神之门.mjs';
 import {hasMixedRoutes} from '../../试装/版本.mjs';
+import {checkApproachChanges} from './接续岔路.mjs';
 import {closure, lostConnections} from './闭包.mjs';
 
 export const checkpoint = 'flag:2047448500';
@@ -64,31 +66,54 @@ async function gardenRoutes(book, sites) {
   return ids;
 }
 
-export async function inspectDoor(previous, net, graph, fulfilled, book, places, world, flag = checkpoint) {
-  const directed = flag === garden;
-  assert.equal(previous.version.manifest, directed ? '03eeb4acd9f5fbea68b2b63733ad207e8889a7349cfe66652d959548246988d9' : prior);
-  const inspect = directed ? gardenRoutes : checkpointRoutes;
+async function doorControl(previous, book, places, flag) {
+  const rules = new Map([
+    [checkpoint, [prior, checkpointRoutes]],
+    [garden, ['03eeb4acd9f5fbea68b2b63733ad207e8889a7349cfe66652d959548246988d9', gardenRoutes]],
+    [divinity, ['47a7d3ecbb5b9eb77d7f05fdd2db68498364490f64f308ea694bf16a6c1fe3a1', checkDivinityEncounter]],
+  ]);
+  const [manifest, inspect] = rules.get(flag);
+  assert.equal(previous.version.manifest, manifest);
   const ids = await inspect(book, [...places.values()].map(site => ({...site.access, layer: site.position.layer})));
   const original = await previous.registry('grace-walks');
   const catalog = await previous.registry('catalog');
   const walks = catalog.sources.flatMap(source => source.sites)
     .filter(({access}) => ids.includes(access.routeId) && access.level === 'walk');
-  if (directed) assert.equal(new Set(walks.map(site => site.access.routeId)).size, 10);
+  const routes = new Set(walks.map(site => site.access.routeId));
+  if (flag === divinity) {
+    assert.equal(walks.length, 6);
+    assert.deepEqual(routes, new Set(ids));
+  } else if (flag === garden) assert.equal(routes.size, 10);
   else assert.equal(await hash(walks.map(site => site.access.routeId)), '74f669560eb10eeb799a990d17378947ea5dd64198921b6cc28ba5645f67fffd');
-  // Apply conditions before the production planner merges common prefixes.
-  // 正式规划器会合并共用路段，所以先给旧版的取物路线加上已核实的铁门条件。
+  // Copy only the audited crossings before the planner merges common paths.
+  // 规划器合并共用路段前，只把核实过的过门条件加到旧版。神之门的入场路线仅限制返程。
   const gates = {...original.restrictions.gates};
+  const thresholds = {...original.restrictions.thresholds};
+  const restrictions = {...original.restrictions, gates};
   for (const id of ids) {
     assert(!Object.hasOwn(gates, id), id);
-    gates[id] = [flag];
+    if (book.restrictions.gates[id]) gates[id] = [flag];
+    if (flag === checkpoint) continue;
+    assert(!Object.hasOwn(thresholds, id), id);
+    thresholds[id] = book.restrictions.thresholds[id];
+    restrictions.thresholds = thresholds;
   }
-  const restrictions = {...original.restrictions, gates};
-  if (directed) restrictions.thresholds = book.restrictions.thresholds;
   const revision = {...original, restrictions};
   const reference = {...previous, registry: (name, signal) =>
     name === 'grace-walks' ? revision : previous.registry(name, signal)};
+  return {reference, ids, walks};
+}
+
+export async function inspectDoor({previous, edition, net, graph, fulfilled, book, places, world, flag}) {
+  const {reference, ids, walks} = await doorControl(previous, book, places, flag);
   const before = await openFootpaths(previous, 'M10', world);
   const corrected = await openFootpaths(reference, 'M10', world);
+  if (flag === divinity) {
+    // Compare closed junctions against the same fog wall and recover every original turn after victory.
+    // 战前按同一面雾墙核对岔口，战后逐处确认旧版的转向都能恢复。
+    await checkApproachChanges(reference, edition, world, fulfilled);
+    await checkApproachChanges(previous, edition, world, new Set([...fulfilled, flag]));
+  }
   const result = compareDoor(before, corrected, net, graph, fulfilled, flag);
   // Every old cut must be on an audited gate route and affect one of the original pickup sites.
   // 原断点必须属于已核实的过门路线，且每个失联点对都要涉及旧版的取物站位。
@@ -103,6 +128,7 @@ export async function inspectDoor(previous, net, graph, fulfilled, book, places,
     assert(cuts.has(cut.road), cut.road);
     cut.route = cuts.get(cut.road);
   }
+  if (flag === divinity && !fulfilled.size) assert.equal(result.original.pairs, 22);
   assert.equal(result.original.removed.length, 0);
   return {...result, routes: ids.length, previouslyWalkable: walks.length};
 }

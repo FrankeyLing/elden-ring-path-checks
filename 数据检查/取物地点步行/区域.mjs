@@ -102,27 +102,35 @@ export function regions(net, graces, sites, fulfilled = new Set()) {
     assert.equal(total, count(weights, downstream));
     return {total, plan};
   }
-  // An ideal inter-grace network can only connect trips that already reach and leave a grace.
-  // 如果只补赐福间的通道，行程的两端就必须已经能走到赐福、从赐福走出。
-  function backbone() {
+  // Count only missing trips. Sites can already reach each other below a one-way drop.
+  // 只给缺失的行程分类。即使玩家跳下后回不到赐福，落点附近的物品之间也可能已经能互走。
+  function gaps() {
     const starts = new Set(), ends = new Set();
     for (const hub of hubs) {
       for (const i of backward.get(hub)) starts.add(i);
       for (const j of forward.get(hub)) ends.add(j);
     }
-    const destinations = [...ends].reduce((sum, id) => sum + weights.get(id), 0);
-    let total = reachable;
-    for (const i of starts) {
-      let missing = destinations;
-      for (const j of forward.get(i)) if (ends.has(j)) missing -= weights.get(j);
-      total += weights.get(i) * missing;
+    const linked = [...ends].reduce((sum, id) => sum + weights.get(id), 0);
+    const missing = {betweenGraces: 0, departure: 0, arrival: 0, both: 0};
+    for (const [i, size] of weights) {
+      let near = linked, far = points.size - linked;
+      // Each component already reaches itself, so the subtraction also excludes self trips.
+      // 每个区域都能到达自身，所以扣除已通行程时也会去掉起终点相同的组合。
+      for (const j of forward.get(i)) {
+        if (ends.has(j)) near -= weights.get(j);
+        else far -= weights.get(j);
+      }
+      assert(near >= 0 && far >= 0);
+      missing[starts.has(i) ? 'betweenGraces' : 'departure'] += size * near;
+      missing[starts.has(i) ? 'arrival' : 'both'] += size * far;
     }
-    assert(Number.isSafeInteger(total) && total <= possible);
-    return total;
+    assert.equal(Object.values(missing).reduce((a, b) => a + b, reachable), possible);
+    return missing;
   }
   const isolatedSites = [...byOrigin].map(([origin, sites]) => ({origin, sites})).sort((a, b) => b.sites - a.sites);
   const observed = {locations: points.size, possible, reachable, components, isolatedSites, outside};
-  return {observed, local, backbone: backbone(), simulate};
+  const missing = gaps();
+  return {observed, local, missing, backbone: reachable + missing.betweenGraces, simulate};
 }
 
 // Follow named intermediate landmarks only. Stop at every grace, including one on another plane.

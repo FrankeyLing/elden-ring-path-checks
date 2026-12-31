@@ -18,9 +18,17 @@ for (const layer of ['M00', 'M01', 'M10']) {
   const graces = new Set(mapped.filter(g => g.position.layer === layer).map(g => g.id));
   const places = new Map(sites.filter(s => s.position.layer === layer).map(s => [s.siteId, s]));
   const {observed, local, backbone, simulate} = regions(net, graces, places);
+  // Open only declared conditions in a separate control, leaving terrain and directions unchanged.
+  // 对照组单独满足路段登记的条件，保持同一份地形和行进方向。
+  const flags = new Set();
+  for (const road of net.roads()) for (const flag of road.conditions ?? []) flags.add(flag);
+  const control = regions(net, graces, places, flags);
+  const conditional = control.observed.reachable - observed.reachable;
+  assert(conditional >= 0);
+  const diagnosis = {conditions: [...flags].sort(), conditional, ...control.missing};
   const candidates = corridors(book.waypoints, graces);
   const directions = simulate(candidates);
-  report.planes[layer] = {observed, hypothetical: {local, backbone, directions}};
+  report.planes[layer] = {observed, diagnosis, hypothetical: {local, backbone, directions}};
   console.log(layer, observed.locations, observed.components.length, directions.plan.length);
 }
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});

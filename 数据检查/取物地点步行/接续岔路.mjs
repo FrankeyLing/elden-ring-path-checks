@@ -54,7 +54,7 @@ async function approaches(edition, world, fulfilled) {
       });
       const id = site.siteId;
       const trip = side === 'before' ? walk(id, grace, fulfilled) : walk(grace, id, fulfilled);
-      if (trip.roads && await meetTrail(trip.roads, grace, trail, side)) used.add(id);
+      if (trip.roads && await meetTrail(trip.roads, grace, trail, side, fulfilled)) used.add(id);
     }
     return used;
   }

@@ -77,3 +77,35 @@ test('totals stay exact beyond the unsigned 32-bit range', () => {
   const model = regions(network(['a', ...sites.keys()], edges), new Set(['a']), sites);
   assert.equal(model.observed.reachable, 65537 * 65536);
 });
+
+// Compare against a separate search from every point, including routes through unnamed forks.
+// 从各地点逐一搜索，独立核对每类缺口，并检查经过无名岔口的行程。
+test('missing trips partition by access to any grace in the right direction', () => {
+  const points = ['a', 'b', 'x', 'y', 'z'];
+  const hubs = new Set(['a', 'b']);
+  const sites = new Map([['x', site('a')], ['y', site('b')], ['z', site('a')]]);
+  const links = ['a-x', 'x-a', 'y-b', 'b-y', 'x-fork', 'fork-z', 'z-y', 'z-x', 'b-a'];
+  for (let mask = 0; mask < 2 ** links.length; mask++) {
+    const roads = links.filter((_, i) => mask & (1 << i)).map(edge => {
+      const [from, to] = edge.split('-');
+      return {from, to};
+    });
+    const reachable = new Map();
+    for (const point of points) {
+      const seen = new Set([point]);
+      for (const id of seen) for (const {from, to} of roads) if (from === id) seen.add(to);
+      reachable.set(point, seen);
+    }
+    const expected = {betweenGraces: 0, departure: 0, arrival: 0, both: 0};
+    for (const from of points) for (const to of points) {
+      if (reachable.get(from).has(to)) continue;
+      const leave = [...hubs].some(id => reachable.get(from).has(id));
+      const enter = [...hubs].some(id => reachable.get(id).has(to));
+      if (!leave && !enter) expected.both++;
+      else if (!leave) expected.departure++;
+      else if (!enter) expected.arrival++;
+      else expected.betweenGraces++;
+    }
+    assert.deepEqual(regions(network(points, roads), hubs, sites).missing, expected);
+  }
+});

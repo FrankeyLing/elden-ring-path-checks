@@ -5,6 +5,7 @@ import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
 import {coverage, lostConnections, walkingRates} from './闭包.mjs';
+import {divinity} from '../../试装/静态包/神之门.mjs';
 import {checkpoint, garden, inspectDoor} from './检查站铁门.mjs';
 import {inspectPassages} from './战场与客房.mjs';
 import {checkApproachChanges} from './接续岔路.mjs';
@@ -27,7 +28,13 @@ const catalog = await edition.registry('catalog');
 const book = await edition.registry('grace-walks');
 const known = new Set(Object.values(book.restrictions.gates).flat());
 for (const key of fulfilled) assert(known.has(key), 'Unknown gate: ' + key);
-if (previous && hasMixedRoutes(edition.version.programVersion, 62)) {
+const correctionFlag = previous && [
+  ['1.0.0-alpha.41', '1.0.0-alpha.42', checkpoint],
+  ['1.0.0-alpha.49', '1.0.0-alpha.50', garden],
+  ['1.0.0-alpha.97', '1.0.0-alpha.98', divinity],
+].find(([a, b]) => previous.version.programVersion === a && edition.version.programVersion === b)?.[2];
+const closedArena = correctionFlag === divinity && !fulfilled.has(divinity);
+if (previous && !closedArena && hasMixedRoutes(edition.version.programVersion, 62)) {
   await checkApproachChanges(previous, edition, world, fulfilled);
 }
 const planes = ['M00', 'M01', 'M10'];
@@ -131,10 +138,6 @@ async function inspect(layer) {
   const terrain = graces.size + places.size - counts.endpoints - excluded;
   let comparison, correction;
   if (previous) {
-    const correctionFlag = [
-      ['1.0.0-alpha.41', '1.0.0-alpha.42', checkpoint],
-      ['1.0.0-alpha.49', '1.0.0-alpha.50', garden],
-    ].find(([a, b]) => previous.version.programVersion === a && edition.version.programVersion === b)?.[2];
     const passages = [
       ['1.0.0-alpha.55', '1.0.0-alpha.56'],
       ['1.0.0-alpha.56', '1.0.0-alpha.57'],
@@ -144,7 +147,9 @@ async function inspect(layer) {
       comparison = sameRule;
       correction = controls;
     } else if (layer === 'M10' && correctionFlag && !fulfilled.has(correctionFlag)) {
-      const {sameRule, ...controls} = await inspectDoor(previous, net, graph, fulfilled, book, places, world, correctionFlag);
+      const {sameRule, ...controls} = await inspectDoor({
+        previous, edition, net, graph, fulfilled, book, places, world, flag: correctionFlag,
+      });
       comparison = sameRule;
       correction = controls;
     } else {
