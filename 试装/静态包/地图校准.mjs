@@ -293,6 +293,14 @@ const stillwaterMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.112': {
+    ...stillwaterMeasurements,
+    jumps: new Set([...stillwaterMeasurements.jumps, 'grace-f824452adc4a62']),
+    catalog: '256aad27efb6e21e3f1697ae9de6f402a283d2cc99e03677edce7abe5f9e559a',
+    registry: '0abf28637806e0ffd5dad39aec93187a52161aa3bdb64b735fb778b98f937813',
+    traces: [410, '07098314b3e389e1fa12bea6c1d774765666b70243e2a5e36256c29eff01a53d'],
+    passages: [410, 'fd65151d59a299dc9c99265004066ff6e51cd9c59979148648bc123bc80bf578'],
+  },
   '1.0.0-alpha.111': {
     ...stillwaterMeasurements,
     catalog: '706b8e3989bdc695a9d26f857fad5c10522a7288dca90b5a782f526515994327',

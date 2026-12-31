@@ -544,7 +544,7 @@ async function checkUnverifiedLegs(open, url, version) {
 
 // Use a fresh profile. The lever and the receipt independently establish the same permanent change.
 // 单独开一个空周目。手动确认机关或登记领取护符都能确认标本已升起。
-async function checkStorehouse(open, url, detour) {
+async function checkStorehouse(open, url, detour, gallery) {
   const page = await open({width: 390, height: 844});
   const first = 'grace_shadow_keep_storehouse_first_floor', fourth = 'grace_shadow_keep_storehouse_fourth_floor';
   const item = 'accessory_pearldrake_talisman_3', site = 'site-243f48fb2619951508b1';
@@ -577,24 +577,48 @@ async function checkStorehouse(open, url, detour) {
     await go({page: 'explore', from: first, destination: fourth});
     await route.filter({hasText: '十字记号的平台'}).waitFor();
     await page.locator('#swap').click();
-    await route.filter({hasText: '沿标本背部走到头部'}).waitFor();
-    await lever.filter({hasText: '确认已升起标本'}).click();
-    await lever.filter({hasText: '撤销机关记录'}).waitFor();
-    assert.doesNotMatch(await panel.innerText(), /须先拉动/);
-    await page.locator('#swap').click();
-    await raised();
-    await page.reload();
-    await raised();
-    if (detour) await page.locator('#swap').click();
-    await lever.filter({hasText: '撤销机关记录'}).click();
-    if (detour) {
-      await lever.filter({hasText: '确认已升起标本'}).waitFor();
+    if (gallery) {
+      // The descent is independent of the lever. Toggle it from the climb or pickup.
+      // 外廊下楼不经过机关。上楼和领取护符时可以登记机关状态。
+      async function descent() {
+        const walk = panel.locator('[data-action="destination"][data-id="' + first + '"]');
+        await walk.waitFor();
+        assert.equal(await walk.innerText(), '步行到这里 · 448 米');
+        assert.equal(await lever.count(), 0);
+        assert.equal(await route.count(), 0);
+      }
+      await descent();
       await page.locator('#swap').click();
-    }
-    await route.filter({hasText: '十字记号的平台'}).waitFor();
+      await route.filter({hasText: '十字记号的平台'}).waitFor();
+      await lever.filter({hasText: '确认已升起标本'}).click();
+      await raised();
+      await page.reload();
+      await raised();
+      await page.locator('#swap').click();
+      await descent();
+      await go({page: 'guide', item, site, from: fourth});
+      await lever.filter({hasText: '撤销机关记录'}).click();
+      await lever.filter({hasText: '确认已升起标本'}).waitFor();
+    } else {
+      await route.filter({hasText: '沿标本背部走到头部'}).waitFor();
+      await lever.filter({hasText: '确认已升起标本'}).click();
+      await lever.filter({hasText: '撤销机关记录'}).waitFor();
+      assert.doesNotMatch(await panel.innerText(), /须先拉动/);
+      await page.locator('#swap').click();
+      await raised();
+      await page.reload();
+      await raised();
+      if (detour) await page.locator('#swap').click();
+      await lever.filter({hasText: '撤销机关记录'}).click();
+      if (detour) {
+        await lever.filter({hasText: '确认已升起标本'}).waitFor();
+        await page.locator('#swap').click();
+      }
+      await route.filter({hasText: '十字记号的平台'}).waitFor();
 
-    await go({page: 'guide', item, site, from: fourth});
-    await route.filter({hasText: '沿标本背部走到头部'}).waitFor();
+      await go({page: 'guide', item, site, from: fourth});
+      await route.filter({hasText: '沿标本背部走到头部'}).waitFor();
+    }
     const text = await panel.innerText();
     assert.match(text, /保藏库三楼.*巨人标本的胡须旁/);
     assert.equal(text.match(/须先拉动保藏库六楼的升降机关/g)?.length, 1);
@@ -618,7 +642,7 @@ async function checkStorehouse(open, url, detour) {
 }
 
 export async function checkOverviews(open, url, version, webDigest) {
-  if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74));
+  if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74), hasMixedRoutes(version, 112));
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url, version);
   const legacy = original(version, webDigest);
   const results = [];

@@ -9,7 +9,7 @@ import {
   checkAcademyAndSewerReturns, checkAcademyReturnSteps, checkSewerReturnSteps,
   checkHaligtreeLift, checkHaligtreeLiftSteps, checkPrayerRoomPassages, checkPrayerRoomSteps, checkPromenadeLadders,
   checkAcademyAscent, checkAcademySteps, checkSewerDescent, checkSewerSteps, checkJaggedAscent,
-  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
+  checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkGalleryDirection, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
   checkCeruleanDirection, checkZamorReturns,
@@ -969,6 +969,24 @@ test('保藏库升降机关的领取凭证、通行方向和落脚点必须一�
     sites: [{claimId: book.switches[0].claim, name: '保藏库三楼 · 巨人标本的胡须旁', access: {origin: first, routeId: corridor.routeId}}],
   }]};
   checkStorehouseSwitch(book, catalog);
+  const fixed = structuredClone(book);
+  fixed.directions.splice(1, 1);
+  fixed.switches[0].after.shift();
+  checkStorehouseSwitch(fixed, catalog, true);
+  assert.throws(() => checkStorehouseSwitch(fixed, catalog), assert.AssertionError);
+  assert.throws(() => checkStorehouseSwitch(book, catalog, true), assert.AssertionError);
+  for (const change of [
+    copy => copy.switches[0].after.pop(),
+    copy => copy.switches[0].before.pop(),
+    copy => copy.switches[0].claim = 'other',
+    copy => copy.directions.push(book.directions[1]),
+    copy => copy.directions[0][4].before.point++,
+    copy => copy.directions[1][3].pop(),
+  ]) {
+    const copy = structuredClone(fixed);
+    change(copy);
+    assert.throws(() => checkStorehouseSwitch(copy, catalog, true), assert.AssertionError);
+  }
   for (const alter of [
     rule => { rule.claim = 'other'; },
     rule => { rule.flag = 'flag:21010501'; },
@@ -2959,4 +2977,33 @@ test('Check each exit seam independently / 留水洞窟两条出口各自核对�
   assert.throws(() => checkPassageStep(id, 0, up, '骑马二段跳。' + cue, ...jump));
   assert.throws(() => checkPassageStep(id, 0, up, cue, ...jump.toReversed()));
   assert.throws(() => checkPassageStep('m31_04_00_00', 0, up, cue, ...jump));
+});
+
+test('Check gallery descent in both lever positions / 保藏库外廊下楼不经升降机关，跳落只能向下', () => {
+  const id = 'grace-f824452adc4a62';
+  const from = 'grace_shadow_keep_storehouse_fourth_floor', to = 'grace_shadow_keep_storehouse_first_floor';
+  const book = {
+    pairs: {[from]: {[to]: id}}, routes: {[id]: [from, to, 448, 40]}, restrictions: {gates: {}, returns: {}},
+    notices: {[id]: '北偏东起跳，向右收，下落约 8 米。无法原路跳回，错过回廊可能致命。绕开了巨人标本，尚未实走。'},
+    waypoints: {edges: []},
+  };
+  checkGalleryDirection(book);
+  for (const corrupt of [
+    q => q.pairs[to] = {[from]: id},
+    q => q.restrictions.gates[id] = ['flag:21010500'],
+    q => q.restrictions.returns[id] = true,
+    q => q.notices[id] = '经标本下楼。',
+    q => q.waypoints.edges.push([from, to]),
+  ]) {
+    const bad = structuredClone(book);
+    corrupt(bad);
+    assert.throws(() => checkGalleryDirection(bad), assert.AssertionError);
+  }
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: -8.0146};
+  const launch = [216.416, 298.0312, 258.1235], landing = [217.9755, 290.0166, 259.8684];
+  const text = '绕过矮障碍，离边缘约半米处朝北偏东起跳。跳到半空时向右收，落到东北方约 2.3 米外、低约 8 米的三楼回廊。';
+  checkPassageStep(id, 0, link, text, launch, landing);
+  assert.throws(() => checkPassageStep(id, 0, link, text, landing, launch));
+  assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, text, launch, landing));
+  assert.throws(() => checkPassageStep(id, 0, link, text.replace('向右收', '向左收'), launch, landing));
 });

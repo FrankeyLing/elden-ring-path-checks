@@ -792,7 +792,8 @@ const storehouseSurvey = {
   complete: '8f25b0e83b11a4d1195dd1f06973e8b3de9fef197f87750488fc8203ca5d9ab8',
   verify(book) {
     caveSurvey.verify(book);
-    checkStorehouseSwitch(book.waypoints, book.catalog);
+    checkStorehouseSwitch(book.waypoints, book.catalog, book.galleryDescent);
+    if (book.galleryDescent) checkGalleryDirection(book);
   },
 };
 
@@ -1589,17 +1590,35 @@ const stillwaterSurvey = {
   },
 };
 
+const ancestralSurvey = {
+  ...stillwaterSurvey, tool: '1.0.0-alpha.109',
+  restrictions: '0c298496b30e8790646fad0250029fc5a058dd708ad70b13c227873894f1df18',
+  pickups: {
+    ...stillwaterSurvey.pickups, sites: 5127, routes: 4949, preserved: 2647, underground: 165, shadow: 1754,
+    beamReturns: 8,
+    bindings: '14ac1b34a21e27dd1f4ffeba88ae8b8a04f0e76a2ccd900fe4e97b5b8d720095',
+    evidence: 'aa84a53dd505a191d718831a331e8464c961ec1fc02b19e559fdd17b8270003c',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.111': {
-    ...stillwaterSurvey, tool: '1.0.0-alpha.109',
-    restrictions: '0c298496b30e8790646fad0250029fc5a058dd708ad70b13c227873894f1df18',
+  '1.0.0-alpha.112': {
+    ...ancestralSurvey, tool: '1.0.0-alpha.110', elevations: 2994,
+    directions: 214, approaches: 283, joins: 108,
+    notices: [188, '1018f9886cb6493453294ecf3cb468eec272eb9e7916db4bf2b51340550059bc'],
+    complete: 'c7731ab5e0c8ac933c0aa2a4378205cf898996bd3e327bd20c8332f851c137a4',
+    restrictions: 'b66f0f6730a6af2d3f0531e8110b9c34b93fcd75311529dd47c49680fbce5bc3',
     pickups: {
-      ...stillwaterSurvey.pickups, sites: 5127, routes: 4949, preserved: 2647, underground: 165, shadow: 1754,
-      beamReturns: 8,
-      bindings: '14ac1b34a21e27dd1f4ffeba88ae8b8a04f0e76a2ccd900fe4e97b5b8d720095',
-      evidence: 'aa84a53dd505a191d718831a331e8464c961ec1fc02b19e559fdd17b8270003c',
+      ...ancestralSurvey.pickups, sites: 5147, routes: 4969, preserved: 2667,
+      caves: 225, caveLedgeReturns: 26,
+      bindings: '8c0288a80bc981c2949a27efa834af7da5f0eb7a62f3889557100ca8b6834850',
+      evidence: 'a04bbc44d99cc631f11e6c4eb887ac5242f64ee5ef0a64575977ddd02c5627a1',
+    },
+    verify(book) {
+      ancestralSurvey.verify({...book, galleryDescent: true});
     },
   },
+  '1.0.0-alpha.111': ancestralSurvey,
   '1.0.0-alpha.110': stillwaterSurvey,
   '1.0.0-alpha.109': steppingStoneSurvey,
   '1.0.0-alpha.108': windmillSurvey,
@@ -1993,6 +2012,14 @@ export function checkWalkRelief({id, parts, guide, receipt}, links, registered) 
   assert.equal(guide.relief, registered, id);
 }
 
+function spanMeters(points) {
+  let length = 0;
+  for (let j = 1; j < points.length; j++) {
+    length += Math.hypot(...points[j].map((n, axis) => n - points[j - 1][axis]));
+  }
+  return Math.round(length);
+}
+
 function checkSpans(walk, approval, frames, movement, wholeRoute = false) {
   const {id, origin, parts, guide, receipt} = walk;
   assert.equal(origin, approval.from, id);
@@ -2008,13 +2035,9 @@ function checkSpans(walk, approval, frames, movement, wholeRoute = false) {
     const {points} = part;
     assert.equal(points.length, count, label);
     assert(points.every(p => p.length === 3 && p.every(Number.isFinite)), label);
-    let length = 0;
-    for (let j = 1; j < points.length; j++) {
-      length += Math.hypot(...points[j].map((n, axis) => n - points[j - 1][axis]));
-    }
     // Each span rounds independently. Neither lift motion nor the gap between tiles is a walk.
     // 每段步行独立取整。乘梯与地块交界处的间隔都不计入步行距离。
-    meters += Math.round(length);
+    meters += spanMeters(points);
     const heights = points.map(point => point[1]);
     relief = Math.max(relief, Math.max(...heights) - Math.min(...heights));
     let previous = -1;
@@ -2287,7 +2310,16 @@ const stillwaterExits = new Map([
   }],
 ]);
 
+// The outer gallery bypasses the specimen in both positions.
+// 不论标本是否已经升起，下楼都可以绕行外廊。
+const galleryWalk = 'grace-f824452adc4a62';
+const galleryFrom = 'grace_shadow_keep_storehouse_fourth_floor';
+const galleryTo = 'grace_shadow_keep_storehouse_first_floor';
 const movements = new Map([
+  [galleryWalk, {
+    floor: 'm21_01_00_00', singleLanding: true, verifyGuide: checkGallerySteps,
+    steps: [['stone_steps', [15595, -80146, 17449], /矮障碍.*半米.*北偏东起跳.*向右收.*东北方约 2\.3 米.*低约 8 米.*三楼回廊/]],
+  }],
   ...Array.from(stillwaterExits, ([id, {seam, heading}]) => [id, {
     floors: ['m31_04_00_00', 'm31_04_00_00', 'm60_39_40_00', 'm60'],
     continuousRelief: true, sill: 1, verifyGuide: checkStillwaterSteps,
@@ -3710,6 +3742,37 @@ export function checkViaductDirection({routes, pairs, notices, restrictions, way
   assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
 }
 
+export function checkGalleryDirection({pairs, routes, restrictions, notices, waypoints}) {
+  assert.equal(pairs[galleryFrom]?.[galleryTo], galleryWalk);
+  assert.deepEqual(routes[galleryWalk], [galleryFrom, galleryTo, 448, 40]);
+  assert(!pairs[galleryTo]?.[galleryFrom], galleryWalk);
+  assert(!waypoints.edges.some(([a, b]) => a === galleryFrom && b === galleryTo));
+  assert(!Object.hasOwn(restrictions.gates, galleryWalk));
+  assert(!Object.hasOwn(restrictions.returns, galleryWalk));
+  assert.match(notices[galleryWalk], /北偏东.*向右收.*8 米.*无法原路跳回.*致命.*绕开了巨人标本.*尚未实走/);
+}
+
+export function checkGallerySteps(walk) {
+  const {id, origin, parts, receipt, guide} = walk;
+  assert.equal(id, galleryWalk);
+  assert.equal(origin, galleryFrom);
+  assert.equal(guide.relief, 40, id);
+  const [leap] = checkTransferSteps(walk, 448, 19, [9]);
+  assert.match(guide.steps[8][5], /11 米.*矮障碍.*向西折回约 4 米.*亮线尽头/, id);
+  assert.equal(leap[3], '从外廊跳到三楼回廊', id);
+  assert.match(leap[4], movements.get(id).steps[0][2], id);
+  assert.match(leap[5], /弧形回廊.*站稳.*向北.*绕开了巨人标本/, id);
+  assert.match(leap[6], /退回外廊.*错过落点可能致命/, id);
+  assert.match(guide.steps[10][4], /站稳.*向北走约 36 米/, id);
+  assert.match(guide.steps.at(-1)[3], /保藏库（一楼）/, id);
+  assert.deepEqual(parts[0].points.slice(-5), [
+    [217.9421, 298.0958, 255.7794], [220.427, 298.0953, 258.4408], [218.439, 298.0713, 258.5524],
+    [218.5052, 298.0475, 258.6071], [216.416, 298.0312, 258.1235],
+  ], id);
+  assert.deepEqual(parts[1].points.slice(0, 2), [[217.9755, 290.0166, 259.8684], [217.9202, 290, 260.628]], id);
+  assert.deepEqual(receipt.gaps[0].footholds, [parts[1].points[0]], id);
+}
+
 export function checkStillwaterDirections({pairs, routes, notices, restrictions}) {
   for (const [id, {to, entry, meters, relief}] of stillwaterExits) {
     assert.equal(pairs[stillwaterCave]?.[to], id);
@@ -4399,6 +4462,24 @@ function departure(part, source, version) {
   return {...part, points: [[97.94, -432.90968, -11.753], ...part.points.slice(1)]};
 }
 
+// The first ledge spans twenty centimetres. Preserve both landings and the next downward step.
+// 第一处岩台上的路线只有二十厘米，须保留两端的站位和下一级岩台的方向。
+function ledgeGuide(source, pickup) {
+  const {id, parts} = source;
+  assert.equal(source.origin, 'grace_altus_plateau_main_perfumer_s_grotto', id);
+  assert.deepEqual(parts[3].points, [[19.1861, 820.2198, 79.544], [19.1236, 820.198, 79.7321]], id);
+  const length = parts.reduce((sum, part) => sum + spanMeters(part.points), 0);
+  assert(length === pickup.meters && source.guide.length === length + 1, id);
+  const steps = source.guide.steps.slice();
+  const index = steps.findIndex(s => s[0] === 3 && s[1] === 0);
+  assert(index > 0 && steps[index][4] === '从新起点出发，沿亮线走约 1 米。', id);
+  assert.equal(steps[index - 1][3], '朝北下到第一处岩台', id);
+  assert.equal(steps[index + 1][3], '下到北侧第二处岩台', id);
+  steps[index] = [...steps[index]];
+  steps[index][4] = '在第一处岩台上向北挪约 20 厘米，站稳后再下到第二处岩台。';
+  return {...source.guide, length, steps};
+}
+
 export function checkTrace(value, source, {frames, toolVersion, programVersion} = {}, pickup) {
   const key = source.id;
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
@@ -4443,6 +4524,7 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
     checkSpans(value, checkDetour(value, source, pickup), frames);
     return {detours: 1};
   }
+  if (pickup?.shortLedge) source = {...source, guide: ledgeGuide(source, pickup)};
   if (pickup?.preserved) assert.equal(source.guide.length, pickup.meters, key);
   const landing = pickup && !pickup.stops && !pickup.preserved && checkPickupLanding(value, source, pickup);
   if (landing) checkSpans(value, landing.approved, frames);
@@ -5338,13 +5420,13 @@ export function checkPickupDirections(directions) {
 
 // The Pearldrake Talisman +3 pickup confirms the lever for the current journey.
 // 本周目领取珍珠龙徽护符＋３后，巨人标本已经升起，原来上四楼的走法就会失效。
-export function checkStorehouseSwitch({directions, switches}, catalog) {
+export function checkStorehouseSwitch({directions, switches}, catalog, gallery = false) {
   const store = 'grace_shadow_keep_storehouse_';
   const first = store + 'first_floor', fourth = store + 'fourth_floor', seventh = store + 'seventh_floor';
   const chamber = 'grace_shadow_keep_specimen_storehouse_dark_chamber_entrance';
   assert.deepEqual(switches, [{
     flag: 'flag:21010500', claim: 'src-131a63b54a85895557ed:site-243f48fb2619951508b1',
-    before: [[first, fourth]], after: [[fourth, first], [seventh, chamber]],
+    before: [[first, fourth]], after: gallery ? [[seventh, chamber]] : [[fourth, first], [seventh, chamber]],
   }], 'Storehouse lever');
   function leg(from, to, condition, movement) {
     const row = directions.find(([a, b]) => a === from && b === to);
@@ -5355,18 +5437,22 @@ export function checkStorehouseSwitch({directions, switches}, catalog) {
     return row[4];
   }
   const up = leg(first, fourth, /机关尚未拉动/, /双脚.*头部.*十字记号/);
-  const down = leg(fourth, first, /先拉动.*六楼.*机关/, /四楼.*双脚.*跳下.*头部.*三楼.*珍珠龙徽护符＋３/);
+  const down = gallery ? null : leg(fourth, first, /先拉动.*六楼.*机关/, /四楼.*双脚.*跳下.*头部.*三楼.*珍珠龙徽护符＋３/);
   const exit = leg(seventh, chamber, /六楼.*机关.*升起标本/, /七楼.*六楼.*拉杆.*横梁.*西侧出口.*暗室门前/);
   const stop = trail => [trail.routeId, trail.part, trail.point];
-  assert.deepEqual(stop(down.before), ['walk-6c92573f9eaa8f', 0, 2]);
-  assert.deepEqual(stop(down.after), ['walk-ed236f9b81d3c3', 0, 34]);
-  assert(down.before.join && down.after.join);
-  assert.deepEqual(up.before, down.after);
-  assert.deepEqual(up.after, down.before);
+  assert.deepEqual(stop(up.after), ['walk-6c92573f9eaa8f', 0, 2]);
+  assert.deepEqual(stop(up.before), ['walk-ed236f9b81d3c3', 0, 34]);
+  assert(up.before.join && up.after.join);
+  if (gallery) {
+    assert(!directions.some(([a, b]) => a === fourth && b === first), 'Duplicate gallery descent');
+  } else {
+    assert.deepEqual(up.before, down.after);
+    assert.deepEqual(up.after, down.before);
+  }
   const pickups = catalog.sources.filter(source => source.items.includes('accessory_pearldrake_talisman_3'));
   assert.equal(pickups.length, 1, 'Pearldrake Talisman +3');
   assert.deepEqual(pickups[0].sites.map(({claimId, name, access}) => [claimId, name, access.origin, access.routeId]),
-    [[switches[0].claim, '保藏库三楼 · 巨人标本的胡须旁', first, down.after.routeId]], 'Storehouse pickup route');
+    [[switches[0].claim, '保藏库三楼 · 巨人标本的胡须旁', first, up.before.routeId]], 'Storehouse pickup route');
   assert.deepEqual(stop(exit.before), ['walk-7d2c15ee1ed06a', 0, 14]);
   assert.deepEqual(stop(exit.after), ['walk-cb498371d07cc6', 0, 13]);
 }

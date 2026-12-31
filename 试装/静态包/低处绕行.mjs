@@ -650,11 +650,11 @@ export function verifyWestJunctions(pickups, restrictions) {
   assert.deepEqual(helpers, new Set(westBypasses.keys()));
 }
 
-// Retain the old downhill-only roster for earlier packs. The new path lands on a different beam.
-// 旧版保留原单向落点。新路线经另一根石梁往返。
-const beamRoutes = new Set([...measuredDescents].filter(([, row]) =>
-  row.origin === 'grace_ancestral_woods' && row.edge === 10428).map(([id]) => id));
+// Older editions kept the original single drop. Each return uses its own measured middle landing.
+// 旧版保持原来的单向跳落。每组返程分别核对实测中继落脚点。
 const beamLanding = {
+  editionKey: 'beamReturns', count: 8, origin: 'grace_ancestral_woods', edge: 10428,
+  rise: -1.5906, anchors: ['9df6834ba81cd006e2263e5d', 'dbf4424b80c75ba91e04f5f8'],
   tile: 'm12_02_00_00',
   from: [1059.0246, -610.8723, 1463.786], middle: [1060.0866, -611.2715774, 1462.70765],
   to: [1061.8681, -612.4629, 1462.5176],
@@ -662,13 +662,40 @@ const beamLanding = {
   cue: '返程时从下方石梁向西跳上中间的石梁，再向西北跳回高处。',
 };
 
-export function bindBeamReturns(pickups, count) {
-  assert.equal(beamRoutes.size, 8);
-  assert.equal(count, beamRoutes.size);
-  for (const id of beamRoutes) {
-    const row = pickups.get(id);
-    assert(row?.detour && row.origin === 'grace_ancestral_woods', id);
-    row.beamReturn = true;
+const caveLanding = {
+  editionKey: 'caveLedgeReturns', count: 26, origin: 'grace_liurnia_of_the_lakes_main_stillwater_cave', edge: 4497,
+  rise: -1.6411, anchors: ['f83b8142bba078c936d46836', '7cc65f8b6e0712863ed135c0'],
+  tile: 'm31_04_00_00',
+  from: [-8.0324, 217.4042, -83.742], middle: [-9.5258, 216.8409168, -84.30645],
+  to: [-9.1748, 215.7631, -85.613],
+  detail: '向西偏南跳约 1.6 米，落到低约半米的岩台。站稳后向南跳约 1.4 米，落到下方约 1.1 米的地面。',
+  cue: '返程时向北跳上中间的岩台，再向东偏北跳回上层。',
+};
+
+const intermediateLandings = new Map();
+for (const landing of [beamLanding, caveLanding]) {
+  for (const [id, row] of measuredDescents) {
+    if (row.origin === landing.origin && row.edge === landing.edge) {
+      assert(!intermediateLandings.has(id), id);
+      intermediateLandings.set(id, landing);
+    }
+  }
+}
+
+export function bindIntermediateReturns(pickups, review) {
+  for (const landing of [beamLanding, caveLanding]) {
+    const count = review[landing.editionKey];
+    if (count === undefined) continue;
+    assert.equal(count, landing.count);
+    let bound = 0;
+    for (const [id, action] of intermediateLandings) {
+      if (action !== landing) continue;
+      const row = pickups.get(id);
+      assert(row?.detour && row.origin === landing.origin, id);
+      row.jumpReturn = true;
+      bound++;
+    }
+    assert.equal(bound, count);
   }
 }
 
@@ -992,17 +1019,18 @@ export function checkStepLanding(walk, source, proof) {
   assert.match(walk.receipt.gaps[0].detail, /^面向[东南西北]{1,2}，看准下方平台，向前跨到亮线的起点。$/, id);
 }
 
-export function checkDetourProof(id, proof, previous, returnStep = false, caveSlope = false, beamReturn = false) {
+export function checkDetourProof(id, proof, previous, returnStep = false, caveSlope = false, jumpReturn = false) {
   if (caveSlope) {
     assert(caveSlopes.has(id) && !returnStep, id);
     assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -3.4748, forward: true, reverse: true, meters: 0}], id);
   }
-  if (beamReturn) {
-    assert(beamRoutes.has(id) && !caveSlope && !returnStep, id);
-    assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -1.5906, forward: true, reverse: true, meters: 0}], id);
-    assert.deepEqual(proof.parts.map(part => part.floor), [beamLanding.tile, beamLanding.tile], id);
+  if (jumpReturn) {
+    const landing = intermediateLandings.get(id);
+    assert(landing && !caveSlope && !returnStep, id);
+    assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: landing.rise, forward: true, reverse: true, meters: 0}], id);
+    assert.deepEqual(proof.parts.map(part => part.floor), [landing.tile, landing.tile], id);
     assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]],
-      ['9df6834ba81cd006e2263e5d', 'dbf4424b80c75ba91e04f5f8'], id);
+      landing.anchors, id);
   }
   const forge = sluices.has(id);
   assert(detours.has(id) || chains.has(id) || isLedge(id) || forge, id);
@@ -1014,7 +1042,7 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
   if (isLedge(id)) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
     assert.equal(previous.links[0].reverse, pairedLedges.has(id) || descents.has(id) || measuredDescents.get(id)?.priorReverse === true, id);
-    assert.equal(proof.links[0].reverse, beamReturn || caveSlope || pairedLedges.has(id) || westBypasses.has(id), id);
+    assert.equal(proof.links[0].reverse, jumpReturn || caveSlope || pairedLedges.has(id) || westBypasses.has(id), id);
     const west = westBypasses.get(id);
     if (west) {
       assert(!returnStep && !caveSlope, id);
@@ -1049,12 +1077,12 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     assert(previous.links.some(link => !link.reverse), id);
     checkStep(id, proof);
   } else {
-    assert.equal(proof.links.every(link => link.reverse), beamReturn || caveSlope || westBypasses.has(id) ||
+    assert.equal(proof.links.every(link => link.reverse), jumpReturn || caveSlope || westBypasses.has(id) ||
       (!descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
 
-export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, beamReturn}) {
+export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn}) {
   if (returnStep) {
     checkStepLanding(walk, source, proof);
     if (bypasses.has(walk.id)) {
@@ -1096,8 +1124,8 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
     if (forge && i !== 1) continue;
     if (leap) {
       assert.equal(source.receipt.gaps.length, 1, id);
-      if (beamReturn) assert(beamRoutes.has(id) && !returnStep && !caveSlope, id);
-      const paired = pairedLedges.has(id) || Boolean(beamReturn);
+      if (jumpReturn) assert(intermediateLandings.has(id) && !returnStep && !caveSlope, id);
+      const paired = pairedLedges.has(id) || Boolean(jumpReturn);
       assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, paired || descents.has(id) || measuredDescents.get(id)?.priorReverse ? 20 : 52], id);
       if (caveSlope) {
         assert(caveSlopes.has(id) && link.reverse && !returnStep, id);
@@ -1114,7 +1142,7 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
         }
       }
       const west = westBypasses.get(id);
-      const landing = beamReturn ? beamLanding : west ?? descent ?? pairedLedges.get(id) ?? addedLedges.get(id);
+      const landing = jumpReturn ? intermediateLandings.get(id) : west ?? descent ?? pairedLedges.get(id) ?? addedLedges.get(id);
       assert.equal(link.reverse, paired || Boolean(west), id);
       if (west) {
         const {edge, opposite, fromFace, toFace, digest} = source.receipt.gaps[0].transition;

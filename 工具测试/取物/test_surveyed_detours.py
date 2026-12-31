@@ -156,6 +156,42 @@ class SharedApproaches(TestCase):
                 build()
 
 
+    def test_reversible_group_rejects_changed_permissions_even_with_a_new_receipt(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths
+
+        ids, paths = ["bank", "cave"], [[1], []]
+        sites = [{"access": dict(level="walk", routeId=k, origin="pool"),
+                  "position": dict(layer="M00")} for k in ids]
+        catalog = {"sources": [{"sites": sites}]}
+        proofs = {k: dict(routeId=k, canDepart=True,
+                          parts=[dict(reverse=True), dict(reverse=True)],
+                          links=[dict(forward=True, reverse=True)]) for k in ids}
+        rules = dict(gates={}, terrain={}, oneWay=[])
+        receipts = [[k, proofs[k], None] for k in ids]
+        group = dict(scope="reversible", paths=paths, evidence=content_digest([receipts, paths]))
+        review = SimpleNamespace(pickups={}, shared_paths={"pool": group})
+
+        def build():
+            return _shared_paths(review, catalog, rules, proofs=proofs)
+
+        self.assertEqual(build(), {"pool": {"keys": ids, "paths": paths}})
+        with patch.dict(group, {"paths": [[], []]}), self.assertRaises(ValueError):
+            build()
+        for row, change in [(proofs["bank"], {"canDepart": False}),
+                            (proofs["cave"]["parts"][1], {"reverse": False}),
+                            (proofs["bank"]["links"][0], {"reverse": False}),
+                            (proofs["cave"]["links"][0], {"forward": False}),
+                            (sites[1]["position"], {"layer": "M10"}),
+                            (rules, {"gates": {"bank": ["flag:1"]}}),
+                            (rules, {"thresholds": {"bank": [["flag:1", 0, 1]]}}),
+                            (rules, {"terrain": {"cave": "intact"}}),
+                            (rules, {"oneWay": ["bank"]}),
+                            (rules, {"returnVia": {"cave": ["bank"]}})]:
+            with patch.dict(row, change), self.assertRaises(ValueError):
+                group["evidence"] = content_digest([receipts, paths])
+                build()
+
     def test_shared_walks_bind_one_way_outlet_to_the_reachable_landing(self):
         from types import SimpleNamespace
         from scripts.walk_restrictions import _shared_paths

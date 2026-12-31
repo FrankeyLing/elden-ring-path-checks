@@ -69,5 +69,25 @@ class CaveCrossings(TestCase):
                     obj[key] = old
 
 
+    def test_grotto_keeps_the_short_step(self):
+        start, end = [0, 0, 0], [0, 0, .20]
+        walks = [dict(points=[start, [1, 0, 0]]) for _ in range(3)]
+        walks.append(dict(points=[start, end]))
+        guide = dict(length=4, steps=[[3, 0, 3, '向北', '从新起点出发，沿亮线走约 1 米。']])
+        route = dict(id='test', origin=pickups._GROTTO, parts=walks, guide=guide)
+        row = dict(priorMeters=4, origin=route['origin'], original='test', sites={}, guide={}, caveCrossings={})
+        result = pickups._grotto_guide(route, row)
+        self.assertEqual(result['length'], 3)
+        self.assertIn('20 厘米', result['steps'][0][4])
+        self.assertEqual(guide['length'], 4)
+        self.assertEqual(guide['steps'][0][4], '从新起点出发，沿亮线走约 1 米。')
+        for data, values in [(row, dict(priorMeters=3)), (route, dict(origin='elsewhere')),
+                             (walks[3], dict(points=[start, start])), (walks[3], dict(points=[start, [0, 0, .24]]))]:
+            with patch.dict(data, values), self.assertRaises(ValueError):
+                pickups._grotto_guide(route, row)
+        with self.assertRaisesRegex(ValueError, 'Changed grotto pickup roster'):
+            pickups.register_pickups({'test': row}, {}, {})
+
+
 if __name__ == '__main__':
     main()

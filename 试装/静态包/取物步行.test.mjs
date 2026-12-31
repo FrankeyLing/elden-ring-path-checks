@@ -9,6 +9,26 @@ const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const key = 'walk-cliff';
 const origin = 'overlook';
 
+test('the flower cave preserves each landing and disallows the unsurveyed reverse', () => {
+  const pickup = {origin: 'grace_altus_plateau_main_perfumer_s_grotto', preserved: true, shortLedge: true};
+  const parts = Array.from({length: 7}, () => ({floor: 'm31_18_00_00', reverse: true, anchors: ['a', 'b']}));
+  const links = [-1.2004, -1.2126, -1.0053, -.8298, -1.0523, -.6895].map((rise, i) => ({
+    kind: [2, 3, 5].includes(i) ? 'native_transfer' : 'stone_steps',
+    forward: true, reverse: [2, 3, 5].includes(i), rise, meters: 0,
+  }));
+  const previous = {parts, links, canDepart: true, digest: 'old'};
+  const proof = {...structuredClone(previous), digest: 'new', links: links.map(link => ({...link, reverse: false}))};
+  checkPickupChange(key, proof, previous, pickup, 225);
+  assert.equal(pickup.cave, true);
+  assert.throws(() => checkPickupChange(key, proof, previous, pickup, 205));
+  for (const mutate of [p => p.links[2].reverse = true, p => p.links[4].rise++,
+    p => p.parts[3].anchors.shift(), p => p.links.pop()]) {
+    const bad = structuredClone(proof);
+    mutate(bad);
+    assert.throws(() => checkPickupChange(key, bad, previous, pickup, 225));
+  }
+});
+
 test('the well gate guards both directions between the waterway and the swamp', async () => {
   const origin = 'grace_belurat_tower_settlement', id = 'walk-well';
   const parts = [
