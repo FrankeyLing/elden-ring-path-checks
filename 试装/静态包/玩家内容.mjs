@@ -4986,10 +4986,14 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     routes.set(key, from);
   }
   checkUniqueKeys(candidate.entries.keys(), routes.keys(), 'selected route');
+  // Source and bookmark checks enumerate the original departures. Only a reviewed pickup may move.
+  // 来源和收藏检查登记的是原出发点。只有通过改道复核的取物路线才允许更换出发点。
   for (const [key, origin] of routes) {
-    assert.equal(candidate.entries.get(key).origin, origin, key);
+    const pickup = candidate.pickups.get(key);
+    if (pickup?.priorOrigin) assert.equal(pickup.priorOrigin, origin, key);
+    assert.equal(candidate.entries.get(key).origin, pickup?.priorOrigin ? pickup.origin : origin, key);
     if (candidate.passages.has(key) || candidate.fragments.has(key)) assert(!baseline.entries.has(key), key);
-    else assert.equal(baseline.entries.get(key)?.origin, candidate.pickups.get(key)?.priorOrigin ?? origin, key);
+    else assert.equal(baseline.entries.get(key)?.origin, origin, key);
   }
   const connections = await checkConnections(candidate, baseline, variants);
   // Recorded stops keep their old junctions. Include them only after the unchanged proofs have passed.
