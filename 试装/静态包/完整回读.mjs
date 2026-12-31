@@ -172,7 +172,7 @@ for (const root of roots) {
 
 let originalBytes = 0, packedBytes = 0, largest = 0, oversized = 0, routes = 0;
 const reviewed = {routes: 0, rebuilt: 0, jumps: 0, seams: 0};
-for (const field of ['ladders', 'descents', 'preserved', 'detours', 'groundApproaches', 'branches']) {
+for (const field of ['ladders', 'descents', 'preserved', 'detours', 'groundApproaches', 'branches', 'liftStops']) {
   if (projection?.pickups?.[field] !== undefined) reviewed[field] = 0;
 }
 for (const [key, rows] of packs) {
