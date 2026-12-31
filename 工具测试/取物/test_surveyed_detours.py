@@ -34,6 +34,33 @@ class CrossingDetour(TestCase):
         self.route = route
         self.row = dict(original='f'*64, guide=guide, priorMeters=4, stepDetour=self.detour)
 
+    def test_ridge_permission_requires_the_original_cliff_and_full_roster(self):
+        self.route['origin'] = 'grace_altus_plateau_main_rampartside_path'
+        self.detour.update(pairedSteps=True, adjoining={})
+        prior = self.route['receipt']['gaps']
+        steps = self.detour['steps'] * 2
+        with self.assertRaisesRegex(ValueError, 'Changed Rampartside Path crossing'):
+            pickup_detours._rampart_bypass(self.route, self.row, prior, steps)
+        with self.assertRaisesRegex(ValueError, 'Changed Rampartside Path pickup roster'):
+            pickups.register_pickups({'walk-test': self.row}, {}, {})
+        self.detour['pairedSteps'] = False
+        with self.assertRaisesRegex(ValueError, 'Changed Rampartside Path crossing'):
+            pickup_detours._rampart_bypass(self.route, self.row, prior, steps)
+        del self.detour['pairedSteps']
+        self.assertFalse(pickup_detours._rampart_bypass(self.route, self.row, prior, steps))
+
+    def test_stormhill_must_not_borrow_the_rampart_roster(self):
+        self.detour.update(pairedSteps=True, adjoining={})
+        self.row["origin"] = "grace_limgrave_stormhill_warmasters_shack"
+        self.route["origin"] = self.row["origin"]
+        with self.assertRaisesRegex(ValueError, "Changed Stormhill pickup roster"):
+            pickups.register_pickups({"walk-test": self.row}, {}, {})
+        with self.assertRaises(ValueError):
+            pickup_detours._rampart_bypass(self.route, self.row, self.route["receipt"]["gaps"], self.detour["steps"] * 3)
+        self.route["origin"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "Unregistered stepping stone route"):
+            pickup_detours._rampart_bypass(self.route, self.row, self.route["receipt"]["gaps"], self.detour["steps"] * 3)
+
     def seals(self):
         return {content_digest(['detour', self.row['original'], self.row['guide'], self.detour])}
 

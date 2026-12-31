@@ -1601,23 +1601,35 @@ const ancestralSurvey = {
   },
 };
 
+const gallerySurvey = {
+  ...ancestralSurvey, tool: '1.0.0-alpha.110', elevations: 2994,
+  directions: 214, approaches: 283, joins: 108,
+  notices: [188, '1018f9886cb6493453294ecf3cb468eec272eb9e7916db4bf2b51340550059bc'],
+  complete: 'c7731ab5e0c8ac933c0aa2a4378205cf898996bd3e327bd20c8332f851c137a4',
+  restrictions: 'b66f0f6730a6af2d3f0531e8110b9c34b93fcd75311529dd47c49680fbce5bc3',
+  pickups: {
+    ...ancestralSurvey.pickups, sites: 5147, routes: 4969, preserved: 2667,
+    caves: 225, caveLedgeReturns: 26,
+    bindings: '8c0288a80bc981c2949a27efa834af7da5f0eb7a62f3889557100ca8b6834850',
+    evidence: 'a04bbc44d99cc631f11e6c4eb887ac5242f64ee5ef0a64575977ddd02c5627a1',
+  },
+  verify(book) {
+    ancestralSurvey.verify({...book, galleryDescent: true});
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.112': {
-    ...ancestralSurvey, tool: '1.0.0-alpha.110', elevations: 2994,
-    directions: 214, approaches: 283, joins: 108,
-    notices: [188, '1018f9886cb6493453294ecf3cb468eec272eb9e7916db4bf2b51340550059bc'],
-    complete: 'c7731ab5e0c8ac933c0aa2a4378205cf898996bd3e327bd20c8332f851c137a4',
-    restrictions: 'b66f0f6730a6af2d3f0531e8110b9c34b93fcd75311529dd47c49680fbce5bc3',
+  '1.0.0-alpha.113': {
+    ...gallerySurvey, tool: '1.0.0-alpha.111',
+    restrictions: '25321e2c15439a0b32a77fe81cea314c7bf320e524916a871df963dc4b21d38d',
     pickups: {
-      ...ancestralSurvey.pickups, sites: 5147, routes: 4969, preserved: 2667,
-      caves: 225, caveLedgeReturns: 26,
-      bindings: '8c0288a80bc981c2949a27efa834af7da5f0eb7a62f3889557100ca8b6834850',
-      evidence: 'a04bbc44d99cc631f11e6c4eb887ac5242f64ee5ef0a64575977ddd02c5627a1',
-    },
-    verify(book) {
-      ancestralSurvey.verify({...book, galleryDescent: true});
+      ...gallerySurvey.pickups, sites: 5166, routes: 4988, detours: 1363,
+      rampReturns: 28, stormhillReturns: 46, caveRunways: 19, roadReturns: 4,
+      bindings: 'd9c48f4d42e6bddbd3be7690d71eaf6b6370ec7fd5a4bbe42d4e1c22a2fb3c66',
+      evidence: '1ae8dc9dd98e3f1c812c38334b0178768e56caa2eee63a9a6ff2d7faa740b5bf',
     },
   },
+  '1.0.0-alpha.112': gallerySurvey,
   '1.0.0-alpha.111': ancestralSurvey,
   '1.0.0-alpha.110': stillwaterSurvey,
   '1.0.0-alpha.109': steppingStoneSurvey,

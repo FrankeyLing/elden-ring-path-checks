@@ -329,3 +329,41 @@ test('同一赐福的两处取物点共用绕行索引，并且逐段复核门�
     assert.throws(() => graph(bad), /shared/);
   }
 });
+
+test('Use the selected encounter after a turn or on a shared landing / 岔路与同站位均按终点提示伏击', async () => {
+  const version = {snapshotId: 'b'.repeat(64), rulesVersion: 'test'};
+  const position = {layer: 'M00', point: [4, 3]};
+  const grace = {id: 'hall', name: '洞口', position};
+  const point = siteId => ({siteId, name: siteId, position,
+    access: {level: 'walk', routeId: siteId, origin: grace.id}});
+  const start = point('ore'), end = point('bat'), neighbour = point('other');
+  const items = new Map([start, end, neighbour].map(s => [s.siteId, s]));
+  const catalog = {itemsAt: id => [id], getBySite: (_, id) => ({site: items.get(id)}), grace: () => grace};
+  const network = graceNetwork({schema: 1, ...version, pairs: {}, routes: {}, crater: {},
+    restrictions: {terrain: {}, gates: {}, oneWay: []}}, version, [grace.id], null);
+  const directory = {approaches: () => [...items.values()]};
+  const encounter = ['抬头找蝙蝠', '请先朝南看。', '等它落下。', '请回到岩台。'];
+  const guide = {steps: [[0, 0, 0, '起点'], [0, 2, 0, ...encounter]], levels: ['洞顶'], labels: ['起点', '蝙蝠伏击区']};
+  const original = structuredClone(guide);
+  const edition = {version, routeOrder: ids => [...ids], route: async id => ({
+    id, origin: grace.id, parts: [{points: [[0, 0, 0], [2, 0, 0], [2, 0, id === 'ore' ? -3 : 5]]}],
+    receipt: {gaps: []}, guide: id === 'bat' ? guide : {...guide, labels: ['起点', '取物'],
+      steps: [[0, 0, 0, '起点'], [0, 2, 0, '取物', '低头。', '检查地面。', '返回。']]},
+  }), connection: async routeId => ({routeId, canDepart: true,
+    parts: [{floor: 'cave', anchors: ['hall', 'fork', routeId === 'ore' ? 'ore' : 'perch'], reverse: true}], links: []})};
+  const plan = (from, site) => onward({edition, network, catalog, graces: [grace], directory},
+    {site, item: {id: site.siteId}}, {fromSite: from.siteId, opened: []});
+  const trip = await plan(start, end);
+  assert.equal(trip.state, 'march');
+  assert.equal(trip.meters, 8);
+  assert.deepEqual(trip.legs.at(-1).part.trace.guide.steps.at(-1), [0, 1, 1, ...encounter]);
+  assert.equal(trip.legs.at(-1).part.trace.guide.labels.at(-1), '蝙蝠伏击区');
+  assert.equal(trip.legs.at(-1).part.arrival, end);
+  assert.doesNotMatch(JSON.stringify(trip.legs[0]), /蝙蝠/);
+  assert.doesNotMatch(JSON.stringify((await plan(end, start)).legs), /蝙蝠/);
+  const same = await plan(neighbour, end);
+  assert.equal(same.state, 'interrupted');
+  assert.equal(same.reason, '两处地点共用同一个落脚点。请先朝南看。等它落下。');
+  assert.equal((await plan(end, neighbour)).reason, '两处地点共用同一个落脚点。低头。检查地面。');
+  assert.deepEqual(guide, original);
+});

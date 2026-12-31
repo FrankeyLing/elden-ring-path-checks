@@ -319,3 +319,34 @@ test('the Moorth return keeps both jumps, the central stone and the signed groun
     assert.throws(() => pickupSpan(damaged, 3, 0));
   }
 });
+
+test('a running jump restores both approaches and rejects a missing or misplaced foothold', async () => {
+  const points = [[5.9134, 221.3671, -82.8551], [5.8934099, 221.4666711, -82.8850747],
+    [6.99185, 221.4882323, -84.61595], [9.10385, 221.4325303, -87.94395],
+    [10.2022901, 221.2789538, -89.6748253], [10.0323, 221.2691, -89.5048]];
+  const trace = {id: 'fissure', origin: 'grace_liurnia_of_the_lakes_main_stillwater_cave',
+    parts: [{points: [[5, 221.4, -82], points[0]]}, {points: [points.at(-1), [11, 221.2, -90]]}],
+    receipt: {gaps: [{reason: 'stone_steps', footholds: points.slice(1)}]},
+    guide: {levels: ['洞口'], labels: ['出发', '裂缝', '取物'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '助跑起跳', '', '', '', '衔接'],
+      [1, 1, 0, '取物', '', '', '']]}};
+  const link = {kind: 'stone_steps', forward: true, reverse: true, rise: -.098, meters: 0};
+  const parts = [[null, '19d4d496a2578b389b2ddf14'], ['a3f918d7fa93f11364851349', null]]
+    .map(anchors => ({floor: 'm31_04_00_00', anchors, reverse: true}));
+  const track = await readTrack({route: () => trace, connection: () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 2, 1);
+  assert.deepEqual(back.receipt.gaps[0].footholds, points.toReversed().slice(1));
+  assert.match(back.receipt.gaps[0].detail, /西北.*助跑约 2 米.*3\.9 米.*向前走约 2 米/);
+  assert.deepEqual(pickupSpan(track, 3, 2).receipt.gaps, []);
+  for (const mutate of [
+    t => t.trace.receipt.gaps[0].footholds.splice(1, 1),
+    t => t.trace.receipt.gaps[0].footholds[2][1] += .02,
+    t => t.evidence.parts[0].anchors[1] = 'f83b8142bba078c936d46836',
+    t => t.evidence.links[0].reverse = false,
+  ]) {
+    const changed = structuredClone(track);
+    mutate(changed);
+    assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
+  }
+});

@@ -66,7 +66,7 @@ test('verified descents replace a paired crossing with an outbound jump', () => 
       assert.throws(() => checkDetourProof(routeId, amend(patch), start));
     }
     assert.throws(() => checkDetourProof(routeId, descent, {...start, links: [link]}));
-    assert.throws(() => checkDetourProof(routeId, descent, start, true));
+    assert.throws(() => checkDetourProof(routeId, descent, start, {returnStep: true}));
     const moved = {...descent, parts: [part('A', 'B'), part('E', 'G')]};
     assert.throws(() => checkDetourProof(routeId, moved, start));
   }
@@ -78,17 +78,17 @@ test('a low crossing at the outer wall keeps both endpoints and the historical d
   const original = {...prior, routeId};
   const revised = {...original, links: [{...link, rise: -.7186, reverse: true}]};
   checkDetourProof(routeId, {...proof, routeId}, original);
-  checkDetourProof(routeId, revised, original, true);
+  checkDetourProof(routeId, revised, original, {returnStep: true});
   assert.throws(() => checkDetourProof(routeId, revised, original));
-  assert.throws(() => checkDetourProof(routeId, {...proof, routeId}, original, true));
-  assert.throws(() => checkDetourProof(routeId, revised, revised, true));
-  assert.throws(() => checkDetourProof(routeId, {...revised, canDepart: false}, original, true));
+  assert.throws(() => checkDetourProof(routeId, {...proof, routeId}, original, {returnStep: true}));
+  assert.throws(() => checkDetourProof(routeId, revised, revised, {returnStep: true}));
+  assert.throws(() => checkDetourProof(routeId, {...revised, canDepart: false}, original, {returnStep: true}));
   for (const patch of [{rise: -.7185}, {reverse: false}, {forward: false}, {kind: 'stone_steps'}, {meters: 1}]) {
     const altered = {...revised, links: [{...revised.links[0], ...patch}]};
-    assert.throws(() => checkDetourProof(routeId, altered, original, true));
+    assert.throws(() => checkDetourProof(routeId, altered, original, {returnStep: true}));
   }
   const moved = {...revised, parts: [part('A', 'B'), part('E', 'G')]};
-  assert.throws(() => checkDetourProof(routeId, moved, original, true));
+  assert.throws(() => checkDetourProof(routeId, moved, original, {returnStep: true}));
   const crossing = {id: routeId, parts: [{points: [[11446.919, 963.9773, 13566.0783]]},
     {points: [[11444.626, 963.2587, 13566.2198]]}],
     receipt: {gaps: [{detail: '面向西，看准下方平台，向前跨到亮线的起点。'}]}};
@@ -126,5 +126,49 @@ test('Starfall requires the lever before the drop and preserves the upper ladder
     const candidate = structuredClone(next);
     change(candidate);
     assert.throws(() => checkDetourProof(key, candidate, old));
+  }
+});
+
+test('the two stepping stones on the ridge preserve the one-way cliff and both measured returns', () => {
+  const ridge = 'walk-03ea52db340642';
+  const initial = {...prior, routeId: ridge, links: [{...link, rise: -5.8174}]};
+  const revised = {...initial,
+    parts: [part('A', '956f6827d721a644e7dc8832'), part('45217a00190c64f3954f2322', 'e86e4f2ff4ee2b23856f910b'),
+      part('8ce6a5b5cfa04d8d60286777', 'F')],
+    links: [1.4683, -.7715].map(rise => ({...link, kind: 'stone_steps', rise, reverse: true})),
+  };
+  const verify = (next, previous) => checkDetourProof(ridge, next, previous, {rampReturn: true});
+  verify(revised, initial);
+  assert.throws(() => checkDetourProof(ridge, revised, initial));
+  for (const alter of [
+    (p, old) => old.links[0].reverse = true, (p, old) => old.links[0].rise++,
+    p => p.links[0].reverse = false, p => p.links[1].reverse = false, p => p.parts[1].anchors.reverse(),
+    p => p.links.reverse(), p => p.links.pop(), p => p.parts[2].anchors[1] = 'wrong',
+  ]) {
+    const [next, previous] = structuredClone([revised, initial]);
+    alter(next, previous);
+    assert.throws(() => verify(next, previous));
+  }
+});
+
+test('Stormhill requires all three pairs of jumps and their original landings', () => {
+  const routeId = 'walk-f75642184f8b9c';
+  const initial = {...prior, routeId, links: [{...link, rise: -11.166}]};
+  const revised = {...initial,
+    parts: [part('A', '15821cea7a176073ce0b490f'), part('73590e49de660e4d3e63c132', 'efbf6ddd081cf3c6e8692372'),
+      part('8bc33898ed6a865e5f5d9fd1', '7579a71897dd8514037db2f8'), part('5df935fb0525fccb9f03768d', 'F')],
+    links: [-1.2278, 1.212, .4132].map(rise => ({...link, kind: 'stone_steps', rise, reverse: true})),
+  };
+  const verify = (next, previous) => checkDetourProof(next.routeId, next, previous, {rampReturn: true});
+  verify(revised, initial);
+  assert.throws(() => checkDetourProof(routeId, revised, initial));
+  for (const change of [
+    (p, old) => old.links[0].reverse = true, (p, old) => p.routeId = old.routeId = 'walk-03ea52db340642',
+    ...[0, 1, 2].flatMap(i => [p => p.links[i].reverse = false, p => p.links[i].rise += .001,
+      p => p.parts[i + 1].anchors[0] = 'other', p => p.parts[i].anchors[1] = 'changed']),
+  ]) {
+    const [next, previous] = structuredClone([revised, initial]);
+    change(next, previous);
+    assert.throws(() => verify(next, previous));
   }
 });

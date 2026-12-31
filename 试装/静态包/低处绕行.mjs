@@ -442,7 +442,7 @@ for (const id of [
   'walk-c43029635f848b', 'walk-c8650a28553b76', 'walk-f1919ba078df37',
 ]) addedLedges.set(id, {tile: 'm60_39_48_00', from: [10069.2613, 464.4852, 12470.403], to: [10068.7506, 456.2973, 12467.9153],
   detail: '在亮线尽头面向南，略向西转。向前跳约 2.5 米，落到约 8.2 米下方的岩台上。'});
-for (const id of [
+const stormhillIds = new Set([
   'walk-01b5860d90013c', 'walk-027293e4f00639', 'walk-0a7565a3641e87', 'walk-0fc7b936a978ab',
   'walk-1230e9d6a6849a', 'walk-1b6687be2cc3d1', 'walk-21975081033dbd', 'walk-2cb3f3078dd67b',
   'walk-2d9e8a33876475', 'walk-32b4e0d1cb15f4', 'walk-3636fe93ec50aa', 'walk-420720e5439395',
@@ -455,7 +455,8 @@ for (const id of [
   'walk-d48ed821064c4e', 'walk-d64cc25074f976', 'walk-d97c6985ac42ae', 'walk-db0dc0306aeadb',
   'walk-e74d559bbe4a1b', 'walk-e8d287704610e9', 'walk-ed25ab52be5412', 'walk-ef4fc0897d8de5',
   'walk-f6124354148743', 'walk-f75642184f8b9c',
-]) addedLedges.set(id, {tile: 'm60_43_39_00', from: [11104.8757, 193.382, 10075.5903], to: [11106.3893, 181.6807, 10077.3593],
+]);
+for (const id of stormhillIds) addedLedges.set(id, {tile: 'm60_43_39_00', from: [11104.8757, 193.382, 10075.5903], to: [11106.3893, 181.6807, 10077.3593],
   detail: '沿亮线走到岩沿，面向东北。看清落点后向前跳约 2.3 米，落到约 11.7 米下方的岩台上。'});
 
 // Both paths enter the same cave but reach different landings beyond the fork.
@@ -682,7 +683,82 @@ for (const landing of [beamLanding, caveLanding]) {
   }
 }
 
+const rampartOrigin = 'grace_altus_plateau_main_rampartside_path';
+const rampartRidge = [
+  {
+    from: [10752.64, 887.3794, 13526.1012], middle: [10751.2828123, 888.3554195, 13525.3862525],
+    to: [10752.64, 888.8477, 13524.6259], rise: 1.4683, title: '踏石登台',
+    anchors: ['956f6827d721a644e7dc8832', '45217a00190c64f3954f2322'],
+    detail: '向西偏南跳约 1.5 米，踩上高约 1.0 米的踏石。站稳后向东偏南再跳约 1.6 米，落到对面岩台。',
+    cue: '返程时先向西偏北跳约 1.6 米回到踏石，再向东偏北跳约 1.5 米回到亮线起点。',
+  }, {
+    from: [10750.701, 888.2795, 13524.858], middle: [10749.1803385, 887.6106687, 13524.5030112],
+    to: [10747.3208, 887.508, 13524.7221], rise: -.7715, title: '沿踏石下行',
+    anchors: ['e86e4f2ff4ee2b23856f910b', '8ce6a5b5cfa04d8d60286777'],
+    detail: '向西偏南跳约 1.6 米，踩上低约 0.7 米的踏石。站稳后向西再跳约 1.9 米，落到对面岩台。',
+    cue: '返程时先向东跳约 1.9 米回到踏石，再向东偏北跳约 1.6 米回到亮线起点。',
+  },
+];
+
+const stormhillRidge = [
+  {
+    from: [11023.296, 196.3141, 9988.8348], middle: [11022.6547112, 195.5927515, 9990.0668662],
+    to: [11021.4245, 195.0863, 9991.0345], rise: -1.2278, title: '沿踏石下行',
+    anchors: ['15821cea7a176073ce0b490f', '73590e49de660e4d3e63c132'],
+    detail: '向北偏西跳约 1.4 米，踩上前方的踏石。站稳后向西北再跳约 1.6 米，落到对面岩台。',
+    cue: '返程时先向东南跳约 1.6 米回到踏石，再向南偏东跳约 1.4 米回到亮线起点。',
+  },
+  {
+    from: [11076.6786, 179.2298, 10094.8498], middle: [11077.6302322, 179.3371992, 10093.5933137],
+    to: [11078.348, 180.4418, 10095.27], rise: 1.212, title: '踏石登台',
+    anchors: ['efbf6ddd081cf3c6e8692372', '8bc33898ed6a865e5f5d9fd1'],
+    detail: '向东南跳约 1.6 米，踩上前方的踏石。站稳后向北偏东再跳约 1.8 米，落到对面岩台。',
+    cue: '返程时先向南偏西跳约 1.8 米回到踏石，再向西北跳约 1.6 米回到亮线起点。',
+  },
+  {
+    from: [11085.7598, 179.8264, 10097.7455], middle: [11086.5183787, 179.9137341, 10099.1259041],
+    to: [11086.239, 180.2396, 10100.632], rise: 0.4132, title: '踏石登台',
+    anchors: ['7579a71897dd8514037db2f8', '5df935fb0525fccb9f03768d'],
+    detail: '向北偏东跳约 1.6 米，踩上前方的踏石。站稳后向北再跳约 1.5 米，落到对面岩台。',
+    cue: '返程时先向南跳约 1.5 米回到踏石，再向南偏西跳约 1.6 米回到亮线起点。',
+  },
+];
+
+const stoneTrails = [
+  {
+    editionKey: 'rampReturns', origin: rampartOrigin, count: 28, ridge: rampartRidge, ids: detours,
+    roster: '55972fcd0f54a09d0473c850040a87af7e5ae56a025e776ae852d11a6d874032',
+    approaches: 'ac8af46256892b494dddc1afd7f6c5faf6adcedd071e8217a9fca6a7906100fb',
+    rise: -5.8174, cliff: [70732, 66908, 12363, 10102, [20, 52],
+      '2fa9e4448db51a72be3345769e48cceeb6b07fb5091499c5ac5780693e1f1f4c'],
+  }, {
+    editionKey: 'stormhillReturns', origin: 'grace_limgrave_stormhill_warmasters_shack',
+    count: 46, ridge: stormhillRidge, ids: stormhillIds,
+    roster: '6fef4cab445983fdcbae9cc12cee5dd6cf7c454f1e1eeaf76eefed4f591197ad',
+    approaches: 'b148b4738fb1a09834d7c7d015385b52cdc09a2fbd9280bb362e086e0f935b41',
+    rise: -11.166, cliff: [58809, 58818, 11098, 10839, [20, 52],
+      '3e52477b445ff7e133063a5818c2c65a620b6d4d22e22998c1e9492ef781cba4'],
+  },
+];
+
+const stoneTrail = id => stoneTrails.find(trail => trail.ids.has(id));
+const stamp = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
 export function bindIntermediateReturns(pickups, review) {
+  // Pin the original walks as a group. A shared grace alone cannot authorize a return.
+  // 按整组原始路线核验返程，防止放行同一赐福下的其他路线。
+  for (const {editionKey, origin, ids, count, roster} of stoneTrails) {
+    if (review[editionKey] === undefined) continue;
+    const keys = [...ids].filter(id => pickups.get(id)?.origin === origin).sort();
+    assert.equal(review[editionKey], count);
+    assert.equal(keys.length, count);
+    assert.equal(stamp(keys), roster);
+    for (const id of keys) {
+      const row = pickups.get(id);
+      assert(row.detour && !row.returnStep && !row.caveSlope, id);
+      row.rampReturn = true;
+    }
+  }
   for (const landing of [beamLanding, caveLanding]) {
     const count = review[landing.editionKey];
     if (count === undefined) continue;
@@ -892,8 +968,93 @@ function checkSluiceTrack(walk, source, cues) {
   }
 }
 
+// Check the old edge independently from the new approach. A return never reverses the original drop.
+// 原始接缝与新落脚点要分别核对。返程经过新岩台，不能倒放旧路线的单向跳落。
+const runways = [
+  {
+    field: 'caveRunways', origin: 'grace_liurnia_of_the_lakes_main_stillwater_cave',
+    tile: 'm31_04_00_00', floor: 'm31_04_00_00', priorRise: .0902, priorReverse: true,
+    edge: [4574, 4560, 1505, 1496, '30cb181863b29ed420b629435f0eecbc216752aeae4c54e2bb1649bdef2b53d7'],
+    rise: -.098, anchors: ['19d4d496a2578b389b2ddf14', 'a3f918d7fa93f11364851349'],
+    from: [5.9134, 221.3671, -82.8551],
+    footholds: [[5.8934099, 221.4666711, -82.8850747], [6.99185, 221.4882323, -84.61595],
+      [9.10385, 221.4325303, -87.94395], [10.2022901, 221.2789538, -89.6748253], [10.0323, 221.2691, -89.5048]],
+    detail: '先避开腐败信徒的远程攻击。面朝东南，沿上层岩台助跑约 2 米，在边缘起跳，越过约 3.9 米宽的裂缝。',
+    cue: '落到对面的平岩后继续向东南走约 2 米，接回亮线。返程时向西北助跑，跳回原来的岩台。',
+    keys: [
+      'walk-0001381ce8c494', 'walk-05a01254aae6c3', 'walk-1648ca9969f134', 'walk-1d9ac6410ef80f',
+      'walk-332f703577ce70', 'walk-447798befb2401', 'walk-620f4fd79aa0ff', 'walk-680459dad6f0be',
+      'walk-69d3860643df93', 'walk-8f97c9ad81b637', 'walk-921d63fe493ef4', 'walk-a9f3d019fda7f5',
+      'walk-d0eb36e75f8091', 'walk-dbeb9410ed6b67', 'walk-f00ab042a1f5c7', 'walk-f2a0bbc89f2f86',
+      'walk-f5c8aae03bf165', 'walk-f828c012636923', 'walk-fdc43fbdfac377',
+    ],
+  },
+  {
+    field: 'roadReturns', origin: 'grace_altus_plateau_mt_gelmir_road_of_iniquity',
+    tile: 'm60_36_54_00', floor: 'm60', priorRise: -1.5302, priorReverse: false,
+    edge: [56832, 56829, 11713, 6776, '6a1aefc3d244d12ef8300c5045f54b69afc28daf4b169470b9ff94d1f5377d98'],
+    rise: -1.2634, anchors: ['3d1148b83f5d7728f4c6e5f2', 'c2265f306c572a6dffee4f3a'],
+    from: [9262.7327, 962.7817, 13883.5978],
+    footholds: [[9264.5967, 962.7078104, 13884.1456], [9266.276, 961.5183, 13886.2499]],
+    detail: '向东偏北跳约 1.9 米，落到前方的平岩上。站稳后向东北跳约 2.7 米，落到下方约 1.2 米的岩坡。',
+    cue: '返程时从岩坡向西南跳上平岩，再向西偏南跳回上层。',
+    keys: [
+      'walk-32865f5f294f75', 'walk-4480664dd38b21', 'walk-7fe24c0fba4c63', 'walk-db4434847c3945',
+    ],
+  },
+];
+
+const runwayById = new Map(runways.flatMap(row => row.keys.map(id => [id, row])));
+const encounters = new Map([
+  ['walk-0001381ce8c494', '39f7c569ed73803102662238a412a4b81501f762eeb7f3227b23c0797c373832'],
+  ['walk-1648ca9969f134', 'fa237052b33c29cef8208f8179c7b147c5881984917ace8ae193692d693d1689'],
+  ['walk-a9f3d019fda7f5', 'e2a3f783ee3f53055b3fcbaccdc42117870d7f6ecc8ac44c4122626d567ef194'],
+  ['walk-d0eb36e75f8091', '755be6e078a13450f4b89d3303a6e4a783bee912c8561667732c338445ac7ac7'],
+  ['walk-f5c8aae03bf165', 'a2968fd5278e3a1dffeaaf03272893e62ce963cc53e263558706138668ff3e9b'],
+  ['walk-f828c012636923', '634bca8c6f5883114f9918c7e6f25a6494531232302c43c78cc3ab670eef11ef'],
+]);
+
+export function bindRunways(preserved, pickups, review) {
+  let count = 0;
+  for (const runway of runways) {
+    const total = review[runway.field];
+    if (total === undefined) continue;
+    assert.equal(total, runway.keys.length, runway.field);
+    for (const id of runway.keys) {
+      const pickup = pickups.get(id);
+      assert(pickup?.origin === runway.origin && !pickup.rerouted && !pickup.detour && !pickup.aligned, id);
+      // The Road of Iniquity already has reviewed landings. Only the new cave routes enter the roster here.
+      // 移送罪人之路已登记旧落点。新登记的留水洞窟路线才需要从原轨迹清单中扣除。
+      assert.equal(preserved.delete(id), runway.priorReverse, id);
+      pickup.jumpReturn = pickup.detour = true;
+      count++;
+    }
+  }
+  return count;
+}
+
+function checkRunway({id, origin, guide, parts, receipt}, source, cue, runway) {
+  const {map, edge, opposite, fromFace, toFace, flags, digest} = source.receipt.gaps[0].transition;
+  assert.equal(origin, runway.origin, id);
+  assert.equal(map, runway.tile, id);
+  assert.deepEqual([edge, opposite, fromFace, toFace, digest], runway.edge, id);
+  assert.deepEqual(flags, [20, runway.priorReverse ? 20 : 52], id);
+  assert.deepEqual(parts[0].points.at(-1), runway.from, id);
+  assert.deepEqual(parts[1].points[0], runway.footholds.at(-1), id);
+  assert.deepEqual(receipt.gaps[0], {reason: 'stone_steps', detail: runway.detail, footholds: runway.footholds}, id);
+  assert.equal(cue[5], runway.cue, id);
+  const {trigger} = source.receipt;
+  if (!encounters.has(id)) return assert(!trigger, id);
+  assert.equal(trigger?.kind, 'ambushArea', id);
+  const signed = JSON.stringify(trigger, Object.keys(trigger).sort());
+  assert.equal(createHash('sha256').update(signed).digest('hex'), encounters.get(id), id);
+  assert.deepEqual(parts[1].points.at(-1), trigger.stand, id);
+  assert.equal(guide.labels.at(-1), source.guide.labels.at(-1), id);
+  assert.deepEqual(guide.steps.at(-1), [1, parts[1].points.length - 1, ...source.guide.steps.at(-1).slice(2)], id);
+}
+
 function isLedge(id) {
-  return westBypasses.has(id) || stoneClimbs.has(id) || ledgeJumps.has(id) || descents.has(id) || measuredDescents.has(id);
+  return runwayById.has(id) || westBypasses.has(id) || stoneClimbs.has(id) || ledgeJumps.has(id) || descents.has(id) || measuredDescents.has(id);
 }
 
 export function bindDetours(preserved, pickups, count, slopes = 0) {
@@ -1019,16 +1180,32 @@ export function checkStepLanding(walk, source, proof) {
   assert.match(walk.receipt.gaps[0].detail, /^面向[东南西北]{1,2}，看准下方平台，向前跨到亮线的起点。$/, id);
 }
 
-export function checkDetourProof(id, proof, previous, returnStep = false, caveSlope = false, jumpReturn = false) {
+export function checkDetourProof(id, proof, previous, pickup = {}) {
+  const {returnStep = false, caveSlope = false, jumpReturn = false, rampReturn = false} = pickup;
+  assert([returnStep, caveSlope, jumpReturn, rampReturn].filter(Boolean).length <= 1, id);
+  if (rampReturn) {
+    const trail = stoneTrail(id);
+    assert(trail && !returnStep && !caveSlope && !jumpReturn, id);
+    assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: trail.rise, forward: true, reverse: false, meters: 0}], id);
+    assert.deepEqual(proof.links, trail.ridge.map(({rise}) => ({kind: 'stone_steps', rise, forward: true, reverse: true, meters: 0})), id);
+    assert.deepEqual(proof.parts.map(p => p.floor), Array(trail.ridge.length + 1).fill('m60'), id);
+    for (const [i, step] of trail.ridge.entries()) {
+      assert.deepEqual([proof.parts[i].anchors.at(-1), proof.parts[i + 1].anchors[0]], step.anchors, id);
+    }
+  }
   if (caveSlope) {
     assert(caveSlopes.has(id) && !returnStep, id);
     assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -3.4748, forward: true, reverse: true, meters: 0}], id);
   }
   if (jumpReturn) {
-    const landing = intermediateLandings.get(id);
+    const landing = runwayById.get(id) ?? intermediateLandings.get(id);
+    if (runwayById.has(id)) {
+      assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: landing.priorRise,
+        forward: true, reverse: landing.priorReverse, meters: 0}], id);
+    }
     assert(landing && !caveSlope && !returnStep, id);
     assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: landing.rise, forward: true, reverse: true, meters: 0}], id);
-    assert.deepEqual(proof.parts.map(part => part.floor), [landing.tile, landing.tile], id);
+    assert.deepEqual(proof.parts.map(part => part.floor), [landing.floor ?? landing.tile, landing.floor ?? landing.tile], id);
     assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]],
       landing.anchors, id);
   }
@@ -1039,9 +1216,12 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     checkSluiceProof(id, proof, previous);
   }
   if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], stepCount(id, returnStep), id);
-  if (isLedge(id)) {
+  if (isLedge(id) && !rampReturn) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
-    assert.equal(previous.links[0].reverse, pairedLedges.has(id) || descents.has(id) || measuredDescents.get(id)?.priorReverse === true, id);
+    const runway = runwayById.get(id);
+    if (runway) assert(jumpReturn, id);
+    assert.equal(previous.links[0].reverse, runway?.priorReverse === true || pairedLedges.has(id) ||
+      descents.has(id) || measuredDescents.get(id)?.priorReverse === true, id);
     assert.equal(proof.links[0].reverse, jumpReturn || caveSlope || pairedLedges.has(id) || westBypasses.has(id), id);
     const west = westBypasses.get(id);
     if (west) {
@@ -1063,7 +1243,7 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     }
     if (forge) continue;
     for (const link of record.links) {
-      const kind = isLedge(id) && record === proof ? 'stone_steps' : 'native_transfer';
+      const kind = (isLedge(id) || rampReturn) && record === proof ? 'stone_steps' : 'native_transfer';
       assert(link.kind === kind && link.forward === true && typeof link.reverse === 'boolean', id);
       assert(link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
     }
@@ -1077,12 +1257,12 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     assert(previous.links.some(link => !link.reverse), id);
     checkStep(id, proof);
   } else {
-    assert.equal(proof.links.every(link => link.reverse), jumpReturn || caveSlope || westBypasses.has(id) ||
+    assert.equal(proof.links.every(link => link.reverse), rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
       (!descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
 
-export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn}) {
+export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn, rampReturn}) {
   if (returnStep) {
     checkStepLanding(walk, source, proof);
     if (bypasses.has(walk.id)) {
@@ -1111,9 +1291,18 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   const cues = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(cues.length, proof.links.length, id);
   if (forge) checkSluiceTrack(walk, source, cues);
+  const trail = rampReturn && stoneTrail(id);
+  if (rampReturn) {
+    assert.equal(origin, trail.origin, id);
+    assert.equal(receipt.gaps.length, trail.ridge.length, id);
+    assert.equal(source.receipt.gaps.length, 1, id);
+    const {edge, opposite, fromFace, toFace, flags, digest} = source.receipt.gaps[0].transition;
+    assert.deepEqual([edge, opposite, fromFace, toFace, flags, digest], trail.cliff, id);
+    assert.equal(stamp(parts.slice(1, -1).map(part => part.points)), trail.approaches, id);
+  }
   for (const [i, link] of proof.links.entries()) {
     const gap = receipt.gaps[i];
-    const leap = isLedge(id);
+    const leap = isLedge(id) || rampReturn;
     checkUniqueKeys(Object.keys(gap), leap || (forge && i === 0) ? ['reason', 'detail', 'footholds'] : ['reason', 'detail'], id);
     assert.equal(gap.reason, forge ? link.kind : leap ? 'stone_steps' : 'native_transfer', id);
     assert.deepEqual(cues[i].slice(0, 2), [i, parts[i].points.length - 1], id);
@@ -1122,8 +1311,23 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
     const [dx, rise, dz] = parts[i + 1].points[0].map((value, axis) => value - start[axis]);
     assert(Math.abs(link.rise - rise) < .0001, id);
     if (forge && i !== 1) continue;
+    if (rampReturn) {
+      const step = trail.ridge[i];
+      assert(link.reverse && link.forward && link.rise === step.rise, id);
+      assert.deepEqual(start, step.from, id);
+      assert.deepEqual(gap.footholds, [step.middle, step.to], id);
+      assert.deepEqual(parts[i + 1].points[0], step.to, id);
+      assert.deepEqual(cues[i].slice(3, 6), [step.title, step.detail, step.cue], id);
+      continue;
+    }
     if (leap) {
       assert.equal(source.receipt.gaps.length, 1, id);
+      const runway = runwayById.get(id);
+      if (runway) {
+        assert(jumpReturn && link.reverse && !returnStep && !caveSlope, id);
+        checkRunway(walk, source, cues[i], runway);
+        continue;
+      }
       if (jumpReturn) assert(intermediateLandings.has(id) && !returnStep && !caveSlope, id);
       const paired = pairedLedges.has(id) || Boolean(jumpReturn);
       assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, paired || descents.has(id) || measuredDescents.get(id)?.priorReverse ? 20 : 52], id);

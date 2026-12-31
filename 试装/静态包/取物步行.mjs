@@ -7,7 +7,7 @@ import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 import {bindMeasuredFloors, checkFloorProof} from './实测站位.mjs';
 import {bindBranches, checkBranchProof} from './城墙取物.mjs';
 import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
-import {bindIntermediateReturns, bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding, verifyWestJunctions} from './低处绕行.mjs';
+import {bindIntermediateReturns, bindRunways, bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding, verifyWestJunctions} from './低处绕行.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const grotto = 'grace_altus_plateau_main_perfumer_s_grotto';
@@ -92,7 +92,10 @@ export async function reviewPickupSites(current, original, review, pickups) {
       }
     }
     if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches, review.passageTurns);
-    if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours, review.caveSlopes);
+    if (review.detours !== undefined) {
+      const count = bindRunways(preserved, pickups, review);
+      bindDetours(preserved, pickups, review.detours - count, review.caveSlopes);
+    }
     bindIntermediateReturns(pickups, review);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
     if (review.measuredFloors) bindMeasuredFloors(preserved, pickups, review.measuredFloors);
@@ -411,7 +414,7 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
-  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep, pickup.caveSlope, pickup.jumpReturn);
+  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup);
   const expected = {...previous, digest: proof.digest};
   if (cathedral.has(id)) {
     assert.equal(pickup.origin, 'grace_scadu_altus_main_cathedral_of_manus_metyr', id);
@@ -595,10 +598,10 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     if (pickups.get(key).branch) {
       assert(restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
     }
-    if (pickups.get(key).jumpReturn) {
+    if (pickups.get(key).jumpReturn || pickups.get(key).rampReturn) {
       assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia[key], key);
       assert(!restrictions.terrain[key] && !restrictions.gates[key] && !restrictions.thresholds[key], key);
-      assert(!restrictions.returns[key] && proof.canDepart && proof.links[0].reverse, key);
+      assert(!restrictions.returns[key] && proof.canDepart && proof.links.every(link => link.reverse), key);
     }
     if (pickups.get(key).returnStep) {
       assert(!restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.returnVia?.[key], key);
@@ -694,15 +697,27 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
   }
   verifyWestJunctions(pickups, restrictions);
-  if (review.caveLedgeReturns) {
-    const {keys, paths} = restrictions.sharedPaths.grace_liurnia_of_the_lakes_main_stillwater_cave;
-    assert.equal(keys.length, 34, 'stillwater approaches');
-    assert.equal(await hash({keys, paths}),
-      '487ed988d08511b7fb9462c98c7029d630396c024b242e343a6f0f83a057aa97', 'stillwater junctions');
-    for (const k of keys) {
-      assert(!restrictions.oneWay.includes(k) && !restrictions.returnVia[k], k);
-      assert(!restrictions.terrain[k] && !restrictions.gates[k] && !restrictions.thresholds[k], k);
-    }
+  if (review.caveRunways) {
+    const group = restrictions.sharedPaths.grace_liurnia_of_the_lakes_main_stillwater_cave;
+    assert.equal(review.caveLedgeReturns, 26);
+    assert.equal(group.keys.length, 53);
+    assert.equal(await hash(group), '2c51aff4e514a6812577a6d542b719587ea5ac991a9dacf32b4e2b054ff5c964');
+    for (const key of group.keys) checkReversible(key);
+  } else if (review.caveLedgeReturns) {
+    const group = restrictions.sharedPaths.grace_liurnia_of_the_lakes_main_stillwater_cave;
+    assert.equal(group.keys.length, 34);
+    assert.equal(await hash(group), '487ed988d08511b7fb9462c98c7029d630396c024b242e343a6f0f83a057aa97');
+    for (const key of group.keys) checkReversible(key);
+  }
+  if (review.roadReturns) {
+    const group = restrictions.sharedPaths.grace_altus_plateau_mt_gelmir_road_of_iniquity;
+    assert.equal(group.keys.length, 105);
+    assert.equal(await hash(group), 'bf901d742a31751e18a2a90bed5e61acb76b0c6156580b12f4d53cdbc4024f16');
+    for (const key of group.keys) checkReversible(key);
+  }
+  function checkReversible(key) {
+    assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia[key] && !restrictions.returns[key], key);
+    assert(!restrictions.terrain[key] && !restrictions.gates[key] && !restrictions.thresholds[key], key);
   }
   if (review.beamReturns) {
     // The signed grace exit is directional and must stay out of the two-way helper list.
