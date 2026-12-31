@@ -252,7 +252,7 @@ const measurements = {
     ...churchMeasurements,
     catalog: 'e0fd7374c47a50f15d905e9f95f738f1228df6cc5630709d13f4c2c7855e18bc',
     registry: '6167a225d37a8093113348f2ce7b63f14b007acdab415a3e1b035bb2620b2766',
-    traces: [394, '5ed1775aeefb7712164b96dd539c1c0e990cd087eb7aba89ad7d2373921a45ca'],
+    traces: [394, '03eb289357cacf7dd044451116c96acc2a31abbae48dee52ed89f1e98b122701'],
     passages: [394, '7683221b2d7e8d4086d619cd33ef8a3a438f97de7bf1d924bf66b055fd103f71'],
   },
   '1.0.0-alpha.94': {
