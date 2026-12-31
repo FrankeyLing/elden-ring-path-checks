@@ -230,11 +230,47 @@ const platformLandings = new Set([
   'dca0ade960f23843ea1a98bb', 'e36cbc0756cf26d2a95afca8', 'e81503748c67b61e481c74ea', 'fa6b10e9d9915a892680eaf7',
 ]);
 
+const timedDrops = new Map([
+  ['m30_07_00_00', [2, '11156f2b37b884edf096627a', '988298ac8182be244f524ffd', -10.111]],
+]);
+
+function timedDrop(proof, i) {
+  const stop = timedDrops.get(proof.parts[0].floor);
+  return stop?.[0] === i && proof.parts[i].anchors.at(-1) === stop[1]
+    && proof.parts[i + 1]?.anchors[0] === stop[2] && proof.links[i].rise === stop[3];
+}
+
 function platformSequence(proof) {
+  if (proof.links.some(({kind}, i) => kind === 'native_transfer' && timedDrop(proof, i))) return true;
+  if (proof.parts[0].floor === 'm30_18_00_00' && proof.parts[0].anchors.at(-1) === '45093225dde45936c7ce20fb') {
+    return proof.parts[1]?.anchors[0] === 'd5841592ec8d9f174855f87d';
+  }
   return proof.links.length >= 2 && platformLandings.has(proof.parts.at(-1).anchors[0]);
 }
 
+// Both directions use the same well and the same iron gate. The door stands beyond the ladder.
+// 两个方向都使用同一架井梯和同一道铁门。井底水道的末端才是门槛。
+const wellGate = 'flag:20008562';
+
+function checkWell(id, proof, previous, pickup) {
+  assert(pickup.preserved && !pickup.rerouted && previous.canDepart && previous.parts.length === 3, id);
+  assert(previous.parts.every(p => p.reverse && p.floor === 'm20_00_00_00'), id);
+  const [top, well, bank] = previous.parts.map(p => p.anchors);
+  assert.deepEqual([top.length, well.length], [14, 10], id);
+  assert.deepEqual([top.at(-1), well[0], well.at(-1), bank[0]],
+    ['d843c21f419e27795e22717f', '72d5dfbf46f962df39ae47ac', '9a71dce9e0f437666c4f2156', '213b666e8d140425b1c0da0a'], id);
+  assert.deepEqual(previous.links, [
+    {kind: 'ladder', forward: true, reverse: false, meters: 0, rise: -22.3355},
+    {kind: 'switch_door', forward: true, reverse: false, meters: 0, rise: 0},
+  ], id);
+  const links = previous.links.map(link => ({...link, reverse: true}));
+  assert.deepEqual(proof, {...previous, digest: proof.digest, links}, id);
+  pickup.wellDoor = true;
+}
+
 export function checkPickupChange(id, proof, previous, pickup, caves) {
+  if (pickup?.origin === 'grace_belurat_tower_settlement' && previous.links[1]?.kind === 'switch_door')
+    return checkWell(id, proof, previous, pickup);
   if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
@@ -362,7 +398,7 @@ function checkMovingExit(proof, restrictions, key, stop) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review, restrictions) {
   const evidence = new Map();
-  const platforms = [], sequences = new Map();
+  const platforms = [], sequences = new Map(), wells = [];
   const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [], exits = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
@@ -375,7 +411,8 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
       assert(parts.every(part => part.floor === parts[0].floor), key);
       const steps = links.map(({kind, rise, meters, forward, reverse}, i) => {
-        assert(['stone_steps', 'event_lift', 'ladder', 'paired_lift'].includes(kind), key);
+        if (kind === 'native_transfer') assert(timedDrop(proof, i), key);
+        else assert(['stone_steps', 'event_lift', 'ladder', 'paired_lift'].includes(kind), key);
         assert(meters === 0 && forward === true && reverse === false, key);
         return [kind, rise, parts[i].anchors.at(-1), parts[i + 1].anchors[0]];
       });
@@ -415,7 +452,13 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       assert(!restrictions.oneWay.includes(key), key);
       exits.push(key);
     }
-    if (proof?.links.some(link => link.kind === 'ladder' && link.reverse)) {
+    if (pickups.get(key).wellDoor) {
+      assert(!restrictions.oneWay.includes(key) && !restrictions.terrain[key], key);
+      assert(!restrictions.returns[key] && !restrictions.returnVia?.[key], key);
+      assert.deepEqual(restrictions.gates[key], [wellGate], key);
+      assert.deepEqual(restrictions.thresholds[key], [[wellGate, 23, 24], [wellGate, 24, 23]], key);
+      wells.push(key);
+    } else if (proof?.links.some(link => link.kind === 'ladder' && link.reverse)) {
       assert(proof.canDepart && proof.parts.every(p => p.reverse && p.floor === proof.parts[0].floor), key);
       assert(proof.links.every(link => link.forward && link.reverse && link.meters === 0
         && !Object.hasOwn(link, 'offsetY') && Math.abs(link.rise) > 2
@@ -438,13 +481,26 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
   }
   if (review.platformSequences) {
-    await reconcile(sequences, review.platformSequences,
-      'efb9214ab4c934d9ad07ed6540350db0c7fea0eaceb979e916dcb11873251765', 'platform sequences');
+    const stamps = {
+      85: 'efb9214ab4c934d9ad07ed6540350db0c7fea0eaceb979e916dcb11873251765',
+      111: '7d4b711652805cef9ea45edfac49f6db71084dd49d317e0f780a7ab4a353e7d2',
+      120: 'f6f6d43440b0af4a6d233f14d918f1554c7ab3aef4839d3b10e68e383bbe0b42',
+    };
+    await reconcile(sequences, review.platformSequences, stamps[review.platformSequences], 'platform sequences');
   }
   assert.equal(platforms.length, review.movingExits ?? 0, 'moving platform exits');
   if (platforms.length) {
     assert.equal(await hash(platforms.sort()), '8262c66486875fc4014a9aebb6f0df350bbbee81b1eb6aab1e6af406704efd63',
       'surveyed moving platform roster');
+  }
+  assert.equal(wells.length, review.wellDoors ?? 0, 'well returns');
+  if (wells.length) {
+    assert.equal(await hash(wells.sort()), '80f6af20165aaa40692bf4a73ea03c6c51c978d271c3377b3426015dc32b7548',
+      'surveyed well roster');
+    const group = restrictions.sharedPaths.grace_belurat_tower_settlement;
+    assert.deepEqual(group.keys, wells, 'well helper coverage');
+    assert.equal(await hash({keys: group.keys, paths: group.paths}),
+      '0d3d5fb9b4493099279d37b84715384873d85f6577f3e4decd366d03841890a8', 'well helpers');
   }
   assert.equal(climbs.length, review.returnClimbs ?? 0, 'ladder returns');
   if (climbs.length) {

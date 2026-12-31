@@ -126,6 +126,49 @@ class LiftTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     _platform_sequence(route, dict(proof, **change), row)
 
+    def test_shared_cabin_cannot_reuse_a_different_floor_or_a_partial_roster(self):
+        from scripts.surveyed_pickups import _platform_sequence, register_pickups
+        signature = "37a1a6c7c73e1ae38ef956aa0d96fe8bfaabb20cdf8d7a8f398af5b3a0923519"
+        record = {"compositeStop": "d6f33911174586e552752a05d60f5423d42fa20a5d90644c1e7fd61ebc532f33"}
+        row = dict(original="source", origin="grace", sites={}, guide={}, liftEvents=[record], platformSequence=signature)
+        for count in (1, 26, 85, 111):
+            with self.assertRaisesRegex(ValueError, "Changed platform sequence roster"):
+                register_pickups({str(i): row for i in range(count)}, {}, {})
+        receipt = dict(map="m30_18_00_00", gaps=[dict(reason="paired_lift", height=-79.98)])
+        route = dict(id="test", origin="grace", receipt=receipt)
+        proof = dict(parts=[{"anchors": ["upper"]}, {"anchors": ["bottom"]}], links=[{"reverse": False}])
+        with self.assertRaisesRegex(ValueError, "Changed platform sequence"):
+            _platform_sequence(route, proof, row)
+
+    def test_timed_drop_binds_the_departure_trigger_and_lower_landing(self):
+        gap, survey = self.fixture()
+        directions = ["等地板升起", "离开石沿", "沿水道走", "退回石沿"]
+        drop = dict(reason="native_transfer", end=[1, 0, 0], start=[2, -10, 0],
+                    directions=directions, transition={"flags": [20, 52]}, surfaceCheck=True)
+        parts = [dict(points=[[i, h, 0], [i+1, h, 0]]) for i, h in ((-1, 8), (0, 0), (2, -10))]
+        steps = [[0, 1, 0, "乘升降机下行", "衔接"], [1, 1, 0, *directions, "衔接"]]
+        guide = dict(length=3, steps=steps)
+        route = dict(id="tower", origin="grace", receipt=dict(map=self.tile, gaps=[gap, drop]), guide=guide, parts=parts)
+        links = [dict(kind=kind, forward=True, reverse=False, rise=y) for kind, y in (("paired_lift", -8), ("native_transfer", -10))]
+        proof = dict(canDepart=True, parts=[dict(reverse=True, floor=self.tile, anchors=["a", "b"])] * 3, links=links)
+        signature = content_digest([self.tile, "grace", [gap, drop], links, [["b", "a"], ["b", "a"]]])
+        record = {"timedDrop": content_digest(drop)}
+        row = dict(guide=guide, original="source", origin="grace", sites={},
+                   liftEvents=[survey.review(gap), record], platformSequence=signature)
+        with patch("scripts.surveyed_pickups._PLATFORM_SEQUENCES", {signature}):
+            with self.assertRaisesRegex(ValueError, "Changed timed descent"):
+                _check_lifts(route, proof, row)
+            with patch("scripts.surveyed_pickups._TIMED_DROPS", {self.tile: (1, -10, content_digest(drop))}):
+                _check_lifts(route, proof, row)
+                for target, update in ((record, dict(timedDrop="bad")), (drop, dict(surfaceCheck=False)),
+                                       (links[1], dict(reverse=True)), (links[1], dict(rise=10)),
+                                       (parts[2], dict(points=[[2, -9, 0], [3, -9, 0]]))):
+                    with patch.dict(target, update), self.assertRaises(ValueError):
+                        _check_lifts(route, proof, row)
+                steps[1][3] = "立即下落"
+                with self.assertRaisesRegex(ValueError, "Changed timed descent"):
+                    _check_lifts(route, proof, row)
+
     def test_parking_requires_an_unconditional_once_only_initializer(self):
         gap, _ = self.fixture()
         file = self.events / (self.tile + ".json")

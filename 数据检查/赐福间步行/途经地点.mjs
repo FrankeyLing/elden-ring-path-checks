@@ -46,6 +46,7 @@ export function laterGates(version) {
   if (hasMixedRoutes(version, 66)) added.push('flag:39200514');
   if (hasMixedRoutes(version, 76)) added.push('flag:11000600', 'flag:11000546');
   if (hasMixedRoutes(version, 98)) added.push('flag:20010800');
+  if (hasMixedRoutes(version, 107)) added.push('flag:20008562');
   return added;
 }
 

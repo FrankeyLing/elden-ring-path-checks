@@ -123,6 +123,39 @@ class CrossingDetour(TestCase):
 
 
 class SharedApproaches(TestCase):
+    def test_gate_group_binds_every_action_and_both_directions(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths
+
+        ids, gate = ["bank", "cave"], "flag:99"
+        entries = [{"access": dict(level="walk", routeId=k, origin="well"),
+                    "position": dict(layer="M10")} for k in [*ids, "ungated"]]
+        catalog = {"sources": [{"sites": entries}]}
+        proofs = {k: dict(routeId=k, canDepart=True,
+                          parts=[dict(reverse=True, anchors=["a", "b"]), dict(reverse=True, anchors=["c"])],
+                          links=[dict(kind="switch_door", forward=True, reverse=True)]) for k in ids}
+        marks = [[gate, 1, 2], [gate, 2, 1]]
+        rules = dict(gates={k: [gate] for k in ids}, thresholds={k: marks for k in ids}, terrain={}, oneWay=[])
+        paths = [[1], []]
+        record = dict(scope="threshold", gate=gate, paths=paths,
+                      evidence=content_digest([[[k, proofs[k], marks] for k in ids], paths]))
+        review = SimpleNamespace(shared_paths={"well": record})
+
+        def build():
+            return _shared_paths(review, catalog, rules, proofs=proofs)
+
+        self.assertEqual(build(), {"well": {"keys": ids, "paths": paths}})
+        for row, change in [(record, {"paths": [[], []]}), (record, {"gate": "other"}),
+                            (proofs["bank"]["links"][0], {"reverse": False}),
+                            (proofs["bank"]["parts"][0], {"anchors": ["a", "x"]}),
+                            (rules["thresholds"], {"bank": marks[:1]}),
+                            (rules["thresholds"], {"bank": [[gate, 0, 1], [gate, 1, 0]]}),
+                            (rules["gates"], {"bank": ["unrelated"]}),
+                            (rules, {"terrain": {"cave": "crater"}}), (rules, {"oneWay": ["bank"]})]:
+            with patch.dict(row, change), self.assertRaises(ValueError):
+                build()
+
+
     def test_full_group_keeps_isolated_and_unchanged_routes(self):
         from types import SimpleNamespace
         from scripts.walk_restrictions import _shared_paths

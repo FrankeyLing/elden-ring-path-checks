@@ -274,6 +274,14 @@ const rauhMeasurements = {
   passages: [406, '0f34607f022575174b7aee05b37b5a1b02eca403e19a10046d3590acca45b187'],
 };
 const measurements = {
+  '1.0.0-alpha.107': {
+    ...rauhMeasurements,
+    jumps: new Set([...rauhMeasurements.jumps, 'grace-6849066c297629']),
+    catalog: '57afebb2849a898c71fb422bc7f41fe78c2382dbe04d750a493593a8dd655eff',
+    registry: 'f02f15cfb135a955b0e8db3dbb1d6d5b8f6a0038818bb670954fca1f455e61a4',
+    traces: [407, '8e9832d375a8adb5e4715eb3af1fbe3d74a459320d7188b2a9e1ed55593528ac'],
+    passages: [407, 'ca2880eb7d2b47b35410c495a68aa65cfc5207cd6b16dbdc1f8c277697ee0929'],
+  },
   '1.0.0-alpha.106': {
     ...rauhMeasurements,
     catalog: 'e78563b0843629d941523941142d3f7ccf31915887d7b59888a4014e07a687a2',

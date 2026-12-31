@@ -9,6 +9,33 @@ const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const key = 'walk-cliff';
 const origin = 'overlook';
 
+test('the well gate guards both directions between the waterway and the swamp', async () => {
+  const origin = 'grace_belurat_tower_settlement', id = 'walk-well';
+  const parts = [
+    [...Array(13).fill(null), 'd843c21f419e27795e22717f'],
+    ['72d5dfbf46f962df39ae47ac', ...Array(8).fill(null), '9a71dce9e0f437666c4f2156'],
+    ['213b666e8d140425b1c0da0a', null],
+  ].map(anchors => ({floor: 'm20_00_00_00', reverse: true, anchors}));
+  const links = [{kind: 'ladder', rise: -22.3355}, {kind: 'switch_door', rise: 0}]
+    .map(link => ({...link, meters: 0, forward: true, reverse: false}));
+  const source = {canDepart: true, routeId: id, digest: 'source', parts, links};
+  const proof = {...source, digest: 'release', links: links.map(link => ({...link, reverse: true}))};
+  const pickup = {origin, proof, preserved: true};
+  checkPickupChange(id, proof, source, pickup);
+  assert(pickup.wellDoor);
+  for (const changed of [{...source, canDepart: false}, {...source, parts: [...parts].reverse()},
+    {...source, links: [...links].reverse()}, {...source, links: proof.links}]) {
+    assert.throws(() => checkPickupChange(id, proof, changed, pickup));
+  }
+  assert.throws(() => checkPickupChange(id, source, source, pickup));
+  const gate = 'flag:20008562';
+  const check = moves => verifyPickupProofs(new Map([[id, pickup]]), new Map([[id, {origin}]]), {wellDoors: 1},
+    {thresholds: {[id]: moves}, gates: {[id]: [gate]}, terrain: {}, returns: {}, oneWay: []});
+  await assert.rejects(check([[gate, 23, 24]]), /walk-well/);
+  await assert.rejects(check([[gate, 13, 14], [gate, 14, 13]]), /walk-well/);
+  await assert.rejects(check([[gate, 23, 24], [gate, 24, 23]]), /surveyed well roster/);
+});
+
 test('the cathedral door keeps the same approach anchors and never grants an exit', () => {
   const id = 'walk-16a4fa37bcd699';
   const pickup = {origin: 'grace_scadu_altus_main_cathedral_of_manus_metyr', preserved: true};
@@ -647,5 +674,42 @@ test('a second platform must preserve the exact intermediate landing and directi
     const altered = structuredClone(previous);
     mutate(altered);
     assert.throws(() => checkPickupChange(key, altered, previous, approval));
+  }
+});
+
+test('the shared upper cabin has no direct return from the middle landing', () => {
+  const {approval} = fixture('paired_lift');
+  approval.preserved = true;
+  const previous = approval.proof;
+  for (const part of previous.parts) part.floor = 'm30_18_00_00';
+  previous.parts[0].anchors[1] = '45093225dde45936c7ce20fb';
+  previous.parts[1].anchors[0] = 'd5841592ec8d9f174855f87d';
+  previous.links[0] = {kind: 'paired_lift', forward: true, reverse: false, rise: -79.9814, meters: 0};
+  checkPickupChange(key, structuredClone(previous), previous, approval);
+  const reverse = structuredClone(previous);
+  reverse.links[0].reverse = true;
+  assert.throws(() => checkPickupChange(key, reverse, previous, approval));
+});
+
+test('the rising floor only opens the measured descent past the ladder', async () => {
+  const {approval} = fixture('native_transfer');
+  approval.preserved = true;
+  const proof = approval.proof;
+  proof.parts = Array.from({length: 4}, () => ({floor: 'm30_07_00_00', anchors: ['a', 'b'], reverse: true}));
+  proof.parts[2].anchors[1] = '11156f2b37b884edf096627a';
+  proof.parts[3].anchors[0] = '988298ac8182be244f524ffd';
+  proof.links = ['paired_lift', 'ladder', 'native_transfer'].map((kind, i) =>
+    ({kind, forward: true, reverse: false, meters: 0, rise: [-8, 10, -10.111][i]}));
+  checkPickupChange(key, proof, proof, approval);
+  for (const mutate of [p => p.links[2].reverse = true, p => p.links[2].rise *= -1,
+    p => p.parts[3].anchors[0] = 'elsewhere', p => p.links.reverse()]) {
+    const bad = structuredClone(proof);
+    mutate(bad);
+    assert.throws(() => checkPickupChange(key, bad, proof, approval));
+  }
+  const restrictions = {oneWay: [key], returns: {}, gates: {}, thresholds: {}, terrain: {}};
+  for (const patch of [{oneWay: []}, {returnVia: {[key]: ['stair']}}, {gates: {[key]: ['door']}}]) {
+    await assert.rejects(verifyPickupProofs(new Map([[key, approval]]), new Map(), {platformSequences: 120},
+      {...restrictions, ...patch}), {name: 'AssertionError', message: key});
   }
 });

@@ -1532,7 +1532,26 @@ const fissureSurvey = {
   },
 };
 
+const viaductSurvey = {
+  ...fissureSurvey, tool: '1.0.0-alpha.105',
+  edges: 98, directions: 215, approaches: 285,
+  references: '624078012f252ed41342875dc605b34a65dc57286ba3026c6512a73e791a254f',
+  notices: [185, 'c8ccfd679621fe46158ceaeb2146e62f10eed0f457d29eaa2fa88749f5b7d4f8'],
+  complete: '471b26d836f1ba0e9318855def582c783c5454999548a1712bb460ea90ec5467',
+  restrictions: 'eba8b7140deb7e074df06c6248c945ab7f8d41a30452e065004fc11b94fb5b6f',
+  pickups: {
+    ...fissureSurvey.pickups, sites: 4803, routes: 4694, preserved: 2590, shadow: 1639,
+    platformSequences: 120, wellDoors: 29,
+    bindings: '835116f8a9f09d2c9a14ed06f9d6774cb00c12d56a79c16b28ff76cfa04af2f6',
+    evidence: '1d72503a822271cf8d2d66cfadb401cff463ce43c64c77e0363a4e5ae17e73ec',
+  },
+  verify(book) {
+    fissureSurvey.verify({...book, viaductDescent: true});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.107': viaductSurvey,
   '1.0.0-alpha.106': fissureSurvey,
   '1.0.0-alpha.105': rauhSurvey,
   '1.0.0-alpha.104': rootSurvey,
@@ -2200,8 +2219,20 @@ export function checkEllacSteps(walk) {
 const shadedReturn = 'grace-e1230084145947';
 const charoDescent = 'grace-8995290d8aae1c';
 const rootCrossing = 'grace-b67031dd032c0a';
+const viaductDescent = 'grace-6849066c297629';
 const rauhDescent = 'grace-aefc08432eeb6a';
 const movements = new Map([
+  [viaductDescent, {
+    floor: 'm61', continuousRelief: true, verifyGuide: checkViaductSteps,
+    steps: [
+      ['native_transfer', [-8688, -131780, -25865], /南偏西.*2\.7 米.*13\.2 米/],
+      ['native_transfer', [-14810, -107533, -2265], /西偏南.*1\.5 米.*10\.8 米/],
+      ['native_transfer', [-9333, -66198, -814], /向西.*0\.9 米.*6\.6 米/],
+      ['native_transfer', [-15256, -73158, 14724], /西北.*2\.1 米.*7\.3 米/],
+      ['native_transfer', [-15901, -132335, 14414], /西北.*2\.1 米.*13\.2 米/],
+      ['stone_steps', [-22010, -133595, 70930], /北偏西.*6\.8 米.*13\.2 米.*斜石面.*站稳.*0\.7 米/],
+    ],
+  }],
   [rauhDescent, {
     floor: 'm61', continuousRelief: true, verifyGuide: checkRauhSteps,
     steps: [
@@ -3589,6 +3620,38 @@ export function checkRauhDirection({routes, pairs, notices, waypoints, restricti
   assert(!waypoints.directions.some(([a, b]) => a === east && b === west || a === west && b === east));
 }
 
+// Keep the mounted return and its door checks after adding the one-way descent.
+// 步行下行后，原骑马返程仍须检查两道石门。
+export function checkViaductDirection({routes, pairs, notices, restrictions, waypoints}) {
+  const tower = 'grace_rauh_viaduct_minor_tower', east = 'grace_rauh_ancient_ruins_east';
+  assert.deepEqual(routes[viaductDescent], [tower, east, 861, 75]);
+  assert.equal(pairs[tower]?.[east], viaductDescent);
+  assert(!pairs[east]?.[tower]);
+  assert(!Object.hasOwn(restrictions.gates, viaductDescent));
+  assert(!Object.hasOwn(restrictions.returns, viaductDescent));
+  assert.match(notices[viaductDescent], /斜石面.*错过落点可能致命.*无法原路跳回.*尚未实走/);
+  assert(!waypoints.directions.some(([a, b]) => a === tower && b === east));
+  assert(!waypoints.edges.some(([a, b]) => a === tower && b === east));
+  assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
+}
+
+export function checkViaductSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, viaductDescent);
+  const steps = checkTransferSteps(walk, 861, 37, [2, 4, 6, 15, 17, 19]);
+  assert.equal(guide.relief, 75, id);
+  for (const [i, row] of steps.entries()) {
+    const [kind, , cue] = movements.get(id).steps[i];
+    assert.equal(receipt.gaps[i].reason, kind, id);
+    assert.match(row[4], cue, id);
+  }
+  assert.deepEqual(parts[5].points.at(-1), [11785.981, 574.7606, 12198.754], id);
+  checkRockStep(walk, 5, [11783.976, 561.59303, 12205.222]);
+  assert.deepEqual(parts[6].points[0], [11783.78, 561.4011, 12205.847], id);
+  assert.match(steps[5][6], /无法看清.*上层.*致命/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「劳弗古遗迹（东方）」', id);
+}
+
 export function checkRauhSteps(walk) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(id, rauhDescent);
@@ -4950,7 +5013,8 @@ export function checkDescentBearings(book) {
   const tower = 'grace_rauh_viaduct_minor_tower', ruins = 'grace_rauh_ancient_ruins_east';
   const ledge = ['walk-a9b93e7a563031', 1, 31], statue = ['walk-0cbae0108cb9fd', 0, 61];
   const mount = '要能在遗迹内召唤灵马托雷特并使用灵魂气流。';
-  checkBearing(book, tower, ruins, [mount],
+  if (book.viaductDescent) checkViaductDirection(book);
+  else checkBearing(book, tower, ruins, [mount],
     /推开第一道石门.*推开.*第二道石门.*方形井口.*灵马.*灵魂气流.*落到下层.*雕像.*左转/, ledge, statue);
   checkBearing(book, ruins, tower, [mount, '请先从高架桥的小塔一侧打开遗迹里的两道双扇石门。'],
     /雕像.*东南.*灵马.*第一股灵魂气流.*起跳.*方形井口.*东南.*石台.*两道已打开的石门/, statue, ledge);
