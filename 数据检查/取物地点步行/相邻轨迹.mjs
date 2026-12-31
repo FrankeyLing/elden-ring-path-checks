@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readTrack} from '@elden-ring-path/program/journey';
+import {orderedTracks} from './行程.mjs';
 
 // A short vertical gap may run straight through a ceiling. Retain a longer approach
 // only when it reduces the height difference. Neither point grants passage.
@@ -59,10 +59,7 @@ export function neighbours(points, missing, radius) {
 export async function inspectFrontiers(edition, net, {ends, missing}, radius) {
   const sections = Map.groupBy([...net.roads()].filter(road => road.segment), road => road.segment.routeId);
   const positions = new Map();
-  for await (const id of edition.routeOrder(sections.keys())) {
-    const roads = sections.get(id);
-    const {origin} = roads[0].segment;
-    const track = await readTrack(edition, id, origin);
+  for await (const {id, roads, origin, track} of orderedTracks(edition, sections)) {
     for (const road of roads) {
       const {first, last} = road.segment;
       const {region, leave, enter} = ends(road);

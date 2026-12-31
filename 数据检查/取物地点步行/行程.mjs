@@ -160,7 +160,7 @@ function measure({stops, evidence}, first, last) {
   return distance;
 }
 
-export function replay(edition, roads, sites, fulfilled = new Set()) {
+function trackReader(edition) {
   const tracks = new Map();
   async function pickup(routeId, origin) {
     if (!tracks.has(routeId) && routeId === pipeExit) {
@@ -174,6 +174,25 @@ export function replay(edition, roads, sites, fulfilled = new Set()) {
     if (!tracks.has(routeId)) tracks.set(routeId, await journey.readTrack(edition, routeId, origin));
     return tracks.get(routeId);
   }
+  return pickup;
+}
+
+// Only the parent has a file in the release. Drop each family of tracks before loading the next file.
+// 发行包只给原路线分配文件。原路线与附属出口读完后就释放，再读取下一份。
+export async function* orderedTracks(edition, sections) {
+  const sources = Map.groupBy(sections.keys(), id => id === pipeExit ? outletRoute : id);
+  for await (const source of edition.routeOrder(sources.keys())) {
+    const pickup = trackReader(edition);
+    for (const id of sources.get(source)) {
+      const roads = sections.get(id);
+      const {origin} = roads[0].segment;
+      yield {id, roads, origin, track: await pickup(id, origin)};
+    }
+  }
+}
+
+export function replay(edition, roads, sites, fulfilled = new Set()) {
+  const pickup = trackReader(edition);
   return async function verify(from, to, result) {
     let node = from, meters = 0, switches = 0, reversed = 0;
     const turns = new Map();
