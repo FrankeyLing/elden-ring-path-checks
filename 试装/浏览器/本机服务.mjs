@@ -55,7 +55,7 @@ export function stop(...servers) {
   }
 }
 
-const mime = {'.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css'};
+const mime = {'.webp': 'image/webp', '.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.css': 'text/css'};
 function serve(base, key) {
   const path = join(base, key);
   assert.equal(realpathSync(path), path);
@@ -98,7 +98,7 @@ export async function stageSite(web, pack, mode, calls, transport) {
         root: 'http://' + resources.host + '/data/'})) : configFile;
       return {key, body, mime: mime['.json']};
     }
-    if (!/^(?:(?:index|research|workbench)\.html|launch\.json|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
+    if (!/^(?:(?:index|research|workbench)\.html|launch\.json|player\/map\/places\.webp|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
     return serve(web, key);
   }
   try {

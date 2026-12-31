@@ -13,6 +13,8 @@ from zipfile import ZipFile
 
 from check_packages import archive_bytes, browser_archive, insert, path_parts, require, tree_files
 
+PLACE_ICONS = "player/map/places.webp"
+
 GRACE_SCHEMAS = {
     "1.0.0-alpha.19": "grace-notes@1",
     "1.0.0-alpha.20": "grace-notes@1",
@@ -101,7 +103,8 @@ def audit_page(root: Path, edition, pin: dict) -> list:
     source = web_source(root, edition)
     runtime, metadata = browser_archive(local(root, edition["package"]), edition["packageSha256"])
     require(metadata["version"] == pin["programVersion"], "package")
-    expected = {p: b for p, b in source.items() if p in ("index.html", "LICENSE") or p.endswith((".js", ".css"))}
+    expected = {p: b for p, b in source.items()
+                if p in ("index.html", "LICENSE", PLACE_ICONS) or p.endswith((".js", ".css"))}
     if "player/retired.html" in source:
         for alias in ("workbench.html", "research.html"):
             expected[alias] = source["player/retired.html"]
@@ -133,7 +136,7 @@ def audit_page(root: Path, edition, pin: dict) -> list:
             origin, match = "git-license-crlf", True
         require(match, f"Web content changed: {key}")
         rows.append(dict(path=key, group="web", bytes=len(data), sha256=digest(data), origin=origin,
-                         matched=match, scope="program-license"))
+                         matched=match, scope="game-asset" if key == PLACE_ICONS else "program-license"))
     require(names == {*expected, "launch.json"}, names ^ {*expected, "launch.json"})
     return rows
 
