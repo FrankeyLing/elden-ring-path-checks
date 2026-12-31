@@ -28,6 +28,25 @@ test('only isolated sites with an origin on the same plane move in the local sce
   assert.equal(regions(graph, new Set(['a', 'b']), sites, new Set(['gate'])).local, 9);
 });
 
+test('grace regions share an entrance through a fork but an isolated pickup is no exit', () => {
+  const hubs = new Set(['a', 'b', 'c', 'd']);
+  const sites = new Map([['x', site('d')], ['y', site('d')]]);
+  const graph = network([...hubs, 'x', 'y'], [
+    {from: 'a', to: 'b'}, {from: 'b', to: 'a'}, {from: 'b', to: 'fork'}, {from: 'fork', to: 'c'},
+    {from: 'y', to: 'd'}, {from: 'd', to: 'x'}, {from: 'c', to: 'd', conditions: ['lift']},
+    {from: 'd', to: 'a', conditions: ['door']},
+  ]);
+  const base = regions(graph, hubs, sites).observed;
+  assert.deepEqual(base.boundaries, {entries: 2, exits: 2, isolated: 1});
+  const chain = regions(graph, hubs, sites, new Set(['lift'])).observed;
+  const byGrace = new Map(chain.components.map(row => [row.graces.toSorted()[0], [row.incoming, row.outgoing]]));
+  assert.deepEqual(byGrace, new Map([['a', [0, 2]], ['c', [1, 1]], ['d', [2, 0]]]));
+  assert.deepEqual(chain.boundaries, {entries: 1, exits: 1, isolated: 0});
+  const circle = regions(graph, hubs, sites, new Set(['door', 'lift'])).observed;
+  assert.equal(circle.components.length, 1);
+  assert.deepEqual(circle.boundaries, {entries: 0, exits: 0, isolated: 0});
+});
+
 // Rebuild every small graph independently, including ties, directed cycles and unused forks.
 // 在小图中逐点搜索，独立核对同分候选、有向环和不计入地点的岔口。
 test('each selected direction has the largest remaining gain and all totals match direct searches', () => {

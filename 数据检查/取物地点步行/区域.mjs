@@ -54,9 +54,19 @@ export function regions(net, graces, sites, fulfilled = new Set()) {
     byOrigin.set(origin, (byOrigin.get(origin) ?? 0) + 1);
   }
   const local = count(attached);
+  // Count only other regions with a grace. A one-way trip to a pickup does not provide an exit.
+  // 只统计含有赐福的其他区域。单向走到取物点不能算作通往其他区域的出口。
   const components = [...hubs].map(i => ({
     locations: weights.get(i), graces: members.get(i).filter(id => graces.has(id)),
+    incoming: backward.get(i).intersection(hubs).size - 1,
+    outgoing: forward.get(i).intersection(hubs).size - 1,
   })).sort((a, b) => b.locations - a.locations);
+  const boundaries = {entries: 0, exits: 0, isolated: 0};
+  if (hubs.size > 1) for (const {incoming, outgoing} of components) {
+    if (!incoming) boundaries.entries++;
+    if (!outgoing) boundaries.exits++;
+    if (!incoming && !outgoing) boundaries.isolated++;
+  }
 
   // Recompute marginal gains after each choice. Overlapping alternatives never count twice.
   // 每次选择后重新计算其余通道能新增的行程，避免重复计算绕路和替代方案。
@@ -128,7 +138,7 @@ export function regions(net, graces, sites, fulfilled = new Set()) {
     return missing;
   }
   const isolatedSites = [...byOrigin].map(([origin, sites]) => ({origin, sites})).sort((a, b) => b.sites - a.sites);
-  const observed = {locations: points.size, possible, reachable, components, isolatedSites, outside};
+  const observed = {locations: points.size, possible, reachable, components, boundaries, isolatedSites, outside};
   const missing = gaps();
   return {observed, local, missing, backbone: reachable + missing.betweenGraces, simulate};
 }

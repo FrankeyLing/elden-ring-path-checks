@@ -25,9 +25,17 @@ for (const layer of ['M00', 'M01', 'M10']) {
   const control = regions(net, graces, places, flags);
   const conditional = control.observed.reachable - observed.reachable;
   assert(conditional >= 0);
-  const diagnosis = {conditions: [...flags].sort(), conditional, ...control.missing};
   const candidates = corridors(book.waypoints, graces);
   const directions = simulate(candidates);
+  // Re-rank the same candidates after separating gates. A route through a boss arena can change the order.
+  // 剔除门禁造成的缺口后重新排序。经过首领战场的通路可能改变排查顺序。
+  const alternate = control.simulate(candidates);
+  const covered = alternate.total - control.observed.reachable;
+  const remaining = control.missing.betweenGraces - covered;
+  assert(covered >= 0 && remaining >= 0);
+  const {boundaries, components} = control.observed;
+  const diagnosis = {conditions: [...flags].sort(), conditional, ...control.missing,
+    boundaries, components, corridors: {covered, remaining, plan: alternate.plan}};
   report.planes[layer] = {observed, diagnosis, hypothetical: {local, backbone, directions}};
   console.log(layer, observed.locations, observed.components.length, directions.plan.length);
 }
