@@ -251,9 +251,9 @@ const measurements = {
   '1.0.0-alpha.99': {
     ...churchMeasurements,
     shifts: [127, '31f9b11d29358e8b9014fa1941cffb96b6aebdb1b6913e16e4a246fc3167f758'],
-    catalog: 'da7355853e366f519f4dfcdd459aea77f0208e33342bd99dc57f43096aec5a20',
-    registry: 'fc88a8c5cf6429623064a85d9d916d03b0a1c3307ef134c9f412cc28b9bcdcf6',
-    traces: [401, 'bfa8e66f86bb363300a29c8230a0d012abfcebdc81e1b8ccedf18c7b6563f292'],
+    catalog: '3e6a491841402249d205b0c073f2ce8adddb6c2d03e2599c70b6a200e61eb9c1',
+    registry: '041e686ca1e39a381bd687483e0f98e49c2982aebe81e211e6414261256df985',
+    traces: [401, '477135381da982cbb404330fbd4a2f7908c95c206ba2ddcc5cd34c0784980852'],
     passages: [401, '1746e2e8651523fe36669829c511065e5589ad6e22528dda3472a21789ef75b6'],
   },
   '1.0.0-alpha.98': {
