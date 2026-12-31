@@ -3,6 +3,9 @@
 """
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
+
+from scripts import connection_proofs
 
 from scripts.snapshot_reader import content_digest
 from scripts.surveyed_pickups import _rebuild
@@ -40,6 +43,33 @@ class SurveyedLeap(unittest.TestCase):
         self.assertEqual(new, dict(self.proof, links=[dict(self.proof['links'][0], reverse=False)]))
         self.assertIs(self.route['receipt']['gaps'][0].pop('forwardOnly'), True)
         self.assertEqual(self.route, old)
+
+    def test_return_requires_the_original_gap_and_the_measured_sweep(self):
+        gap = self.route['receipt']['gaps'][0]
+        gap['transition'].update(depart=gap['end'], arrival=gap['start'])
+        self.evidence['action'] = content_digest(gap)
+        self.proof['links'][0].update(meters=0, rise=1)
+        sample = dict(sweep='d' * 64, peak=[1, 1.2], speed=.6)
+        with patch.object(connection_proofs, '_LEDGE_RETURNS', {content_digest([gap, sample])}):
+            for stamps in ([], [sample, sample], [dict(sample, speed=.61)]):
+                with self.subTest(stamps=stamps), self.assertRaises(ValueError):
+                    _rebuild(deepcopy(self.route), dict(self.row, returnLeaps=stamps), self.proof)
+            rebuilt = _rebuild(self.route, dict(self.row, returnLeaps=[sample]), self.proof)
+            self.assertEqual(rebuilt, self.proof)
+            self.assertEqual(self.route['receipt']['gaps'][0]['returnLeap'], sample)
+
+    def test_doorway_stamp_cannot_authorize_a_jump(self):
+        with self.assertRaisesRegex(ValueError, 'Missing doorway survey'):
+            _rebuild(self.route, dict(self.row, returnThreshold={}), self.proof)
+        gap = dict(reason='stone_steps', end=[0, 0, 0], start=[1, 0, 0], stones={'kind': 'threshold'})
+        stamp = dict(source='3' * 64, reverse='4' * 64)
+        with patch.object(connection_proofs, '_THRESHOLD_RETURNS', {content_digest([gap, stamp])}):
+            marked = dict(gap, returnThreshold=stamp)
+            self.assertTrue(connection_proofs.transfer(marked, gap['end'], gap['start'])['reverse'])
+            self.assertFalse(connection_proofs.transfer(gap, gap['end'], gap['start'])['reverse'])
+            for changed in [dict(marked, returnThreshold={}), dict(marked, stones={'kind': 'drop'})]:
+                with self.assertRaises(ValueError):
+                    connection_proofs.transfer(changed, gap['end'], gap['start'])
 
     def test_reject_changed_survey(self):
         changes = [(self.evidence, 'action', '0' * 64), (self.row['guide'], 'length', 1),

@@ -480,3 +480,43 @@ test('梯子与升降机共用一条路径时须分别核对动作及返程名�
     assert.throws(() => checkPickupChange(key, broken, before, pickup));
   }
 });
+
+test('风暴山丘的两处岩沿要逐一核对原高差和返程许可', () => {
+  const first = {kind: 'native_transfer', rise: .7536, forward: true, reverse: true, meters: 0};
+  const second = {kind: 'stone_steps', rise: 1.0997, forward: true, reverse: false, meters: 0};
+  const old = {canDepart: true, parts: Array.from({length: 3}, () => ({floor: 'm60', reverse: true})),
+    links: [first, second], digest: 'out'};
+  const pickup = {origin: 'grace_stormhill_shack', preserved: true};
+  const current = {...old, digest: 'back', links: [first, {...second, reverse: true}]};
+  checkPickupChange(key, current, old, pickup);
+  assert.equal(pickup.returnLeap, true);
+  for (const mutate of [
+    route => route.links[1].reverse = false,
+    route => route.links[1].rise = 1.1,
+    route => route.links[0].meters++,
+    route => route.parts[0].floor = 'other',
+  ]) {
+    const changed = structuredClone(current);
+    mutate(changed);
+    assert.throws(() => checkPickupChange(key, changed, old, pickup));
+  }
+});
+
+test('门槛验收限定原始高差、所在地图和动作数量', () => {
+  const link = {kind: 'stone_steps', rise: -.309, forward: true, reverse: false, meters: 0};
+  const old = {canDepart: true, parts: [{floor: 'm61', reverse: true}, {floor: 'm61', reverse: true}],
+    links: [link], digest: 'out'};
+  const pickup = {origin: 'grace_land_of_the_tower_rauh_base_temple_town_ruins', preserved: true};
+  const current = {...old, digest: 'back', links: [{...link, reverse: true}]};
+  checkPickupChange(key, current, old, pickup);
+  assert.equal(pickup.returnThreshold, true);
+  for (const mutate of [
+    route => route.links.push(link),
+    route => route.links[0].rise = -.31,
+    route => route.parts[0].floor = 'm60',
+  ]) {
+    const changed = structuredClone(current);
+    mutate(changed);
+    assert.throws(() => checkPickupChange(key, changed, old, pickup));
+  }
+});

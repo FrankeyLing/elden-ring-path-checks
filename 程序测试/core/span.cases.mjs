@@ -168,3 +168,54 @@ test('a ladder after a return ride starts at the correct end and keeps its own r
   assert.throws(() => pickupSpan(track, 5, 0), /pickup return/);
   assert.equal(pickupSpan(track, 5, 2).links.length, 1);
 });
+
+test('岩沿返程按跳跃顺序提示方向，第二次跳跃须有独立许可', async () => {
+  const links = [{kind: 'native_transfer', forward: true, reverse: true, rise: 0.75, meters: 0},
+    {kind: 'stone_steps', forward: true, reverse: true, rise: 1.1, meters: 0}];
+  const trace = {id: 'ledge', origin: 'camp', parts: [
+    {points: [[4, 0, 0], [3, 0, 0]]}, {points: [[0.2, 0.75, 0], [0.2, 0.75, 1]]},
+    {points: [[2.9, 1.85, 1], [4, 1.85, 1]]}],
+    receipt: {gaps: links.map(link => ({reason: link.kind}))},
+    guide: {levels: ['岩沿'], labels: ['出发', '上跳', '再跳', '花朵'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '上跳', '', '', '', '衔接'],
+      [1, 1, 0, '再跳', '', '', '', '衔接'], [2, 1, 0, '采花', '', '', '']]}};
+  const parts = trace.parts.map(() => ({floor: 'm60', anchors: [null, null], reverse: true}));
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 5, 0);
+  const turns = back.guide.steps.filter(cue => cue.at(-1) === '衔接');
+  assert.deepEqual(turns.map(cue => cue[3]), ['向西跳到下方岩台', '向东跳到下方岩台']);
+  assert.deepEqual(turns.map(cue => cue[4]), back.receipt.gaps.map(gap => gap.detail));
+  assert.deepEqual(back.links.map(link => link.rise), [-1.1, -0.75]);
+  assert.deepEqual(pickupSpan(track, 0, 5).guide, trace.guide);
+  for (const invalid of [{reverse: false}, {offsetY: 0.5}, {meters: 2}, {rise: 1.5}]) {
+    const changed = structuredClone(track);
+    Object.assign(changed.evidence.links[1], invalid);
+    assert.throws(() => pickupSpan(changed, 5, 0), /pickup return/);
+    assert.equal(pickupSpan(changed, 3, 0).links.length, 1);
+  }
+});
+
+test('门洞返程要沿地面通过，不能照搬岩台跳跃提示', async () => {
+  const trace = {id: 'door', origin: 'grace_limgrave_weeping_peninsula_tombsward_catacombs',
+    parts: [{points: [[0, 0, 0], [1, 0, 0]]}, {points: [[1.85, .1274, 0], [4, .1274, 0]]}],
+    receipt: {gaps: [{reason: 'stone_steps'}]},
+    guide: {levels: ['门洞'], labels: ['出发', '门洞', '花朵'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '向东穿门', '', '', '', '衔接'],
+      [1, 1, 0, '采花', '', '', '']]}};
+  const parts = trace.parts.map(() => ({floor: 'crypt', anchors: [null, null], reverse: true}));
+  const link = {kind: 'stone_steps', forward: true, reverse: true, rise: .1274, meters: 0};
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 3, 0);
+  const [cue] = back.guide.steps.filter(step => step.at(-1) === '衔接');
+  assert.equal(cue[3], '向西穿过门洞');
+  assert.match(cue[4], /火焰熄灭/);
+  assert.doesNotMatch(cue[4], /跳/);
+  assert.equal(back.receipt.gaps[0].detail, cue[4]);
+  for (const bad of [{reverse: false}, {rise: .4}, {meters: .1}, {offsetY: 0}]) {
+    const changed = structuredClone(track);
+    Object.assign(changed.evidence.links[0], bad);
+    assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
+  }
+});

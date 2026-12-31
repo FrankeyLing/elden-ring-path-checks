@@ -314,8 +314,161 @@ const adjoining = new Map([
   ['walk-fe7d6b1cf75a0a', [1, 3]],
 ]);
 
+// Repeated native crossings follow the same sealed geometry rules.
+// 连续跨步沿用同一组已封存的地形规则。
+const repeated = new Map([
+  ['walk-035a3f24a4e754', [2, 3]],
+  ['walk-4ca4536166afd7', [2, 3]],
+  ['walk-4f828c6cb2ef2d', [2, 3]],
+  ['walk-5b64f5fb9c10d9', [2, 3]],
+  ['walk-71bf09b0d47289', [3, 3]],
+  ['walk-a8dfe0cee1402f', [3, 3]],
+  ['walk-ad7d7ec54e52f0', [2, 3]],
+  ['walk-ae7579ff8a0f8d', [3, 3]],
+  ['walk-b3c3bbac581437', [2, 3]],
+  ['walk-d3a1a302d042c3', [3, 3]],
+  ['walk-d3fb576d5ef59e', [3, 3]],
+  ['walk-d619350eb3d2bd', [2, 3]],
+  ['walk-dc03d7b3a2d57b', [3, 3]],
+  ['walk-ebfa579b512d87', [3, 3]],
+  ['walk-f5949990d90c12', [2, 3]],
+  ['walk-fbb19556f959d8', [3, 3]],
+]);
+const chains = new Map([...adjoining, ...repeated]);
+
+// These routes share one measured leap and retain their own start and destination.
+// 下列路线共用一处实测跳点，各自保留原起点和终点。
+const ledgeJumps = new Set([
+  'walk-00de6a01486c89', 'walk-011df44a868494', 'walk-028fdcbf2920a0', 'walk-04c8ef2bcec189',
+  'walk-082d37f0a6d598', 'walk-0b119a2ea8cbd0', 'walk-0b20e0a613a7ee', 'walk-0b22519c40240c',
+  'walk-0b8ac18514b2a9', 'walk-0cc9e7e8688957', 'walk-0cf5f53f508190', 'walk-0d8767d13ff90a',
+  'walk-0d9f70446ca8c5', 'walk-0ecaa0d17a1a1c', 'walk-0fcc7798e0f654', 'walk-103d703e29fe15',
+  'walk-10ef48e09dd015', 'walk-11a6a4810bcefd', 'walk-129935cce28256', 'walk-13a88be749ea84',
+  'walk-1416079b1469e1', 'walk-15384d4ab6e253', 'walk-1789493e802955', 'walk-183c10da5beedb',
+  'walk-19378dfe364e91', 'walk-198c9dbc00c631', 'walk-1a4182dc53dbce', 'walk-1a5d23761a7069',
+  'walk-1b23bb856d7dc3', 'walk-1b627597803d03', 'walk-1b9c28fc76176f', 'walk-1bfaf7696b407d',
+  'walk-1fc13e583c9292', 'walk-20139e16f68e17', 'walk-203b95c434f5bb', 'walk-208100649776ea',
+  'walk-21c5c86fa0311f', 'walk-22392493872629', 'walk-224a1147bd6d7c', 'walk-23c764b7660bd1',
+  'walk-240bcfdd337d79', 'walk-255cb595fd2899', 'walk-26465bba4c69fa', 'walk-26723d6fcc1d27',
+  'walk-26a32f2135be53', 'walk-2735c9939a27de', 'walk-27e44ce8dfa135', 'walk-28635acca3db96',
+  'walk-28af8ce57460da', 'walk-2b56fc9675e121', 'walk-2cb01a3615d023', 'walk-2db6e7b9b6e172',
+  'walk-2febea2a157c66', 'walk-300f4722f3ed47', 'walk-305e97cb2222f7', 'walk-30f067ef965426',
+  'walk-3324832dab2247', 'walk-3370fe9f084f13', 'walk-33f3f1355749c3', 'walk-35ae7a15ae3a8b',
+  'walk-36b3beaa463523', 'walk-3822e356212a76', 'walk-38880887bf3d8d', 'walk-3bb32eaab75445',
+  'walk-3c0974be69939a', 'walk-3de69ccb27995f', 'walk-3ed3e59aa319ed', 'walk-405741d279a779',
+  'walk-420047c68e898a', 'walk-432bdd2d5721bc', 'walk-437ae5bbd21e35', 'walk-43b7df16565245',
+  'walk-43bd102507a626', 'walk-469ecb01367b20', 'walk-486c219d37ab5f', 'walk-4a48021fb0e9c7',
+  'walk-4bade053d2775a', 'walk-4cf5cad9db3864', 'walk-4d37660b308b9b', 'walk-4d8c204aeb3886',
+  'walk-4e7e4546caa5be', 'walk-502f442e78541a', 'walk-503288a511d03a', 'walk-50a46b76bf4c56',
+  'walk-5134e0a4766c8d', 'walk-513da6ccff650d', 'walk-5173897e668689', 'walk-518c110990cd15',
+  'walk-5261a7963bf8fa', 'walk-52b4ac6c42936f', 'walk-5352e0c423edec', 'walk-54a36197ec8005',
+  'walk-55a4c83375b2bf', 'walk-5623891aef19cc', 'walk-56ff5e2dbd0c68', 'walk-5715884f4f4f44',
+  'walk-58fc740530bb32', 'walk-5a7ea29ef9d20b', 'walk-5bdbe93a31bddf', 'walk-5cebb507702392',
+  'walk-5d3d0b4fff7ff1', 'walk-5d527833c58b66', 'walk-5f2a2d35cfe4dd', 'walk-6236b731272484',
+  'walk-62f6584f65df7a', 'walk-62fd2fddbbfc46', 'walk-659c9fb6fb70fc', 'walk-65f85e49fd9bdd',
+  'walk-66b35b5a8e3f07', 'walk-673a5f14c34d24', 'walk-6d7815b64c38db', 'walk-6dfcedb494e47f',
+  'walk-6e923d3a7d9ae6', 'walk-6f3c7232470ae0', 'walk-6f98d4bbd39abc', 'walk-6fd4f2a7b493f1',
+  'walk-7016c5ac965d4e', 'walk-705ca589825612', 'walk-705eb43d43d7f6', 'walk-708117b5e46034',
+  'walk-716ff11c6edc1a', 'walk-72c443519af0c0', 'walk-74b0437683591c', 'walk-75111195c60f3c',
+  'walk-759a6f4e722155', 'walk-76dce1ee35463d', 'walk-777c77e1db618a', 'walk-7805615e3438ca',
+  'walk-7a6ae87dd5c2d0', 'walk-7ac7e6edc798c9', 'walk-7b0a67e35bfe43', 'walk-7bab1a052b5874',
+  'walk-7c3d1f00a2a1c9', 'walk-80b1b3c29cbe65', 'walk-8235240a1d0eda', 'walk-8245194650984b',
+  'walk-827cfa12076531', 'walk-82925321477dd9', 'walk-83264dc5043f0f', 'walk-8396819e968b45',
+  'walk-84596ad021106d', 'walk-84706473381e58', 'walk-848df97e4d0048', 'walk-84f35245b55e9e',
+  'walk-85161efd566abd', 'walk-856684df6ea9b9', 'walk-85e54243d6e795', 'walk-86df735f4e8bbb',
+  'walk-8798f7f20ac740', 'walk-8a126f14a1d8a8', 'walk-8b53a8e7c0c0c9', 'walk-8b62fec402cfeb',
+  'walk-8d3292c73b09b9', 'walk-8d44e38899048f', 'walk-8fe042e1c93e69', 'walk-903107829cbcec',
+  'walk-90763021c8682f', 'walk-94dc5f04e426f9', 'walk-9ac810b7c14075', 'walk-9ae13b98c55b7f',
+  'walk-9c041326987cf6', 'walk-9c703c6a31ca1b', 'walk-9d3fa1ebdb44ab', 'walk-9da733f282ff69',
+  'walk-9df56867aa9043', 'walk-9e43405292b772', 'walk-9e64015cd4a8fd', 'walk-9e6f124453ae9e',
+  'walk-a0396c05f2123f', 'walk-a19658c10babad', 'walk-a1ff70f5e101a2', 'walk-a22d917540858d',
+  'walk-a24dec764296a1', 'walk-a55b861ba5707c', 'walk-a57262e2910088', 'walk-a580b28c84cac6',
+  'walk-a59034780eb003', 'walk-a6c25bfbf23a2a', 'walk-a6cc69ea037b1b', 'walk-a70cba4c965336',
+  'walk-a7d27dccd00f10', 'walk-a9497493f92b3c', 'walk-aa2a687fd01956', 'walk-aa5da034fc0f1b',
+  'walk-aaf6fd5f559736', 'walk-ab75186783a256', 'walk-ad6a13bbd4f6a4', 'walk-b14bb544b74b4d',
+  'walk-b17415071d7690', 'walk-b1752c8a2e2f18', 'walk-b1a59ddc802c65', 'walk-b1c2c29cc14610',
+  'walk-b249d555733bce', 'walk-b2a215d08e1dcd', 'walk-b35910762605e5', 'walk-b36dfa835c4dbe',
+  'walk-b3a6280f46ca27', 'walk-b3d7262c68b00d', 'walk-b596504d75add3', 'walk-b6de3b86662eb3',
+  'walk-b6e70ab7ca7971', 'walk-b7254a66526141', 'walk-b94466000d8564', 'walk-b98fff52ae36e6',
+  'walk-b9bdde2ed50fcf', 'walk-bb4cfa1573a476', 'walk-bd7b862d51f31f', 'walk-bdffaf8ac40e13',
+  'walk-bec473e27c06ef', 'walk-bf86b5f182a3a4', 'walk-c110972bcd2aa5', 'walk-c1b598cbceab71',
+  'walk-c3e87ef1017465', 'walk-c6c1531d04ed25', 'walk-c6f7aaa4f2779e', 'walk-c7c981c3542678',
+  'walk-c7db1c7d1b3de7', 'walk-c91dc6a7f96145', 'walk-cb729a6707c69c', 'walk-cbf4e7b51251ff',
+  'walk-cc6640b17dfd94', 'walk-cd8d41313b1059', 'walk-cfab5de0fe2fa6', 'walk-d2e6946f0a029a',
+  'walk-d5d1882ca3fd2f', 'walk-d68eb00334aa23', 'walk-d7396a3b4b4246', 'walk-d7b3cf3eaf1869',
+  'walk-d7d6731ea891d2', 'walk-d8fa07ecac592a', 'walk-d9e7d71478f0c7', 'walk-da4bb3ea8634c3',
+  'walk-da800951297a88', 'walk-db2087cafb3bcd', 'walk-db68618a66b443', 'walk-dbc40971095b65',
+  'walk-dde0e61260e52b', 'walk-de9c08a096dc15', 'walk-df4584b782835e', 'walk-df7435b417eba5',
+  'walk-e06c00c0887d23', 'walk-e29019ebc1b34a', 'walk-e3b0cc360a0b99', 'walk-e3f337e011a66c',
+  'walk-e4149b31c8df6c', 'walk-e419b2c3a9eda0', 'walk-e435803ed9fb60', 'walk-e4466750675635',
+  'walk-e47a4a9df69fa8', 'walk-e4c4b1203a2f02', 'walk-e77c79ca622045', 'walk-e903a9b9d3f748',
+  'walk-e9585e18421af6', 'walk-e9743ea53501fa', 'walk-e9fae7ec1cc70a', 'walk-ea0b2e6f825d31',
+  'walk-ea930f168cf80f', 'walk-eb454aebbab409', 'walk-eb52a59851f0d3', 'walk-ecf378ce2ee40d',
+  'walk-ed706850e91b51', 'walk-ee72a4c35d9b65', 'walk-ef22ec49074402', 'walk-ef594ef0d89c4c',
+  'walk-f01a8d735a068d', 'walk-f1ff4fddffa226', 'walk-f23970e9397a0a', 'walk-f40eb4614d6206',
+  'walk-f44823809d7c34', 'walk-f4c967f765714a', 'walk-f67dfd38591c80', 'walk-f77f89f72eac5f',
+  'walk-f9a4e872da0dd0', 'walk-f9e4ead8a1d791', 'walk-fa539e05dfb9d8', 'walk-fbc8e2f4c5965c',
+  'walk-fd948ab2c4c867', 'walk-fe007827a35c48', 'walk-fea348e902699f', 'walk-ff57de5c7ae6b2',
+]);
+
+// Keep each extra ledge tied to its own pickup list and measured footholds.
+// 每处新增岩台都须核对对应的取物路线名单及实测落脚点。
+const addedLedges = new Map();
+for (const id of [
+  'walk-1c4acb5f424aa6', 'walk-1d0ea021495459', 'walk-4d7cf85a339ddc', 'walk-519126df73a011',
+  'walk-56c168a937983f', 'walk-62a270d178b6db', 'walk-63335e2a060d23', 'walk-6e79dfcf8089a0',
+  'walk-73ab0012c3ba5d', 'walk-7450e01e962872', 'walk-80c30c8f2aa27f', 'walk-829fcd73052623',
+  'walk-9e6fc078e43f2b', 'walk-a56524d1d9aeee', 'walk-a7e3359d8c9e9a', 'walk-bc6bf88aefc1df',
+  'walk-be914d6ef8661b', 'walk-c638e9c44fc766', 'walk-d566c4de91f914', 'walk-dcc385bf8bdb19',
+  'walk-dfecdef9b72420', 'walk-e5034e3d034a9a', 'walk-efd779012017db', 'walk-f5eece2a496017',
+  'walk-fbc7e5ec0acaad',
+]) addedLedges.set(id, {tile: 'm60_39_52_00', from: [10215.96, 786.2807, 13454.2439], to: [10212.364, 774.4207, 13454.2439],
+  detail: '在亮线尽头面向西，先确认低处的岩台。向西跳约 3.6 米，落到约 11.9 米下方的岩台上。'});
+for (const id of [
+  'walk-0087ed1d10bc6e', 'walk-21e69ae61c5e6a', 'walk-3116f2eca84ab2', 'walk-325e345459e8c6',
+  'walk-42a158949a35ef', 'walk-4766e206dd6980', 'walk-52411f5c270210', 'walk-5341f5d8acf0b1',
+  'walk-636f07c3b7a2e2', 'walk-85ad319535c466', 'walk-8654703be6f012', 'walk-8d701dcb9f3d1d',
+  'walk-aaa6a05b5186d1', 'walk-adf7f663e0ce61', 'walk-af2bae925a4c27', 'walk-c8e94c258ac523',
+  'walk-c92011e4c22313', 'walk-de8cf0628f1124', 'walk-f1c4c591a20401', 'walk-fbd9a5858f3afb',
+]) addedLedges.set(id, {tile: 'm60_49_53_00', from: [12769.418, 1565.3009, 13727.21], to: [12767.7719, 1564.495, 13727.2634],
+  detail: '在亮线尽头面向西，向前跳约 1.6 米，落到约 0.8 米下方的缓坡上。'});
+
+const plateauLedges = new Set(addedLedges.keys());
+for (const id of [
+  'walk-036a0fd8c5056a', 'walk-23c6c27f596496', 'walk-2874d7e04c2590', 'walk-965a1c7448143c',
+  'walk-c43029635f848b', 'walk-c8650a28553b76', 'walk-f1919ba078df37',
+]) addedLedges.set(id, {tile: 'm60_39_48_00', from: [10069.2613, 464.4852, 12470.403], to: [10068.7506, 456.2973, 12467.9153],
+  detail: '在亮线尽头面向南，略向西转。向前跳约 2.5 米，落到约 8.2 米下方的岩台上。'});
+for (const id of [
+  'walk-01b5860d90013c', 'walk-027293e4f00639', 'walk-0a7565a3641e87', 'walk-0fc7b936a978ab',
+  'walk-1230e9d6a6849a', 'walk-1b6687be2cc3d1', 'walk-21975081033dbd', 'walk-2cb3f3078dd67b',
+  'walk-2d9e8a33876475', 'walk-32b4e0d1cb15f4', 'walk-3636fe93ec50aa', 'walk-420720e5439395',
+  'walk-42fa5402c33bb5', 'walk-4fc175823c56fd', 'walk-5579b9bba1c6e4', 'walk-6724a982eed87f',
+  'walk-6768d655bfdb9f', 'walk-698f6ad8022000', 'walk-72909e884cce45', 'walk-785a5ab13edd03',
+  'walk-82620ac58ef7db', 'walk-84f1b17a2f614a', 'walk-87696bf1bbbcfa', 'walk-8f732e8358dd62',
+  'walk-9ad7f9a01093fb', 'walk-9b17bfda77359c', 'walk-9cc9fe1556dd3c', 'walk-9efdaa27ebd169',
+  'walk-ab1a25123048d1', 'walk-ab9aeee98d1c93', 'walk-bd52facf40f31a', 'walk-be935cdd703e17',
+  'walk-bfdf09eef3334e', 'walk-c54f75063791c1', 'walk-ca8140558cff32', 'walk-cc3e9d4ae12122',
+  'walk-d48ed821064c4e', 'walk-d64cc25074f976', 'walk-d97c6985ac42ae', 'walk-db0dc0306aeadb',
+  'walk-e74d559bbe4a1b', 'walk-e8d287704610e9', 'walk-ed25ab52be5412', 'walk-ef4fc0897d8de5',
+  'walk-f6124354148743', 'walk-f75642184f8b9c',
+]) addedLedges.set(id, {tile: 'm60_43_39_00', from: [11104.8757, 193.382, 10075.5903], to: [11106.3893, 181.6807, 10077.3593],
+  detail: '沿亮线走到岩沿，面向东北。看清落点后向前跳约 2.3 米，落到约 11.7 米下方的岩台上。'});
+
+const charoCount = ledgeJumps.size;
+for (const id of addedLedges.keys()) ledgeJumps.add(id);
+
 export function bindDetours(preserved, pickups, count) {
-  const roster = count === detours.size ? detours : new Set([...detours, ...adjoining.keys()]);
+  const older = count === detours.size + adjoining.size;
+  const approved = older ? adjoining : chains;
+  const roster = count === detours.size ? detours : new Set([...detours, ...approved.keys()]);
+  const ledgeCount = count - detours.size - chains.size;
+  if (ledgeCount === ledgeJumps.size) {
+    for (const id of ledgeJumps) roster.add(id);
+  } else if (ledgeCount === charoCount || ledgeCount === charoCount + plateauLedges.size) {
+    for (const id of ledgeJumps) if (!addedLedges.has(id)) roster.add(id);
+    if (ledgeCount > charoCount) for (const id of plateauLedges) roster.add(id);
+  }
   assert.equal(count, roster.size, 'detour count');
   for (const id of roster) {
     assert(preserved.delete(id), id);
@@ -326,8 +479,13 @@ export function bindDetours(preserved, pickups, count) {
 }
 
 export function checkDetourProof(id, proof, previous) {
-  assert(detours.has(id) || adjoining.has(id), id);
-  if (adjoining.has(id)) assert.deepEqual([previous.links.length, proof.links.length], adjoining.get(id), id);
+  assert(detours.has(id) || chains.has(id) || ledgeJumps.has(id), id);
+  if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], chains.get(id), id);
+  if (ledgeJumps.has(id)) {
+    assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
+    assert.equal(previous.links[0].reverse, false, id);
+    assert.equal(proof.links[0].reverse, false, id);
+  }
   const floor = previous.parts[0].floor;
   for (const record of [previous, proof]) {
     assert.equal(record.routeId, id, id);
@@ -338,7 +496,8 @@ export function checkDetourProof(id, proof, previous) {
       assert(part.reverse === true && part.floor === floor && part.anchors.length >= 2, id);
     }
     for (const link of record.links) {
-      assert(link.kind === 'native_transfer' && link.forward === true && typeof link.reverse === 'boolean', id);
+      const kind = ledgeJumps.has(id) && record === proof ? 'stone_steps' : 'native_transfer';
+      assert(link.kind === kind && link.forward === true && typeof link.reverse === 'boolean', id);
       assert(link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
     }
   }
@@ -351,10 +510,10 @@ export function checkDetourProof(id, proof, previous) {
 
 export function checkDetour(walk, source, {origin, proof, meters}) {
   const {id, guide, receipt, parts} = walk;
-  assert((detours.has(id) || adjoining.has(id)) && id === source.id && id === proof.routeId, id);
-  if (adjoining.has(id)) {
-    assert.deepEqual([source.receipt.gaps.length, receipt.gaps.length], adjoining.get(id), id);
-    assert.deepEqual([source.parts.length, parts.length], adjoining.get(id).map(n => n + 1), id);
+  assert((detours.has(id) || chains.has(id) || ledgeJumps.has(id)) && id === source.id && id === proof.routeId, id);
+  if (chains.has(id)) {
+    assert.deepEqual([source.receipt.gaps.length, receipt.gaps.length], chains.get(id), id);
+    assert.deepEqual([source.parts.length, parts.length], chains.get(id).map(n => n + 1), id);
   }
   assert(!source.retrace && !source.returnParts?.length && !source.receipt.crossMap, id);
   assert(source.receipt.gaps.every(g => g.reason === 'native_transfer'), id);
@@ -371,14 +530,34 @@ export function checkDetour(walk, source, {origin, proof, meters}) {
   assert.equal(cues.length, proof.links.length, id);
   for (const [i, link] of proof.links.entries()) {
     const gap = receipt.gaps[i];
-    checkUniqueKeys(Object.keys(gap), ['reason', 'detail'], id);
-    assert.equal(gap.reason, 'native_transfer', id);
+    const leap = ledgeJumps.has(id);
+    checkUniqueKeys(Object.keys(gap), leap ? ['reason', 'detail', 'footholds'] : ['reason', 'detail'], id);
+    assert.equal(gap.reason, leap ? 'stone_steps' : 'native_transfer', id);
     assert.deepEqual(cues[i].slice(0, 2), [i, parts[i].points.length - 1], id);
     assert.equal(cues[i][4], gap.detail, id);
     const start = parts[i].points.at(-1);
     const [dx, rise, dz] = parts[i + 1].points[0].map((value, axis) => value - start[axis]);
     assert(Math.abs(link.rise - rise) < .0001, id);
-    if (link.reverse) {
+    if (leap) {
+      assert.equal(source.receipt.gaps.length, 1, id);
+      assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, 52], id);
+      const landing = addedLedges.get(id);
+      assert.equal(link.reverse, false, id);
+      assert.deepEqual(parts[i + 1].points[0], gap.footholds[0], id);
+      if (landing) {
+        assert.equal(source.receipt.gaps[0].transition.map, landing.tile, id);
+        assert.deepEqual(start, landing.from, id);
+        assert.deepEqual(gap.footholds, [landing.to], id);
+        assert.equal(gap.detail, landing.detail, id);
+        assert.equal(cues[i][5], '路线只核实了向下跳的走法。落地后沿亮线走。', id);
+      } else {
+        assert.equal(source.receipt.gaps[0].transition.map, 'm61_48_39_00', id);
+        assert.deepEqual(start, [12307.264, 122.8664, 10095.815], id);
+        assert.deepEqual(gap.footholds, [[12305.9607, 116.7023, 10094.6434]], id);
+        assert.match(gap.detail, /西南.*6\.2 米.*1\.8 米/, id);
+        assert.match(cues[i][5], /只能向下跳/, id);
+      }
+    } else if (link.reverse) {
       assert(Math.abs(rise) <= 1 && Math.hypot(dx, rise, dz) <= 2.5, id);
     } else {
       assert(rise <= -.4 && rise >= -4.5 && Math.hypot(dx, dz) <= 2, id);

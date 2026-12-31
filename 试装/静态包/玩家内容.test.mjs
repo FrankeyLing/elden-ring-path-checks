@@ -11,7 +11,68 @@ import {
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
+  checkCeruleanDirection, checkZamorReturns,
 } from './玩家内容.mjs';
+
+test('Verify all Zamor exits / 萨米尔废墟的二十处返程必须经过同一条已核准的小径', () => {
+  const previous = {'walk-d2ba0562eed4c7': ['walk-dfc0b72abb3c9d']};
+  const returnVia = {...previous};
+  const exits = [
+    '0087ed1d10bc6e', '21e69ae61c5e6a', '3116f2eca84ab2', '325e345459e8c6',
+    '42a158949a35ef', '4766e206dd6980', '52411f5c270210', '5341f5d8acf0b1',
+    '636f07c3b7a2e2', '85ad319535c466', '8654703be6f012', '8d701dcb9f3d1d',
+    'aaa6a05b5186d1', 'adf7f663e0ce61', 'af2bae925a4c27', 'c8e94c258ac523',
+    'c92011e4c22313', 'de8cf0628f1124', 'f1c4c591a20401', 'fbd9a5858f3afb',
+  ].map(id => 'walk-' + id);
+  for (const route of exits) returnVia[route] = ['walk-0611d57b119c1b'];
+  assert.deepEqual(checkZamorReturns({returnVia}), previous);
+  assert.equal(Object.keys(returnVia).length, 21);
+  for (const route of exits) {
+    const copy = {...returnVia};
+    delete copy[route];
+    assert.throws(() => checkZamorReturns({returnVia: copy}));
+    copy[route] = ['walk-dfc0b72abb3c9d'];
+    assert.throws(() => checkZamorReturns({returnVia: copy}));
+  }
+});
+
+test('青蓝海岸三处短跳只能向西通行，错向或虚增距离均须拒绝', () => {
+  const id = 'grace-521f408fd74104';
+  const pairs = [
+    [[12156.3141, 26.7209, 9988.0102], [12154.7648, 27.6211, 9986.042], .9002, '面向西南跳到约 2.5 米外、高约 0.9 米的岩脊'],
+    [[12153.2239, 27.9697, 9987.3231], [12152.2215, 23.5957, 9987.2088], -4.374, '面向西，找下方约 4.4 米的草地，短跳约 1 米'],
+    [[12116.9409, 14.2245, 9986.5475], [12114.4425, 12.4854, 9986.5646], -1.7391, '朝西短跳约 2.5 米，落到低约 1.7 米的岩面'],
+  ];
+  for (const [i, [a, b, rise, detail]] of pairs.entries()) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, {...link, meters: 1}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, '沿原路返回', a, b));
+  }
+});
+
+test('青蓝海岸西边的返程须保留两端路标', () => {
+  const east = 'grace_gravesite_plain_cerulean_coast_cerulean_coast', west = east + '_west';
+  const key = 'grace-521f408fd74104';
+  const mark = routeId => ({routeId, part: 0, point: 15, join: true});
+  const back = [west, east, '', [], {before: mark('walk-3a769a51fd2194'), after: mark('walk-0cc7f332172e09')}];
+  const book = {pairs: {[east]: {[west]: key}}, routes: {[key]: [east, west, 583, 47]},
+    notices: {[key]: '下马短跳三次，最大落差约 4.4 米。请留意联机雾墙，尚未实走。'}, waypoints: {directions: [back]}};
+  checkCeruleanDirection(book);
+  for (const change of [
+    row => row.pairs[west] = {[east]: key},
+    row => row.waypoints.directions.push([east, west]),
+    row => row.waypoints.directions.pop(),
+    row => row.waypoints.directions[0][4].after.point++,
+    row => row.routes[key][3] = 25,
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkCeruleanDirection(copy));
+  }
+});
 
 test('两处破屋的往返路线共用落脚点，取物后只允许在去程转向', () => {
   for (const [routeId, point] of [['walk-f3bab8774ad9db', 29], ['walk-a22eb0f78b1396', 44]]) {

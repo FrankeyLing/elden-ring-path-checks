@@ -82,9 +82,32 @@ const crossings = new Set([
   'grace_gravesite_plain_stone_coffin_fissure_fissure_cross', 'grace_mountaintops_main_cave_of_forlorn',
 ]);
 
+// Signed rises and floors distinguish these four openings from the drops beyond them.
+// 用原始高差及所在地图区分四处门洞和穿门后的跳落点。
+const thresholds = new Map([
+  ['grace_limgrave_weeping_peninsula_tombsward_catacombs', ['m30_00_00_00', .1274]],
+  ['grace_altus_plateau_main_unsightly_catacombs', ['m30_12_00_00', -.0028]],
+  ['grace_gravesite_plain_main_scorched_ruins', ['m61', -.0099]],
+  ['grace_land_of_the_tower_rauh_base_temple_town_ruins', ['m61', -.309]],
+]);
+
 export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup?.detour) return checkDetourProof(id, proof, previous);
   const expected = {...previous, digest: proof.digest};
+  // For the first ascent, the raw mesh already exposed both directions. Bind those unchanged proofs too.
+  // 原始地面已经为第一处上跳登记了两个方向，所以凭据未变的路线也须逐条核对。
+  const ledge = pickup?.origin === 'grace_stormhill_shack' ? .7536
+    : pickup?.origin === 'grace_limgrave_weeping_peninsula_church_of_pilgrimage' ? .92 : 0;
+  if (ledge && pickup.preserved && previous.links[0]?.rise === ledge && proof.links[0]?.reverse) {
+    const [first, second] = previous.links;
+    assert.deepEqual(first, {kind: 'native_transfer', rise: ledge, forward: true, reverse: true, meters: 0}, id);
+    assert(previous.canDepart && previous.parts.every(p => p.reverse && p.floor === 'm60'), id);
+    assert(previous.links.length === 1 || (previous.links.length === 2 && ledge === .7536), id);
+    if (second) assert.deepEqual(second, {kind: 'stone_steps', rise: 1.0997, forward: true, reverse: false, meters: 0}, id);
+    assert.deepEqual(proof, {...expected, links: previous.links.map(link => ({...link, reverse: true}))}, id);
+    pickup.returnLeap = true;
+    return;
+  }
   if (isDeepStrictEqual(proof, expected)) return;
   assert.equal(pickup?.preserved, true, id);
   if (caves && crossings.has(pickup.origin)) {
@@ -92,6 +115,15 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     assert(previous.links.every(link => link.forward && ['native_transfer', 'stone_steps'].includes(link.kind)), id);
     assert.deepEqual(proof, {...expected, links: previous.links.map(link => ({...link, reverse: false}))}, id);
     pickup.cave = true;
+    return;
+  }
+  if (thresholds.has(pickup.origin) && previous.links[0]?.kind === 'stone_steps') {
+    const [floor, rise] = thresholds.get(pickup.origin);
+    assert(previous.canDepart && previous.parts.length === 2, id);
+    assert(previous.parts.every(part => part.reverse && part.floor === floor), id);
+    assert.deepEqual(previous.links, [{kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise}], id);
+    assert.deepEqual(proof, {...expected, links: [{...previous.links[0], reverse: true}]}, id);
+    pickup.returnThreshold = true;
     return;
   }
   const rides = previous.links.filter(link => ['event_lift', 'paired_lift', 'ladder'].includes(link.kind));
@@ -133,13 +165,15 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review) {
   const evidence = new Map();
-  const ascents = [], caves = [], rides = [], climbs = [];
+  const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
       assert(preserved && !outbound && proof.links.every(link => link.reverse === false), key);
       caves.push(key);
     }
     if (returnRide) rides.push(key);
+    if (pickups.get(key).returnLeap) leaps.push(key);
+    if (pickups.get(key).returnThreshold) doors.push(key);
     if (proof?.links.some(link => link.kind === 'ladder' && link.reverse)) {
       assert(proof.canDepart && proof.parts.every(p => p.reverse && p.floor === proof.parts[0].floor), key);
       assert(proof.links.every(link => link.forward && link.reverse && link.meters === 0
@@ -180,8 +214,15 @@ export async function verifyPickupProofs(pickups, originals, review) {
       'surveyed lift return roster');
   }
   assert.equal(ascents.length, review.outbound ?? 0, 'outbound ascents');
-  if (ascents.length) {
-    assert.equal(await hash(ascents.sort()), '0a2c0ff189211e11eeb5e95ddde251e741dd68f019896a2f7e68689bcc1db8a1',
+  assert.equal(doors.length, review.returnThresholds ?? 0, 'doorway returns');
+  if (doors.length) {
+    assert.equal(await hash(doors.sort()), '2cbe069f0db5ae0b209de5439208cf3ef2190eb41dc0e9389212bc419347a1db',
+      'surveyed doorways');
+  }
+  assert.equal(leaps.length, review.returnLeaps ?? 0, 'ledge returns');
+  assert(!(ascents.length && leaps.length), 'mixed ledge surveys');
+  if (ascents.length || leaps.length) {
+    assert.equal(await hash([...ascents, ...leaps].sort()), '0a2c0ff189211e11eeb5e95ddde251e741dd68f019896a2f7e68689bcc1db8a1',
       'surveyed ascent roster');
   }
   assert.equal(caves.length, review.caves ?? 0, 'outbound cave crossings');

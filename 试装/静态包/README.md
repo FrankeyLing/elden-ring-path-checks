@@ -10,11 +10,13 @@
 
 ## 赐福间步行
 
-Program `1.0.0-alpha.95` uses authoring tools `1.0.0-alpha.93`. The reader checks 417 walking passages and 225 written directions. It verifies 305 references to measured tracks, including 120 pickup junctions. It checks 82 consecutive turns, including the passage from Avenue Balcony through Underground Roadside to Lower Capital Church. It also verifies the route and connection digests for 100 independent approach tracks, including two previews that end at the Divine Bridge waygate.
+Program `1.0.0-alpha.96` uses authoring tools `1.0.0-alpha.94`. The reader checks 418 walking passages and 224 written directions. It verifies 303 references to measured tracks, including 118 pickup junctions. It checks 82 consecutive turns, including the passage from Avenue Balcony through Underground Roadside to Lower Capital Church. It also verifies the route and connection digests for 100 independent approach tracks, including two previews that end at the Divine Bridge waygate.
 
 The return from Haligtree Promenade to Haligtree Town requires defeating Loretta. The nine steps include waiting for invasion fog to clear and boarding the shortcut lift from the lower landing on first use. The reader checks both landings, the 66-metre ascent and the exit to the west. The lift contributes to the 72-metre elevation range but adds nothing to the 197 metres on foot.
 
-The reader measures elevation across all 2,975 grace routes, including 73 crater alternatives. It subtracts the accumulated map offsets from the points shown to players and rounds the difference between the highest and lowest points once. It checks the result against both the guide and the registry. The `relief` summary reports the total, the number of crater alternatives and the 175 corrections. The review pins each corrected route and its old and new values.
+The Cerulean Coast route to Cerulean Coast West covers 583 metres on foot. The reader checks all three jumps, including the southwest takeoff and the 4.4-metre descent. The return uses two markers on separate item routes.
+
+The reader measures elevation across all 2,979 grace routes, including 73 crater alternatives. It subtracts the accumulated map offsets from the points shown to players and rounds the difference between the highest and lowest points once. It checks the result against both the guide and the registry. The `relief` summary reports the total, the number of crater alternatives and the 175 corrections. The review pins each corrected route and its old and new values.
 
 The walk from Dragon Temple Lift to Dragon Temple Rooftop covers 334 metres in 26 steps. Players must end multiplayer and use two Stonesword Keys to break the seal on the altar side. The 49-metre lift descent contributes to the 91-metre elevation range. Walking distance excludes lift travel. The reader checks the eight landings beyond the corridor and rejects a reverse route up the drops. The guide must identify the route as a terrain estimate.
 
@@ -32,13 +34,15 @@ The two East Capital Ramparts share a name. The reader checks both directions of
 
 Returning from the Forge of the Giants through the arena requires defeating the Fire Giant. Both return guides must describe the two landings down to the chain and identify them as terrain estimates. The longer route must also retain the northern chain endpoint. The public readback checks both ends of every new direction, including the return through the caves and the climb into Redmane Castle and the separate drop past its northwest tower. It checks the Storehouse lever against the Pearldrake Talisman +3 pickup and verifies which crossings remain available once the specimens rise. It also checks the third-floor location, the lever requirement and the pickup directions. All other featured guides must match the archive byte for byte.
 
-程序包 `1.0.0-alpha.95` 配套使用制作工具 `1.0.0-alpha.93`。完整回读会核对 417 个实线路段、225 个方向的文字指引和 305 处实线引用。检查器也会核对 82 处连续转弯，其中一处从大道旁露台经地底大道旁通往王城底层教堂。检查器会校验 100 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 120 处允许转向取物的接点。
+程序包 `1.0.0-alpha.96` 配套使用制作工具 `1.0.0-alpha.94`。完整回读会核对 418 个实线路段、224 个方向的文字指引和 303 处实线引用。检查器也会核对 82 处连续转弯，其中一处从大道旁露台经地底大道旁通往王城底层教堂。检查器会校验 100 段独立轨迹（含神授桥传送门前的两条预览路线）及其通行凭据，并核对 118 处允许转向取物的接点。
 
 圣树城大舞台与祈祷室之间的往返行程各有 13 步。检查器会逐向核对罗蕾塔战场、梯子和升降机两端的站位。
 
 玩家须先击败罗蕾塔，才能从圣树城大舞台返回圣树镇。全程共 9 步，手册会提醒玩家等入侵结束、雾墙消失后再走。首次启用捷径升降机时，玩家要从下层登上平台。检查器会核对两端的站位、上行方向和上站西侧的出口。升降机上行约 66 米，这段高度计入全程 72 米的高差，不计入 197 米的步行距离。
 
-检查器会复算全部 2,975 条赐福路线的高差，其中包括陨石坑出现后的 73 条替代路线。每次换图时，检查器都会累计两张地图的高度原点差，再从后续实线路点的高度中扣除累计值。检查器会把全程最高点与最低点的差值取整到米，再与手册和登记表核对。回读结果中的 `relief` 列出路线总数、替代路线数和修正数。检查器会按编号核对 175 条路线修正前后的高差。
+从青蓝海岸往西走到青蓝海岸西边，全程步行 583 米。检查器会核对三次短跳的起跳点和落脚点，包括首次向西南跳上岩脊，以及从岩脊向西跳下约 4.4 米的落点。返程沿用两条取物路线上的路标。
+
+检查器会复算全部 2,979 条赐福路线的高差，其中包括陨石坑出现后的 73 条替代路线。每次换图时，检查器都会累计两张地图的高度原点差，再从后续实线路点的高度中扣除累计值。检查器会把全程最高点与最低点的差值取整到米，再与手册和登记表核对。回读结果中的 `relief` 列出路线总数、替代路线数和修正数。检查器会按编号核对 175 条路线修正前后的高差。
 
 从龙教堂（升降机前）到龙教堂（屋顶）的步行路线全长 334 米，共 26 步。玩家须先结束多人联机，并从祭坛一侧用两把石剑钥匙解除封印。升降机下行的 49 米计入全程 91 米的高差，不计入步行距离。检查器会核对走廊断口到屋顶的八处落脚点。途中有两处只能向下跳，若登记了原路返回的走法，验收就会失败。手册须注明路线按地形推算，尚未实走。
 
@@ -90,6 +94,10 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 
 ## 取物路线的地面衔接
 
+检查器会逐条核对允许从四处门洞折返的 30 条取物路线。每条路线只允许经过一处门洞，门内外必须在同一张地图上。检查器会比对原始站位和高差，并检查路线编号清单。
+
+检查器按同一份名单核对巡礼教堂和风暴山丘破屋的 175 条取物路线。返程复测覆盖三处岩沿，其中 75 条路线依次经过两处岩沿。回读时必须保留原始落点、地面锚点和每次跳跃的高差。检查器会根据对应版本核对每次跳跃的通行方向。
+
 [取物步行检查](取物步行.mjs)按编号核对每份原始文件、新指引和岔口凭据的摘要，再从原始地面核对出发点与最终站位。程序版本 `1.0.0-alpha.31` 至 `1.0.0-alpha.40` 的复核表涵盖 151 个地点，其中两个地点共用一条路线，所以共核对 150 条路线。检查器要核对其中 101 条重新测量的路线。
 
 程序版本 `1.0.0-alpha.41` 增加了 51 条沿梯子下行的取物路线。它们从日荫城（内门）、黑刀地下墓地、王城底层教堂和地底大道旁出发。检查器会核对梯顶、梯脚和玩家面朝的方向，防止把下梯写成跳落。该版本共核对 202 个地点的 201 条路线，其中 152 条重新测量了坐标。
@@ -107,7 +115,7 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 
 程序版本 `1.0.0-alpha.55` 增加了 82 条从城前镇下到艾拉克河的取物路线。它们在岩沿共用一个起跳点，向东跳下约 11 米后分向 11 处岔口。完整回读会核对每一次跳落的三轴位移、起跳提示和禁止原路跳回的提示。通过检查的路线计入 `projection.pickups.descents`，同时也计入 `jumps`。
 
-检查器会按原始编号核对 3,343 个取物地点和 3,283 条路线。其中 2,124 条路线沿用原轨迹，须保留里程、指引和落脚点。只有清单里指定的 175 条上坡路线和 205 条洞窟路线可以撤销对应动作的返程许可。检查器会分别核对这两组路线的编号和动作。检查器会对 610 条[低处绕行路线](低处绕行.mjs)逐段复算步行距离和沿途高差，并核对原有起终点、两端的岔口和跨越前的站位。若缺少单向下落提示或误开返程，检查就会失败。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。其余 453 条沿用各自的复核清单，其中 317 条更改了路线坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 305 处接缝。
+检查器会按原始编号核对 3,739 个取物地点和 3,677 条路线。其中 2,124 条路线沿用原轨迹，须保留里程、指引和落脚点。检查器会逐条核对 175 条岩沿路线的返程许可，并在 205 条洞窟路线中核对每个动作的通行方向。检查器会对 1,004 条[低处绕行路线](低处绕行.mjs)逐段复算步行距离和沿途高差，并核对原有起终点、两端的岔口和跨越前的站位。其中 378 条路线会经过五处岩台，检查器会按路线编号核对起跳位置、落点和手册里的跳跃方向。若缺少单向下落提示或误开返程，检查就会失败。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。其余 453 条沿用各自的复核清单，其中 317 条更改了路线坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 305 处接缝。
 
 [取物步行检查](取物步行.mjs)会核对 312 条升降机返程路线和 344 条含梯子的返程路线。每条路线都须匹配已复核的编号、站位和轨迹摘要。检查器会逐段比对原有方向，只有指定的攀爬和乘梯动作可以补上返程许可。只要沿途有梯子，这趟行程就计入含梯子的路线。比如玩家在摩恩城先乘升降机再攀爬两架梯子，检查器会分别核对三次动作的通行方向。圣树城大舞台附近有 14 条路线会穿过战场的雾门。玩家穿门时，无论进出都须先击败罗蕾塔。
 

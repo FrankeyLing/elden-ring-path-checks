@@ -1313,7 +1313,45 @@ const prayerRoomSurvey = {
   },
 };
 
+const ceruleanSurvey = {
+  ...prayerRoomSurvey, tool: '1.0.0-alpha.94', elevations: 2979,
+  directions: 224, approaches: 303, joins: 118,
+  complete: 'f241034f5a9bde9bcbd16aecfd8982d1552cb095eea8e56850247f62aec0ce84',
+  restrictions: '9e296d5a451b70cd96549368fc88dbe750b45e872c4053fa68e4d89157339e0b',
+  notices: [173, '0233e754cc15a8b53c29a82fd9e8b992bb898786c32de4223d07753b61479b1f'],
+  pickups: {
+    ...prayerRoomSurvey.pickups,
+    sites: 3739, routes: 3677, shadow: 1232, detours: 1004, outbound: 0,
+    returnLeaps: 175, returnThresholds: 30,
+    bindings: 'bd710cafd20b01a4a24b303cd0c66a7ea253cee02dbb9c3431821038f355dd08',
+    evidence: '55ec614f3ee88282305c547f194743f1c19fb97f58880887271b35fe494cd3fb',
+  },
+  verify(book) {
+    const returnVia = checkZamorReturns(book.restrictions);
+    prayerRoomSurvey.verify({...book, restrictions: {...book.restrictions, returnVia}});
+    checkCeruleanDirection(book);
+  },
+};
+
+// All twenty pickups return through one trail below the Zamor Ruins.
+// 萨米尔废墟的二十处取物点共用下方的返程小径。
+export function checkZamorReturns({returnVia}) {
+  const remaining = {...returnVia};
+  for (const route of [
+    'walk-0087ed1d10bc6e', 'walk-21e69ae61c5e6a', 'walk-3116f2eca84ab2', 'walk-325e345459e8c6',
+    'walk-42a158949a35ef', 'walk-4766e206dd6980', 'walk-52411f5c270210', 'walk-5341f5d8acf0b1',
+    'walk-636f07c3b7a2e2', 'walk-85ad319535c466', 'walk-8654703be6f012', 'walk-8d701dcb9f3d1d',
+    'walk-aaa6a05b5186d1', 'walk-adf7f663e0ce61', 'walk-af2bae925a4c27', 'walk-c8e94c258ac523',
+    'walk-c92011e4c22313', 'walk-de8cf0628f1124', 'walk-f1c4c591a20401', 'walk-fbd9a5858f3afb',
+  ]) {
+    assert.deepEqual(remaining[route], ['walk-0611d57b119c1b'], route);
+    delete remaining[route];
+  }
+  return remaining;
+}
+
 const surveys = {
+  '1.0.0-alpha.96': ceruleanSurvey,
   '1.0.0-alpha.95': prayerRoomSurvey,
   '1.0.0-alpha.94': liftReturnSurvey,
   '1.0.0-alpha.93': hillsideSurvey,
@@ -1912,7 +1950,16 @@ const sewerReturn = 'grace-fc2ff4404555e1';
 const haligtreeLift = 'grace-4b67dd93f95474';
 const toPrayerRoom = 'grace-1f9814d6a947cf';
 const toPromenade = 'grace-5c990878357744';
+const ceruleanWest = 'grace-521f408fd74104';
 const movements = new Map([
+  [ceruleanWest, {
+    floor: 'm61', continuousRelief: true, verifyGuide: checkCeruleanSteps,
+    steps: [
+      ['stone_steps', [-15493, 9002, -19682], /西南.*2\.5 米.*高约 0\.9 米.*岩脊/],
+      ['stone_steps', [-10024, -43740, -1143], /面向西.*4\.4 米.*短跳约 1 米/],
+      ['stone_steps', [-24984, -17391, 171], /朝西短跳.*2\.5 米.*低约 1\.7 米/],
+    ],
+  }],
   [toPrayerRoom, {
     floor: 'm15_00_00_00', verifyGuide: checkPrayerRoomSteps,
     lifts: {1: ['乘升降机下行', /下层.*往北走出升降机/]},
@@ -2892,6 +2939,42 @@ export function checkHaligtreeLiftSteps(walk) {
 
 // The recorded gaps locate the mechanisms. Each guide gives the approach and exit for its direction.
 // 接缝记录标出机关位置。两份指引分别说明从哪侧登梯和离开。
+// Preserve the separate return trail. The high lip has no approved reverse jump.
+// 返程保留独立路标，西侧岩脊没有经过核验的反向跳跃。
+export function checkCeruleanDirection({routes, pairs, notices, waypoints}) {
+  const east = 'grace_gravesite_plain_cerulean_coast_cerulean_coast', west = east + '_west';
+  assert.deepEqual(routes[ceruleanWest], [east, west, 583, 47]);
+  assert.equal(pairs[east]?.[west], ceruleanWest);
+  assert.equal(pairs[west]?.[east], undefined);
+  assert.match(notices[ceruleanWest], /下马短跳三次.*4\.4 米.*联机雾墙.*尚未实走/);
+  assert(!waypoints.directions.some(([a, b]) => a === east && b === west));
+  const back = waypoints.directions.filter(([a, b]) => a === west && b === east);
+  assert.equal(back.length, 1);
+  const {before, after} = back[0][4];
+  assert.deepEqual([before.routeId, after.routeId], ['walk-3a769a51fd2194', 'walk-0cc7f332172e09']);
+  for (const mark of [before, after]) assert.deepEqual([mark.part, mark.point, mark.join], [0, 15, true]);
+}
+
+export function checkCeruleanSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, ceruleanWest);
+  const steps = checkTransferSteps(walk, 583, 24, [8, 10, 13]);
+  assert.equal(guide.relief, 47, id);
+  assert.deepEqual(guide.steps.map(row => row.slice(0, 2)), [
+    [0, 0], [0, 4], [0, 5], [0, 8], [0, 13], [0, 14], [0, 17], [0, 22], [0, 25],
+    [1, 0], [1, 1], [2, 0], [2, 5], [2, 9],
+    [3, 0], [3, 3], [3, 5], [3, 8], [3, 13], [3, 20], [3, 23], [3, 28], [3, 29], [3, 32],
+  ], id);
+  for (const [i, row] of steps.entries()) {
+    assert.equal(receipt.gaps[i].reason, 'stone_steps', id);
+    assert.deepEqual(receipt.gaps[i].footholds, [parts[i + 1].points[0]], id);
+    assert.match(row[4], movements.get(id).steps[i][2], id);
+  }
+  assert.match(guide.steps[0][4], /先向西走约 6 米.*左转下坡/, id);
+  assert.match(guide.steps[9][4], /站稳.*西北.*2 米.*岩脊西沿/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「青蓝海岸西边」', id);
+}
+
 export function checkPrayerRoomSteps({id, guide}) {
   const down = id === toPrayerRoom;
   assert(down || id === toPromenade, id);
