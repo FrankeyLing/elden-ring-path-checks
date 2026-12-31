@@ -14,7 +14,7 @@
 
 ## 赐福间步行
 
-劳弗古遗迹的断桥只允许从东方跳向西方。检查器会核对上层石桥右侧的起跳点、低约 12 米的落脚处和后续沿桥向西南的走法。如果同方向的文字指引或两段旧轨迹仍留在资源包中，验收就会失败。
+劳弗古遗迹的断桥只允许从东方跳向西方。从西方出发时，检查器会单独核对通往断桥下层的 376 米实线及终点，防止误报上桥路线。检查器会核对上层石桥右侧的起跳点、低约 12 米的落脚处和后续沿桥向西南的走法。如果同方向的文字指引或两段旧轨迹仍留在资源包中，验收就会失败。
 
 Program `1.0.0-alpha.105` uses authoring tools `1.0.0-alpha.103`. The reader checks 429 walking passages and 216 written directions. It verifies 287 references to measured tracks, including 110 pickup junctions. It checks 69 consecutive turns, including the passage from Avenue Balcony through Underground Roadside to Lower Capital Church. It also verifies the route and connection digests for 94 independent approach tracks, including two previews that end at the Divine Bridge waygate.
 

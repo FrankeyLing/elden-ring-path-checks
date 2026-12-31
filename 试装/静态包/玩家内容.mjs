@@ -1498,7 +1498,10 @@ const rootSurvey = {
 const rauhSurvey = {
   ...rootSurvey, tool: '1.0.0-alpha.103', elevations: 2990,
   edges: 99, directions: 216, approaches: 287, turns: 69,
-  fragments: rootSurvey.fragments.filter(([id]) => !['walk-d8abae4436dc6c', 'walk-4131e1119c6e94'].includes(id)),
+  fragments: rootSurvey.fragments.filter(([id]) => id !== 'walk-d8abae4436dc6c').map(([id, part]) =>
+    id === 'walk-4131e1119c6e94' ? [id, {...part, entrance: {
+      part: 0, point: 113, anchor: 'e2fa959dc65819c6ff340dcf', meters: 376, landmark: '断桥下层',
+    }}] : [id, part]),
   references: 'cfcb97cc0ec4d25ad2f122c771ccac1cff8d88377d204d610b9567b4888b4d51',
   notices: [184, '9e1ae5daaa512e2a75f8d6a2018c6190369147a480d3f60c25c9a7be304e8a4e'],
   complete: '170e4f0c5aa1c1663a69a0765458cb0f7fc5a587f8c93321d5144dc0d31251aa',
@@ -5406,14 +5409,14 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
       const {graces} = await edition.registry('player-guide');
       assert.equal(checkTurns(directions, graces, waypoints.switches), survey.turns, 'surveyed turns');
     }
-    // A portal preview stops at the button and must not contribute a walking connection.
-    // 传送门预览止于按键处，不能引用到赐福间的步行指引中。
+    // A preview ends at a portal or the foot of a drop. It cannot supply a walking direction.
+    // 预览在传送门或跳落点下方结束。两处都不能提供穿越障碍的步行路线。
     for (const [routeId, {from, entrance}] of fragments) {
       if (!entrance) continue;
       assert(unused.delete(routeId), routeId);
       const track = await readTrack(edition, routeId, from);
-      const {meters, ...anchor} = entrance;
-      const stop = {routeId, ...anchor, landmark: '神授桥传送门'};
+      const {meters, landmark = '神授桥传送门', ...anchor} = entrance;
+      const stop = {routeId, ...anchor, landmark};
       assert.equal(Math.round(trailStop(track, stop, false).distance), meters, routeId);
       assert.equal(track.trace.parts[0].points.length, anchor.point + 1, routeId);
     }

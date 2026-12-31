@@ -167,6 +167,29 @@ class DirectionTrails(unittest.TestCase):
             return register_approaches([candidate], registries, {}, frames or {})
 
         self.assertEqual(register(record), {key: trace})
+
+        # Replacing a crossing must preserve the preview from the other bank.
+        # 去程改成连续轨迹后，返程仍可预览通往对岸下方的实线。
+        preview = deepcopy(record)
+        stop = dict(routeId=key, point=2, part=0, landmark="岸边", anchor="b" * 24, source=proof["digest"])
+        preview["preview"] = dict(to="b", trail=stop)
+        with self.assertRaisesRegex(ValueError, "Preview cannot supply"):
+            register(preview)
+        book["waypoints"] = dict(directions=[], edges=[("a", "b")])
+        book["routes"]["drop"] = ["b", "a", 3, 0]
+        book["pairs"] = {"b": {"a": "drop"}}
+        self.assertEqual(register(preview), {key: trace})
+        for field, wrong in (("anchor", "c" * 24), ("point", 1), ("source", "stale")):
+            changed = deepcopy(preview)
+            changed["preview"]["trail"][field] = wrong
+            with self.assertRaisesRegex(ValueError, "Unverified trail"):
+                register(changed)
+        book["pairs"]["a"] = {"b": "climb"}
+        with self.assertRaisesRegex(ValueError, "Invalid gap preview"):
+            register(preview)
+        book["waypoints"] = dict(directions=directions)
+        book["routes"].clear()
+        book.pop("pairs")
         with self.assertRaisesRegex(ValueError, "Incompatible outdoor tiles"):
             register(record, {end: dict(layer="M00", point=[-7169, 16640])})
         for wrong in ("m60_41_51_00", "m60_40_50_00", "m61_44_51_00", "m11_00_00_00", "m60_40_51_01"):
