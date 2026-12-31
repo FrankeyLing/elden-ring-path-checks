@@ -219,3 +219,27 @@ test('门洞返程要沿地面通过，不能照搬岩台跳跃提示', async ()
     assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
   }
 });
+
+test('返回战场时要核实战斗结果并等待雾墙消失', async () => {
+  const trace = {id: 'door', origin: 'grace_church_of_bud',
+    parts: [{points: [[0, 0, 0], [1, 0, 0]]}, {points: [[1.85, .0211, 0], [4, .0211, 0]]}],
+    receipt: {gaps: [{reason: 'encounter_gate'}]},
+    guide: {levels: ['门洞'], labels: ['出发', '门洞', '花朵'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '向东穿门', '', '', '', '衔接'],
+      [1, 1, 0, '采花', '', '', '']]}};
+  const parts = trace.parts.map(() => ({floor: 'm61', anchors: [null, null], reverse: true}));
+  const link = {kind: 'encounter_gate', forward: true, reverse: true, rise: .0211, meters: 0};
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 3, 0);
+  const [cue] = back.guide.steps.filter(step => step.at(-1) === '衔接');
+  assert.equal(cue[3], '穿过战场入口');
+  assert.match(cue[4], /已击败.*雾墙消失/);
+  assert.doesNotMatch(cue[4], /跳/);
+  assert.equal(back.receipt.gaps[0].detail, cue[4]);
+  for (const bad of [{reverse: false}, {rise: .4}, {meters: .1}, {offsetY: 0}]) {
+    const changed = structuredClone(track);
+    Object.assign(changed.evidence.links[0], bad);
+    assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
+  }
+});

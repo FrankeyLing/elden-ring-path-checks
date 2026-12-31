@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {digest} from '@elden-ring-path/program/release';
 import {approvedPassages, checkTrace} from './玩家内容.mjs';
-import {checkPickupChange, reviewPickupSites, verifyPickupProofs} from './取物步行.mjs';
+import {checkPickupChange, checkPickupLanding, reviewPickupSites, verifyPickupProofs} from './取物步行.mjs';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
@@ -372,6 +372,11 @@ test('复测接缝只允许在原区间内重定位两端，不能改变中途�
   walk.origin = source.origin = approval.origin = 'grace_gravesite_plain_cerulean_coast_cerulean_coast_west';
   approval.proof.links[0].reverse = false;
   assert.deepEqual(check(row), expected);
+  const mismatch = structuredClone(row);
+  mismatch.approval.returnCoast = true;
+  mismatch.approval.proof.links[0].reverse = true;
+  mismatch.source.receipt.gaps[0].boundary.record = {row: 67};
+  assert.throws(() => check(mismatch));
   for (const mutate of [
     r => r.walk.parts[0].points[1][0] += .001,
     r => r.source.receipt.gaps[0].boundary.right.interval[0][0] += .01,
@@ -519,4 +524,57 @@ test('门槛验收限定原始高差、所在地图和动作数量', () => {
     mutate(changed);
     assert.throws(() => checkPickupChange(key, changed, old, pickup));
   }
+});
+
+test('战场验收限定原始高差、所在地图和动作数量', () => {
+  const link = {kind: 'encounter_gate', rise: .0211, forward: true, reverse: false, meters: 0};
+  const old = {canDepart: true, parts: [{floor: 'm61', reverse: true}, {floor: 'm61', reverse: true}],
+    links: [link], digest: 'out'};
+  const pickup = {origin: 'grace_church_of_bud', preserved: true};
+  const current = {...old, digest: 'back', links: [{...link, reverse: true}]};
+  checkPickupChange(key, current, old, pickup);
+  assert.equal(pickup.returnArena, 'flag:2044450800');
+  for (const mutate of [
+    route => route.links.push(link),
+    route => route.links[0].rise = -.31,
+    route => route.parts[0].floor = 'm60',
+  ]) {
+    const changed = structuredClone(current);
+    mutate(changed);
+    assert.throws(() => checkPickupChange(key, changed, old, pickup));
+  }
+});
+
+test('双向跨步须绑定已核准的路线和高差', () => {
+  const id = 'walk-001def3578e833';
+  const pickup = {detour: true, returnStep: true};
+  const old = {routeId: id, canDepart: true, parts: ['a', 'b'].map(key => ({
+    floor: 'm31_06_00_00', reverse: true, anchors: [key, key + '1'],
+  })), links: [{kind: 'native_transfer', forward: true, reverse: false, meters: 0, rise: -1}]};
+  const now = {...old, links: [{...old.links[0], reverse: true, rise: -.7563}]};
+  checkPickupChange(id, now, old, pickup);
+  assert.throws(() => checkPickupChange(id, now, old, {detour: true}));
+  assert.throws(() => checkPickupChange(id, now, now, pickup));
+  assert.throws(() => checkPickupChange(id, {...now, links: [{...now.links[0], rise: -.7562}]}, old, pickup));
+});
+
+test('日荫城内门改走梯子的路线须保留梯脚、梯顶和通行许可', () => {
+  const origin = 'grace_altus_plateau_main_shaded_castle_inner_gate';
+  const receipt = {gaps: [{reason: 'ladder', detail: '在梯顶正对梯子站好。出现攀爬提示后，沿梯子向下约 7.47 米。'}]};
+  const cue = '在梯顶朝东站好，出现攀爬提示后，沿梯子下行约 7 米。';
+  const guide = {steps: [[0, 1, 0, '从内门旁的梯子下去', cue, '', '', '衔接']]};
+  const parts = [{points: [[0, 0, 0], [1, 8, 1]]}, {points: [[2.0508, .5257, 1.0014], [3, 1, 1]]}];
+  const walk = {id: 'walk-06744784a9a75b', parts, receipt, guide};
+  const source = {origin, parts: parts.map(p => ({...p, faces: [['n60_39_54_00_395400.hkx', 1]]})),
+    receipt: {gaps: [{reason: 'native_transfer'}]}};
+  const link = {kind: 'ladder', forward: true, reverse: true, rise: -7.4743, meters: 0};
+  const proof = {links: [link], canDepart: true, parts: parts.map(() => ({floor: 'm60', reverse: true, anchors: ['a', 'b']}))};
+  const entry = {origin, proof, meters: 10, returnClimb: true};
+  assert.equal(checkPickupLanding(walk, source, entry).counts.ladders, 1);
+  assert.throws(() => checkPickupLanding(walk, source, {...entry, returnClimb: false}));
+  source.receipt.trigger = {wakeEdge: 1};
+  assert.throws(() => checkPickupLanding(walk, source, entry));
+  delete source.receipt.trigger;
+  parts[0].points[1][0] += .001;
+  assert.throws(() => checkPickupLanding(walk, source, entry));
 });

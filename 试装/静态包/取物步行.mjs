@@ -3,7 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
-import {bindDetours, checkDetourProof} from './低处绕行.mjs';
+import {bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding} from './低处绕行.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const castleFront = 'grace_castle_front';
@@ -56,14 +56,25 @@ export async function reviewPickupSites(current, original, review, pickups) {
     for (const key of reviewedLandings) assert(preserved.delete(key), 'Missing reviewed landing: ' + key);
     if (review.aligned !== undefined) {
       assert.equal(alignedLandings.length, review.aligned, 'surveyed seam count');
+      const shores = [];
       for (const key of alignedLandings) {
         assert(preserved.delete(key), 'Missing surveyed seam: ' + key);
         const pickup = pickups.get(key);
         assert(!pickup.rerouted, key);
         pickup.aligned = true;
+        if (review.returnCoast && pickup.origin === coast) {
+          pickup.returnCoast = true;
+          shores.push(key);
+        }
+      }
+      assert.equal(shores.length, review.returnCoast ?? 0, 'coast returns');
+      if (shores.length) {
+        assert.equal(await hash(shores.sort()), '1094e4f4c69f70af2bc7546b9583ef0ea269c3b59f73bb0f4443800550f5bb99',
+          'surveyed coast walks');
       }
     }
     if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours);
+    if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
     assert.equal(preserved.size, review.preserved, 'preserved pickups');
     for (const key of preserved) {
       const pickup = pickups.get(key);
@@ -91,8 +102,17 @@ const thresholds = new Map([
   ['grace_land_of_the_tower_rauh_base_temple_town_ruins', ['m61', -.309]],
 ]);
 
+// Bind each measured return to its own victory event, including gates on the same map.
+// 同一张地图上的战场也有各自的胜利条件，验收须逐道核对。
+const arenas = new Map([
+  ['grace_shadow_keep_scaduview', ['m61', .19, 'flag:2049480800']],
+  ['grace_debate_parlor', ['m14_00_00_00', .005, 'flag:14000850']],
+  ['grace_gravesite_plain_stone_coffin_fissure_garden_of_deep_purple', ['m22_00_00_00', .0156, 'flag:22000800']],
+  ['grace_church_of_bud', ['m61', .0211, 'flag:2044450800']],
+]);
+
 export function checkPickupChange(id, proof, previous, pickup, caves) {
-  if (pickup?.detour) return checkDetourProof(id, proof, previous);
+  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep);
   const expected = {...previous, digest: proof.digest};
   // For the first ascent, the raw mesh already exposed both directions. Bind those unchanged proofs too.
   // 原始地面已经为第一处上跳登记了两个方向，所以凭据未变的路线也须逐条核对。
@@ -115,6 +135,15 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     assert(previous.links.every(link => link.forward && ['native_transfer', 'stone_steps'].includes(link.kind)), id);
     assert.deepEqual(proof, {...expected, links: previous.links.map(link => ({...link, reverse: false}))}, id);
     pickup.cave = true;
+    return;
+  }
+  if (arenas.has(pickup.origin) && previous.links[0]?.kind === 'encounter_gate') {
+    const [floor, rise, flag] = arenas.get(pickup.origin);
+    assert(previous.canDepart && previous.parts.length === 2, id);
+    assert(previous.parts.every(part => part.reverse && part.floor === floor), id);
+    assert.deepEqual(previous.links, [{kind: 'encounter_gate', forward: true, reverse: false, meters: 0, rise}], id);
+    assert.deepEqual(proof, {...expected, links: [{...previous.links[0], reverse: true}]}, id);
+    pickup.returnArena = flag;
     return;
   }
   if (thresholds.has(pickup.origin) && previous.links[0]?.kind === 'stone_steps') {
@@ -163,9 +192,9 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
 
 // Bind each new instruction and every junction anchor to the archived route bytes.
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
-export async function verifyPickupProofs(pickups, originals, review) {
+export async function verifyPickupProofs(pickups, originals, review, restrictions) {
   const evidence = new Map();
-  const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [];
+  const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [], exits = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
       assert(preserved && !outbound && proof.links.every(link => link.reverse === false), key);
@@ -173,7 +202,19 @@ export async function verifyPickupProofs(pickups, originals, review) {
     }
     if (returnRide) rides.push(key);
     if (pickups.get(key).returnLeap) leaps.push(key);
+    if (pickups.get(key).returnStep) {
+      assert(!restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.returnVia?.[key], key);
+      assert(proof.links.length === 1 && proof.links[0].reverse, key);
+    }
     if (pickups.get(key).returnThreshold) doors.push(key);
+    const victory = pickups.get(key).returnArena;
+    if (victory) {
+      const end = proof.parts[0].anchors.length;
+      assert.deepEqual(restrictions.gates[key], [victory], key);
+      assert.deepEqual(restrictions.thresholds[key], [[victory, end - 1, end], [victory, end, end - 1]], key);
+      assert(!restrictions.oneWay.includes(key), key);
+      exits.push(key);
+    }
     if (proof?.links.some(link => link.kind === 'ladder' && link.reverse)) {
       assert(proof.canDepart && proof.parts.every(p => p.reverse && p.floor === proof.parts[0].floor), key);
       assert(proof.links.every(link => link.forward && link.reverse && link.meters === 0
@@ -204,6 +245,7 @@ export async function verifyPickupProofs(pickups, originals, review) {
       [60, 'f148b3b620fde7342708f3362f68e9d869b1658af95ed65ce3ee5fc5cb292e7f'],
       [330, '83f8362ea6fee3177b950e2ba6bca6e61e43de9b5dc24ca7d9e8086c98e95df5'],
       [344, '3060f6a6e42d805364244ea171804981dc2c6c2af01421469284d90c7dc40f53'],
+      [390, '75e8d27bcb60989752580c2012aebc032a93688e3b4a8c909404e82138779f51'],
     ]).get(climbs.length);
     assert.equal(await hash(climbs.sort()), roster, 'surveyed ladder return roster');
     for (const id of climbs) pickups.get(id).returnClimb = true;
@@ -214,6 +256,11 @@ export async function verifyPickupProofs(pickups, originals, review) {
       'surveyed lift return roster');
   }
   assert.equal(ascents.length, review.outbound ?? 0, 'outbound ascents');
+  assert.equal(exits.length, review.returnArenas ?? 0, 'arena returns');
+  if (exits.length) {
+    assert.equal(await hash(exits.sort()), 'b7d7117ecc4fca3b0a19dbe90cbb90735efcd77f6ecaf2bafdafdf5bbb1c947c',
+      'surveyed arena exits');
+  }
   assert.equal(doors.length, review.returnThresholds ?? 0, 'doorway returns');
   if (doors.length) {
     assert.equal(await hash(doors.sort()), '2cbe069f0db5ae0b209de5439208cf3ef2190eb41dc0e9389212bc419347a1db',
@@ -267,6 +314,36 @@ const shortApproaches = new Set([
   'walk-232f648bfe71a4', 'walk-510987133f7f9b', 'walk-657b580bcbe23b', 'walk-fe08a08c364c66',
 ]);
 
+// Only the short approach to the neighbouring seam changes. Recompute both affected instructions.
+// 只有相邻接缝附近的一小段路需要改道。按新路线重算两处受影响的指引。
+function checkCoast(walk, source, proof) {
+  const {parts, id} = walk;
+  assert.equal(source.origin, coast, id);
+  assert.equal(source.receipt.gaps[0].boundary.record.row, 67, id);
+  assert.deepEqual(proof.links, [{kind: 'map_edge', forward: true, reverse: true, meters: 0, rise: -.0198}], id);
+  const west = [...source.parts[0].points.slice(0, -2), [12031, 13.861, 10126.8043], [12031.98, 13.9026, 10126.847]];
+  const east = [[12032.0113, 13.8828, 10126.8353], [12032.5672, 13.8077, 10126.2199],
+    [12033, 14.2758, 10128.1113], ...source.parts[1].points.slice(1)];
+  assert.deepEqual(parts.map(p => p.points), [west, east], id);
+  assert.deepEqual(proof.parts[0].anchors.slice(-2), ['1e397c529ef1348ce57dc29c', '144d83d9eafa474d9c6e4d76'], id);
+  assert.deepEqual(proof.parts[1].anchors.slice(0, 3),
+    ['7466a07a6e5410ea794cf794', 'd7d79c90670f59f7525bfa2e', 'a5053b2e9826f8d770e2540f'], id);
+  const meters = points => Math.round(points.slice(1).reduce((total, p, i) =>
+    total + Math.hypot(...p.map((x, j) => x - points[i][j])), 0));
+  const guide = structuredClone(source.guide);
+  const {steps} = guide;
+  for (const step of steps) if (step[0] && step[1]) step[1] += 2;
+  const before = meters(west.slice(steps[6][1])), after = meters(east.slice(0, steps[9][1] + 1));
+  steps[6][4] = '稍向右转，沿亮线走约 ' + before + ' 米。';
+  steps[8][3] = '沿海岸向前走';
+  steps[8][4] = '先向东南走约 1 米，再转向北，沿亮线前进。这段路全长约 ' + after + ' 米。';
+  steps[9][6] = '退回第 9 个标记，沿亮线走约 ' + after + ' 米，就能回到第 10 个标记。';
+  guide.length = meters(west) + meters(east);
+  const heights = [...west, ...east].map(p => p[1]);
+  guide.relief = Math.round(Math.max(...heights) - Math.min(...heights));
+  assert.deepEqual(walk.guide, guide, id);
+}
+
 // Recompute each station in the signed interval. Preserve the exact approach, guide and direction.
 // 从原始边界区间复算两侧站位。其余轨迹、指引和通行方向必须逐项相同。
 function checkSeam(walk, source, proof) {
@@ -295,7 +372,7 @@ function checkSeam(walk, source, proof) {
   }
 }
 
-export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted, aligned, returnClimb = false}) {
+export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted, aligned, returnClimb = false, returnCoast = false, returnStep = false}) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(source.origin, origin, id);
   assert(!receipt.crossMap && !source.returnParts?.length, id);
@@ -320,7 +397,10 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
     }
     return [floor, anchors.length, guide.steps.filter(step => step[0] === i).length];
   });
-  if (aligned) checkSeam(walk, source, proof);
+  if (returnCoast) {
+    assert(aligned, id);
+    checkCoast(walk, source, proof);
+  } else if (aligned) checkSeam(walk, source, proof);
   let jumps = 0, seams = 0, ladders = 0, descents = 0;
   const transfers = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(transfers.length, proof.links.length, id);
@@ -355,7 +435,13 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
       }
       seams++;
     } else if (rebuiltLadder) {
-      assert(ladderDescents.has(origin) && parts.length === 2 && link.reverse === false, id);
+      assert(ladderDescents.has(origin) && parts.length === 2 && link.reverse === returnClimb, id);
+      if (returnClimb) {
+        assert(!source.receipt.trigger && !source.receipt.crossMap, id);
+        assert(['grace_altus_plateau_main_shaded_castle_inner_gate',
+          'grace_liurnia_of_the_lakes_main_black_knife_catacombs',
+          'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside'].includes(origin), id);
+      }
       const [floor, displacement, facing] = ladderDescents.get(origin);
       assert(proof.parts.every(p => p.floor === floor), id);
       assert.deepEqual(delta.map(n => Math.round(n * 10000)), displacement, id);
@@ -382,6 +468,10 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
       assert.equal(detail, prior.detail, id);
       assert.match(detail, up ? /梯底.*攀爬提示.*向上/ : /梯顶.*攀爬提示.*向下/, id);
       ladders++;
+    } else if (returnStep) {
+      assert.deepEqual(prior.transition.flags, [20, 52], id);
+      checkStepLanding(walk, source, proof);
+      jumps++;
     } else {
       assert(reason === 'native_transfer' && link.reverse === false && link.rise < 0, id);
       assert.match(detail, /跳/, id);

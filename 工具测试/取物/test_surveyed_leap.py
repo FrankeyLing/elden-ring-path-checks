@@ -71,6 +71,19 @@ class SurveyedLeap(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     connection_proofs.transfer(changed, gap['end'], gap['start'])
 
+    def test_arena_stamp_cannot_authorize_a_jump(self):
+        with self.assertRaisesRegex(ValueError, 'Missing arena survey'):
+            _rebuild(self.route, dict(self.row, returnArena={}), self.proof)
+        gap = dict(reason='encounter_gate', end=[0, 0, 0], start=[1, 0, 0], mechanism={'kind': 'gate'})
+        stamp = dict(source='3' * 64, reverse='4' * 64)
+        with patch.object(connection_proofs, '_ARENA_RETURNS', {content_digest([gap, stamp])}):
+            marked = dict(gap, returnArena=stamp)
+            self.assertTrue(connection_proofs.transfer(marked, gap['end'], gap['start'])['reverse'])
+            self.assertFalse(connection_proofs.transfer(gap, gap['end'], gap['start'])['reverse'])
+            for changed in [dict(marked, returnArena={}), dict(marked, stones={'kind': 'drop'})]:
+                with self.assertRaises(ValueError):
+                    connection_proofs.transfer(changed, gap['end'], gap['start'])
+
     def test_reject_changed_survey(self):
         changes = [(self.evidence, 'action', '0' * 64), (self.row['guide'], 'length', 1),
                    (self.proof, 'canDepart', False), (self.route['parts'][1]['faces'][0], 1, 99)]

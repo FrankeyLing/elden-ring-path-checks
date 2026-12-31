@@ -9,6 +9,41 @@ from scripts.snapshot_reader import content_digest
 
 
 class JoinedSteps(TestCase):
+    def test_return_requires_the_adjacent_edge_on_the_same_pair_of_faces(self):
+        before = dict(map='tile', digest='source', fromFace=1, toFace=3, flags=[20, 52], edge=4, opposite=5)
+        route = dict(id='shore', receipt=dict(gaps=[dict(transition=before)]))
+        prior = dict(canDepart=True, parts=[dict(reverse=True)] * 2, links=[dict(reverse=False)])
+        for change in [dict(flags=[20, 20]), dict(flags=[20, 20], edge=6, opposite=7, toFace=9)]:
+            row = dict(returnStep=dict(guide={}, gap=dict(transition=dict(before, **change))))
+            with patch.object(pickups, '_STEP_RETURNS', {content_digest(['shore', row])}), \
+                    patch.object(pickups, '_rebuild', return_value=prior):
+                with self.assertRaisesRegex(ValueError, 'Missing adjacent return'):
+                    pickups._return_step(route, row, {})
+            with self.assertRaisesRegex(ValueError, 'Changed step survey'):
+                pickups._return_step(route, row, {})
+
+    def test_ladder_descent_requires_an_independent_return(self):
+        gap = dict(reason='ladder')
+        route = dict(id='castle', parts=[{}, {}], receipt=dict(gaps=[gap]))
+        prior = dict(links=[dict(reverse=False)])
+        row = dict(ladder={}, returnClimbs=[[{}, 'unregistered']])
+        with patch.object(pickups, '_ladder_descent', return_value=prior):
+            with self.assertRaisesRegex(ValueError, 'Unverified ladder descent'):
+                pickups._rebuild(route, row, {})
+            row['returnClimbs'][0][1] = next(iter(pickups._DESCENT_RETURNS))
+            route['receipt']['trigger'] = dict(wakeEdge=1)
+            with self.assertRaisesRegex(ValueError, 'Unverified ladder descent'):
+                pickups._rebuild(route, row, {})
+            route['receipt'].pop('trigger')
+            self.assertTrue(pickups._rebuild(route, row, {})['links'][0]['reverse'])
+            self.assertNotIn('returnClimb', gap)
+            self.assertFalse(prior['links'][0]['reverse'])
+
+    def test_rejects_old_or_unverified_boundary(self):
+        old = {'gap': {'boundary': {'record': {'row': 67}}}}
+        with self.assertRaisesRegex(ValueError, 'Changed coast survey'):
+            pickups._coast_return({'id': 'shore'}, {}, {'returnCoast': old})
+
     def test_drop_still_requires_both_short_approaches(self):
         faces = [[[x, y, 0], [x+2, y, 0], [x+2, y, 2], [x, y, 2]] for x, y in ((0, 4), (3, 0))]
         stances = [[1.95, 4, 1], [3.05, 0, 1]]

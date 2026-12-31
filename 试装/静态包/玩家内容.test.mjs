@@ -12,7 +12,49 @@ import {
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
   approvedApproaches, approvedPassages, checkTurns, checkBank, checkCategories, checkCoastalStops, checkConnections, checkPassageStep, checkGraces, checkNotices, checkPassageTrace, checkShadowPassages, checkTrace, withPassages,
   checkCeruleanDirection, checkZamorReturns,
+  checkWyndhamDirection,
 } from './玩家内容.mjs';
+
+test('Reject reversed or displaced Wyndham jumps / 威达姆的七处短跳均不得倒转或偏移', () => {
+  const id = 'grace-44d2d15772da0d';
+  const jumps = [
+    [[9886.8528, 789.2093, 13370.6721], [9887.9421, 788.0199, 13372.1874], -1.1894, '在威达姆废墟南侧向东北短跳约 1.9 米，落到低约 1.2 米的岩面。'],
+    [[9894.06, 790.6626, 13379.664], [9892.969, 791.8895, 13381.6129], 1.2269, '面向北偏西，跳到约 2.2 米外、高约 1.2 米的窄岩脊上。'],
+    [[9892.745, 791.8464, 13381.6129], [9890.6137, 792.0528, 13384.8176], 0.2064, '面向西北，跳到约 3.8 米外、高约 0.2 米的平石上。'],
+    [[9890.0322, 792.0383, 13384.8868], [9889.6755, 793.2184, 13386.5493], 1.1801, '面向北偏西，跳到约 1.7 米外、高约 1.2 米的石阶。'],
+    [[9889.9352, 793.2245, 13386.5195], [9889.8859, 793.8191, 13388.5491], 0.5946, '向北短跳约 2 米，落到高约 0.6 米的石面。'],
+    [[9890.033, 793.7562, 13388.4172], [9887.2709, 794.4462, 13386.3271], 0.69, '面向西南，跳到约 3.5 米外、高约 0.7 米的岩台。'],
+    [[9886.5027, 794.4081, 13386.0641], [9883.925, 794.2127, 13383.8156], -0.1954, '朝西南跳约 3.4 米，在低约 0.2 米的山道落地。'],
+  ];
+  for (const [i, [a, b, rise, detail]] of jumps.entries()) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0] + .2, b[1], b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, jumps[(i + 1) % jumps.length][3], a, b));
+  }
+});
+
+test('Preserve the separate Wyndham descent / 威达姆返程必须沿用单独核验的下山路线', () => {
+  const hill = 'grace_altus_plateau_main_erdtree_gazing_hill', river = 'grace_altus_plateau_mt_gelmir_seethewater_river';
+  const up = 'grace-44d2d15772da0d', down = 'grace-ebad5421952932';
+  const book = {
+    routes: {[up]: [hill, river, 500, 37], [down]: [river, hill, 501, 37]},
+    pairs: {[hill]: {[river]: up}, [river]: {[hill]: down}},
+    notices: {[up]: '上坡需下马，分七次跳过威达姆废墟南侧的岩脊。请站稳。尚未实走。'},
+    waypoints: {directions: []},
+  };
+  checkWyndhamDirection(book);
+  for (const change of [
+    b => b.pairs[river][hill] = up, b => b.routes[up][2] = 503,
+    b => b.waypoints.directions.push([hill, river]), b => delete b.notices[up],
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkWyndhamDirection(copy));
+  }
+});
 
 test('Verify all Zamor exits / 萨米尔废墟的二十处返程必须经过同一条已核准的小径', () => {
   const previous = {'walk-d2ba0562eed4c7': ['walk-dfc0b72abb3c9d']};

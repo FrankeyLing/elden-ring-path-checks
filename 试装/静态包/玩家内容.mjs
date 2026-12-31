@@ -1350,7 +1350,32 @@ export function checkZamorReturns({returnVia}) {
   return remaining;
 }
 
+const wyndhamSurvey = {
+  ...ceruleanSurvey, tool: '1.0.0-alpha.95', elevations: 2980,
+  directions: 223, approaches: 301, joins: 116, turns: 80,
+  complete: 'f70e51a4c4aa6148fbdfe049b6077861a8b6679ec1d0bb26a11b1acac02090f8',
+  restrictions: '2aab99e9d1a6126978e06824f6e6e093d8067c57bd712b4e2b5e8276dfaa7f94',
+  notices: [174, 'f09ecd1de0fc4b826fc75228bcd576ef225c26b9cfc6a3cac65ca0bc469dcad5'],
+  pickups: {
+    ...ceruleanSurvey.pickups,
+    sites: 3781, routes: 3719, shadow: 1264, detours: 1046,
+    preserved: 2120, rebuilt: 417, jumps: 95,
+    returnArenas: 167, returnCoast: 92, returnSteps: 37, returnClimbs: 390,
+    bindings: '62f8a4647c07841da4691e48030973f55cc866f963807ecf39fd8a87881e05eb',
+    evidence: '37e22f791472e1a29e1d92521d32fe3814db302a3006e97a445bd015b7d8ed85',
+  },
+  verify(book) {
+    // The Shaded Castle pickup returns by a nearby ladder without reversing the drop.
+    // 日荫城的取物点可以绕到附近的梯子返回，原来的落差只许下跳。
+    const {'walk-89730dcde5b326': ladder, ...returnVia} = book.restrictions.returnVia;
+    assert.deepEqual(ladder, ['walk-06744784a9a75b']);
+    ceruleanSurvey.verify({...book, restrictions: {...book.restrictions, returnVia}});
+    checkWyndhamDirection(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.97': wyndhamSurvey,
   '1.0.0-alpha.96': ceruleanSurvey,
   '1.0.0-alpha.95': prayerRoomSurvey,
   '1.0.0-alpha.94': liftReturnSurvey,
@@ -1951,7 +1976,20 @@ const haligtreeLift = 'grace-4b67dd93f95474';
 const toPrayerRoom = 'grace-1f9814d6a947cf';
 const toPromenade = 'grace-5c990878357744';
 const ceruleanWest = 'grace-521f408fd74104';
+const wyndhamAscent = 'grace-44d2d15772da0d';
 const movements = new Map([
+  [wyndhamAscent, {
+    floor: 'm60', continuousRelief: true, verifyGuide: checkWyndhamSteps,
+    steps: [
+      ['stone_steps', [10893, -11894, 15153], /东北.*1\.9 米.*低约 1\.2 米.*岩面/],
+      ['stone_steps', [-10910, 12269, 19489], /北偏西.*2\.2 米.*高约 1\.2 米.*窄岩脊/],
+      ['stone_steps', [-21313, 2064, 32047], /西北.*3\.8 米.*高约 0\.2 米.*平石/],
+      ['stone_steps', [-3567, 11801, 16625], /北偏西.*1\.7 米.*高约 1\.2 米.*石阶/],
+      ['stone_steps', [-493, 5946, 20296], /向北短跳约 2 米.*高约 0\.6 米.*石面/],
+      ['stone_steps', [-27621, 6900, -20901], /西南.*3\.5 米.*高约 0\.7 米.*岩台/],
+      ['stone_steps', [-25777, -1954, -22485], /西南.*3\.4 米.*低约 0\.2 米.*山道/],
+    ],
+  }],
   [ceruleanWest, {
     floor: 'm61', continuousRelief: true, verifyGuide: checkCeruleanSteps,
     steps: [
@@ -2953,6 +2991,38 @@ export function checkCeruleanDirection({routes, pairs, notices, waypoints}) {
   const {before, after} = back[0][4];
   assert.deepEqual([before.routeId, after.routeId], ['walk-3a769a51fd2194', 'walk-0cc7f332172e09']);
   for (const mark of [before, after]) assert.deepEqual([mark.part, mark.point, mark.join], [0, 15, true]);
+}
+
+// The surveyed descent follows its own ledges, separate from the seven uphill jumps.
+// 下坡另有核实过的落脚处，不可逆用上坡的七次跳跃。
+export function checkWyndhamDirection({routes, pairs, notices, waypoints}) {
+  const hill = 'grace_altus_plateau_main_erdtree_gazing_hill', descent = 'grace-ebad5421952932';
+  assert.deepEqual(routes[wyndhamAscent], [hill, river, 500, 37]);
+  assert.deepEqual(routes[descent], [river, hill, 501, 37]);
+  assert.equal(pairs[hill]?.[river], wyndhamAscent);
+  assert.equal(pairs[river]?.[hill], descent);
+  assert.match(notices[wyndhamAscent], /下马.*七次.*威达姆废墟.*站稳.*尚未实走/);
+  assert(!waypoints.directions.some(([a, b]) => a === hill && b === river));
+}
+
+export function checkWyndhamSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, wyndhamAscent);
+  const jumps = checkTransferSteps(walk, 500, 32, [7, 9, 11, 13, 15, 17, 19]);
+  assert.equal(guide.relief, 37, id);
+  assert.deepEqual(guide.steps.map(row => row.slice(0, 2)), [
+    [0, 0], [0, 13], [0, 24], [0, 49], [0, 73], [0, 78], [0, 87], [0, 90],
+    [1, 0], [1, 3], [2, 0], [2, 1], [3, 0], [3, 1], [4, 0], [4, 2], [5, 0], [5, 1], [6, 0], [6, 1],
+    [7, 0], [7, 12], [7, 20], [7, 27], [7, 31], [7, 40], [7, 45], [7, 49], [7, 75], [7, 85], [7, 90], [7, 110],
+  ], id);
+  for (const [i, row] of jumps.entries()) {
+    assert.equal(receipt.gaps[i].reason, 'stone_steps', id);
+    assert.deepEqual(receipt.gaps[i].footholds, [parts[i + 1].points[0]], id);
+    assert.match(row[4], movements.get(id).steps[i][2], id);
+  }
+  assert.match(guide.steps[8][4], /东北.*10 米.*召唤像西北侧/, id);
+  assert.match(guide.steps[16][4], /东南.*0\.2 米.*转身/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「沸滚河」', id);
 }
 
 export function checkCeruleanSteps(walk) {
@@ -4901,7 +4971,10 @@ export async function checkConnections(candidate, baseline, variants) {
     }
   }
   checkUniqueKeys([...covered, ...variants], candidate.entries.keys(), 'connection');
-  if (review) await verifyPickupProofs(candidate.pickups, baseline.entries, review);
+  if (review) {
+    const rules = review.returnArenas ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
+    await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
+  }
   survey?.verifyReturns?.(candidate.pickups);
   return covered.size;
 }

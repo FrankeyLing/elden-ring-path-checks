@@ -458,6 +458,57 @@ for (const id of [
 const charoCount = ledgeJumps.size;
 for (const id of addedLedges.keys()) ledgeJumps.add(id);
 
+// Only these individual approaches passed both sweeps at their measured landings.
+// 下列路线均按登记的起跳点和落脚点复验了两个方向的净空。
+const pairedLedges = new Map();
+for (const id of [
+  'walk-155370b65dfbe9', 'walk-4d848035485e3b', 'walk-5602674b74580f', 'walk-b33361452c8d3c',
+]) pairedLedges.set(id, {tile: 'm60_39_48_00',
+  from: [10117.9335, 454.5195, 12514.271], to: [10116.6446, 455.32, 12512.087],
+  detail: '在亮线尽头面向南偏西，对准前方高约 0.8 米的岩沿，向前跳约 2.5 米。'});
+for (const id of [
+  'walk-012dd8ffe94c6a', 'walk-0db123bdc2bf6b', 'walk-0fee80d5c819cd', 'walk-1020b8e0cea243',
+  'walk-13e6e1a9bf1b9a', 'walk-180848ef813216', 'walk-2557522c7ef447', 'walk-32f8145bb1b72a',
+  'walk-6f638a79c6f56d', 'walk-8ec83602d7e284', 'walk-8f06c3df96a7fc', 'walk-8ffadc0f9fda6a',
+  'walk-9407735b3a6485', 'walk-9bfd36ec45da3e', 'walk-9cc9f8b6fa3005', 'walk-bddfe9338fa499',
+  'walk-ccb327adbb18c6', 'walk-cd03f51b66f7c3', 'walk-ef1012b8afa922', 'walk-f6b01e8e8f3f68',
+  'walk-f9209bd8848880',
+]) pairedLedges.set(id, {tile: 'm61_48_38_00',
+  from: [12448.474, 48.8586, 9772.8495], to: [12450.543, 49.2273, 9771.3406],
+  detail: '在亮线尽头面向东南，对准前方高约 0.4 米的岩沿，向前跳约 2.6 米。'});
+for (const id of [
+  'walk-1521dd8e5f8c54', 'walk-46b4c3988827dc', 'walk-679c17550022fd', 'walk-7be8de3c228685',
+  'walk-8274f20c43d907', 'walk-91eaebbbef9fdb', 'walk-c8baf7d8d24395', 'walk-d088f4799cec7c',
+  'walk-d170c5a92103ca', 'walk-dfa98e3a6e997b',
+]) pairedLedges.set(id, {tile: 'm61_51_45_00',
+  from: [13174.7171, 320.6551, 11563.8817], to: [13177.239, 321.3226, 11563.37],
+  detail: '在亮线尽头面向东偏南，对准前方高约 0.7 米的岩沿，向前跳约 2.6 米。'});
+
+const earlierJumps = new Set([...ledgeJumps, ...pairedLedges.keys()]);
+for (const id of [
+  'walk-921ca94746d8d3', 'walk-afa6e91be95178',
+]) pairedLedges.set(id, {tile: 'm60_43_34_00',
+  from: [11208.2473, 60.8123, 8952.0619], to: [11206.973, 61.61, 8949.8438],
+  detail: '在亮线尽头面向南偏西，对准前方高约 0.8 米的岩沿，向前跳约 2.6 米。'});
+for (const id of [
+  'walk-8ab475105d1cdb', 'walk-cb5aceb0edb852',
+]) pairedLedges.set(id, {tile: 'm60_48_39_00',
+  from: [12524.498, 93.7425, 10155.4186], to: [12526.5094, 94.1718, 10156.943],
+  detail: '在亮线尽头面向东北，对准前方高约 0.4 米的岩沿，向前跳约 2.5 米。'});
+for (const id of [
+  'walk-46eee3f2f7d020', 'walk-e1a360e32428c7',
+]) pairedLedges.set(id, {tile: 'm60_48_39_00',
+  from: [12539.2702, 85.4405, 10100.585], to: [12538.3616, 86.0379, 10098.0862],
+  detail: '在亮线尽头面向南偏西，对准前方高约 0.6 米的岩沿，向前跳约 2.7 米。'});
+for (const id of [
+  'walk-53058c96413864',
+]) pairedLedges.set(id, {tile: 'm61_48_37_00',
+  from: [12387.614, 55.7849, 9605.7852], to: [12385.3531, 56.1278, 9606.966],
+  detail: '在亮线尽头面向西偏北，对准前方高约 0.3 米的岩沿，向前跳约 2.6 米。'});
+
+const outboundCount = ledgeJumps.size;
+for (const id of pairedLedges.keys()) ledgeJumps.add(id);
+
 export function bindDetours(preserved, pickups, count) {
   const older = count === detours.size + adjoining.size;
   const approved = older ? adjoining : chains;
@@ -465,8 +516,12 @@ export function bindDetours(preserved, pickups, count) {
   const ledgeCount = count - detours.size - chains.size;
   if (ledgeCount === ledgeJumps.size) {
     for (const id of ledgeJumps) roster.add(id);
+  } else if (ledgeCount === earlierJumps.size) {
+    for (const id of earlierJumps) roster.add(id);
+  } else if (ledgeCount === outboundCount) {
+    for (const id of ledgeJumps) if (!pairedLedges.has(id)) roster.add(id);
   } else if (ledgeCount === charoCount || ledgeCount === charoCount + plateauLedges.size) {
-    for (const id of ledgeJumps) if (!addedLedges.has(id)) roster.add(id);
+    for (const id of ledgeJumps) if (!addedLedges.has(id) && !pairedLedges.has(id)) roster.add(id);
     if (ledgeCount > charoCount) for (const id of plateauLedges) roster.add(id);
   }
   assert.equal(count, roster.size, 'detour count');
@@ -478,13 +533,77 @@ export function bindDetours(preserved, pickups, count) {
   }
 }
 
-export function checkDetourProof(id, proof, previous) {
+// Two surveyed steps can share an origin. Check both stances by walk ID.
+// 同一处赐福可能通向两处跨步点，每条路线都须核对各自的起落站位。
+const steps = new Map();
+for (const [origin, floor, rise, from, to, ids] of [
+  ['grace_liurnia_of_the_lakes_main_academy_crystal_cave', 'm31_06_00_00', -0.7563,
+    [112.7105, 218.2223, 36.4316], [112.8728, 217.466, 37.8748], [
+      'walk-001def3578e833', 'walk-004b0d6c5632bb', 'walk-0d789aeb3cebe4', 'walk-17d7ff5dea573d',
+      'walk-1c57b0d72f1067', 'walk-2d3990e8649cee', 'walk-3796f1c3d2279b', 'walk-3a5f66d8b2e36b',
+      'walk-3ec51da314cf1e', 'walk-4abd4fb5455da9', 'walk-4c4cfefa25ae4a', 'walk-5389d2afe5a054',
+      'walk-585c601e69a4bc', 'walk-7b80d120e83e7f', 'walk-7bb4d0b8698347', 'walk-7ebae2cae245d4',
+      'walk-891f6911003295', 'walk-9f05dd68c389e6', 'walk-b1842ec2dff518', 'walk-bc469e32b26127',
+      'walk-c880b3edd89cd9', 'walk-c9fafb29168722', 'walk-d31febd6264b2d', 'walk-da49157ba0e6d0',
+      'walk-e1c319af36358f', 'walk-e9022c0de141d0', 'walk-ea96a74999385b',
+    ]],
+  ['grace_scadu_altus_abyssal_woods_church_ruins', 'm61', -0.6085,
+    [13442.1418, -522.0689, 10628.1537], [13443.9703, -522.6774, 10628.2348], [
+      'walk-1a49fdaac8e354', 'walk-7ca282c6ef7a32',
+    ]],
+  ['grace_land_of_the_tower_rauh_base_temple_town_ruins', 'm61', -0.795,
+    [11939.0992, 309.1388, 11754.0604], [11938.7645, 308.3438, 11755.5802], [
+      'walk-1ab10a21b5ae17', 'walk-e1ddc1aa4e8ede',
+    ]],
+  ['grace_altus_plateau_main_bower_of_bounty', 'm60', -0.3405,
+    [10479.4039, 768.4735, 13619.5981], [10478.764, 768.133, 13618.0025], [
+      'walk-1cda2ba87b1075', 'walk-22b1b7caca60c5', 'walk-28deda0db8f9c0', 'walk-8e4c4e2768bee3',
+    ]],
+  ['grace_land_of_the_tower_rauh_base_temple_town_ruins', 'm61', -0.8186,
+    [11745.5016, 298.2244, 11891.0882], [11744.2276, 297.4058, 11891.7809], [
+      'walk-4c9abe26d63176', 'walk-910411d081f201',
+    ]],
+]) {
+  for (const id of ids) steps.set(id, {origin, floor, rise, from, to});
+}
+
+export function bindReturnSteps(preserved, pickups, count) {
+  assert.equal(count, steps.size, 'short step count');
+  for (const [id, {origin}] of steps) {
+    const item = pickups.get(id);
+    assert.equal(item?.origin, origin, id);
+    assert(!item.aligned && !item.rerouted, id);
+    if (!item.detour) assert(preserved.delete(id), id);
+    item.returnStep = true;
+  }
+}
+
+function checkStep(id, proof) {
+  const {rise, floor} = steps.get(id);
+  assert(proof.parts.every(part => part.floor === floor && part.reverse), id);
+  assert.deepEqual(proof.links, [{kind: 'native_transfer', rise, forward: true, reverse: true, meters: 0}], id);
+}
+
+export function checkStepLanding(walk, source, proof) {
+  const id = walk.id;
+  checkStep(id, proof);
+  const {origin, from, to} = steps.get(id);
+  assert.equal(origin, source.origin, id);
+  assert(source.receipt.gaps.every(gap => gap.reason === 'native_transfer'), id);
+  assert.equal(walk.parts.length, 2, id);
+  assert.deepEqual(walk.parts[0].points.at(-1), from, id);
+  assert.deepEqual(walk.parts[1].points[0], to, id);
+  assert(Math.abs(from[1] - to[1]) <= 1 && Math.hypot(...to.map((n, j) => n - from[j])) <= 2.5, id);
+  assert.match(walk.receipt.gaps[0].detail, /^面向[东南西北]{1,2}，看准下方平台，向前跨到亮线的起点。$/, id);
+}
+
+export function checkDetourProof(id, proof, previous, returnStep = false) {
   assert(detours.has(id) || chains.has(id) || ledgeJumps.has(id), id);
   if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], chains.get(id), id);
   if (ledgeJumps.has(id)) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
-    assert.equal(previous.links[0].reverse, false, id);
-    assert.equal(proof.links[0].reverse, false, id);
+    assert.equal(previous.links[0].reverse, pairedLedges.has(id), id);
+    assert.equal(proof.links[0].reverse, pairedLedges.has(id), id);
   }
   const floor = previous.parts[0].floor;
   for (const record of [previous, proof]) {
@@ -505,10 +624,17 @@ export function checkDetourProof(id, proof, previous) {
     const anchor = previous.parts.at(end).anchors.at(end);
     assert(anchor && anchor === proof.parts.at(end).anchors.at(end), id);
   }
-  assert.equal(proof.links.every(link => link.reverse), previous.links.every(link => link.reverse), id);
+  if (returnStep) {
+    assert(steps.has(id) && detours.has(id), id);
+    assert(previous.links.some(link => !link.reverse), id);
+    checkStep(id, proof);
+  } else {
+    assert.equal(proof.links.every(link => link.reverse), previous.links.every(link => link.reverse), id);
+  }
 }
 
-export function checkDetour(walk, source, {origin, proof, meters}) {
+export function checkDetour(walk, source, {origin, proof, meters, returnStep}) {
+  if (returnStep) checkStepLanding(walk, source, proof);
   const {id, guide, receipt, parts} = walk;
   assert((detours.has(id) || chains.has(id) || ledgeJumps.has(id)) && id === source.id && id === proof.routeId, id);
   if (chains.has(id)) {
@@ -540,16 +666,19 @@ export function checkDetour(walk, source, {origin, proof, meters}) {
     assert(Math.abs(link.rise - rise) < .0001, id);
     if (leap) {
       assert.equal(source.receipt.gaps.length, 1, id);
-      assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, 52], id);
-      const landing = addedLedges.get(id);
-      assert.equal(link.reverse, false, id);
+      const paired = pairedLedges.has(id);
+      assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, paired ? 20 : 52], id);
+      const landing = pairedLedges.get(id) ?? addedLedges.get(id);
+      assert.equal(link.reverse, paired, id);
+      if (paired) assert(rise > 0 && rise <= 1 && Math.hypot(dx, dz) > 2.5 && Math.hypot(dx, dz) <= 3, id);
       assert.deepEqual(parts[i + 1].points[0], gap.footholds[0], id);
       if (landing) {
         assert.equal(source.receipt.gaps[0].transition.map, landing.tile, id);
         assert.deepEqual(start, landing.from, id);
         assert.deepEqual(gap.footholds, [landing.to], id);
         assert.equal(gap.detail, landing.detail, id);
-        assert.equal(cues[i][5], '路线只核实了向下跳的走法。落地后沿亮线走。', id);
+        assert.equal(cues[i][5], paired ? '站稳后沿岩台上的亮线继续走。返程时可以从同一处跳回下方。'
+          : '路线只核实了向下跳的走法。落地后沿亮线走。', id);
       } else {
         assert.equal(source.receipt.gaps[0].transition.map, 'm61_48_39_00', id);
         assert.deepEqual(start, [12307.264, 122.8664, 10095.815], id);

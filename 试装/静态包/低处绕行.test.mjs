@@ -42,3 +42,16 @@ test('the intermediate landing needs matching instructions, distance and a safe 
     assert.throws(() => read(copy));
   }
 });
+
+test('paired jumps preserve the two original directions and reject a different pickup', () => {
+  const routeId = 'walk-155370b65dfbe9';
+  const start = {...prior, routeId, links: [{...link, rise: 1.07, reverse: true}]};
+  const revised = {...start, links: [{...link, kind: 'stone_steps', rise: .8005, reverse: true}]};
+  checkDetourProof(routeId, revised, start);
+  const outbound = record => ({...record, links: [{...record.links[0], reverse: false}]});
+  assert.throws(() => checkDetourProof(routeId, outbound(revised), start));
+  assert.throws(() => checkDetourProof(routeId, revised, outbound(start)));
+  assert.throws(() => checkDetourProof(routeId, start, start));
+  const other = 'walk-00000000000000';
+  assert.throws(() => checkDetourProof(other, {...revised, routeId: other}, {...start, routeId: other}));
+});
