@@ -4,6 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
+import {bindArcades, checkArcadeProof} from './关卡拱廊.mjs';
 import {bindMeasuredFloors, checkFloorProof} from './实测站位.mjs';
 import {bindBranches, checkBranchProof} from './城墙取物.mjs';
 import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
@@ -98,6 +99,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
     }
     bindIntermediateReturns(pickups, review);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
+    if (review.arcades) bindArcades(preserved, pickups, review.arcades);
     if (review.measuredFloors) bindMeasuredFloors(preserved, pickups, review.measuredFloors);
     if (review.liftStops) bindLiftStops(preserved, pickups, review.liftStops);
     if (review.returnSeams) {
@@ -409,6 +411,7 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup && battlePassages.has(id)) return checkBattlePassage(id, proof, previous, pickup);
   if (pickup?.origin === 'grace_belurat_tower_settlement' && previous.links[1]?.kind === 'switch_door')
     return checkWell(id, proof, previous, pickup);
+  if (pickup?.arcade) return checkArcadeProof(id, proof, previous);
   if (pickup?.measuredFloor) return checkFloorProof(id, proof, previous);
   if (pickup?.stairDescent) return checkStairProof(id, proof, previous, pickup);
   if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
@@ -714,6 +717,13 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     assert.equal(group.keys.length, 105);
     assert.equal(await hash(group), 'bf901d742a31751e18a2a90bed5e61acb76b0c6156580b12f4d53cdbc4024f16');
     for (const key of group.keys) checkReversible(key);
+  }
+  if (review.arcades) {
+    const group = restrictions.sharedPaths.grace_church_of_plague;
+    assert.equal(group.keys.length, 196);
+    assert.equal(await hash(group), '50aa489576842443bc35032af0b4a55a41e5e8ab27564e282ce27a7f0b6a5ed8');
+    for (const key of group.keys) checkReversible(key);
+    for (const [key, pickup] of pickups) if (pickup.arcade) assert(group.keys.includes(key), key);
   }
   function checkReversible(key) {
     assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia[key] && !restrictions.returns[key], key);

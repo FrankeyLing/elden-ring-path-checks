@@ -172,3 +172,22 @@ test('Stormhill requires all three pairs of jumps and their original landings', 
     assert.throws(() => verify(next, previous));
   }
 });
+
+test('通柱坡中段的两级下落不能原路折返', () => {
+  const routeId = 'walk-02674a3707452e';
+  const floor = (a, b) => ({...part(a, b), floor: 'm61'});
+  const prior = {routeId, canDepart: true, parts: [floor('A', 'B'), floor('C', 'D')],
+    links: [{...link, rise: -3.4854, reverse: true}]};
+  const next = {...prior, parts: [floor('A', 'da7fecd9824c1e3907b59469'), floor('6be2168e79d7084c17d9acfc', 'f4684c0b6f1a8867a4fd23e5'), floor('6461393528bf81b90ee1f26f', 'D')],
+    links: [{...link, rise: -3.8554}, {...link, rise: -1.8122}]};
+  checkDetourProof(routeId, next, prior);
+  for (const change of [
+    p => p.links.reverse(), p => p.links[1].reverse = true, p => p.parts[1].anchors.reverse(),
+    p => p.links[0].rise += .01, p => p.parts[2].anchors[1] = 'X',
+  ]) {
+    const altered = structuredClone(next);
+    change(altered);
+    assert.throws(() => checkDetourProof(routeId, altered, prior));
+  }
+  assert.throws(() => checkDetourProof(routeId, next, prior, {returnStep: true}));
+});

@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.build_route_packs import assemble, iter_walks
+from scripts import pickup_arcade
 from scripts.snapshot_reader import content_digest
 from scripts.walk_restrictions import WalkRestrictions, WalkReview
 
@@ -213,6 +214,23 @@ class ReviewInput(unittest.TestCase):
 
 
 class Restrictions(unittest.TestCase):
+    def test_arcade_keeps_seals_on_both_approaches(self):
+        key = "walk-0c7d5a180ac0c5"
+        tiles = ("49_38", "50_38", "50_39")
+        route = {"id": key, "receipt": {"map": "m60_50_38_00"},
+                 "parts": [{"arcade": pickup_arcade._ARCHIVE, "points": north()["points"]}],
+                 "sources": {f"m60_{tile}_00.json.gz": "sample" for tile in tiles}}
+        rules = collector()
+        for flag, tile in enumerate(tiles, start=1):
+            mesh = f"n60_{tile}_00_{tile.replace('_', '')}00.hkx"
+            rules.review.seals[mesh] = [rules.review.seals[COURT][0]._replace(flag=flag)]
+        rules.collect(route)
+        self.assertEqual(rules.export()["gates"][key], ["flag:1", "flag:2", "flag:3"])
+        route["sources"].pop("m60_49_38_00.json.gz")
+        with self.assertRaisesRegex(ValueError, "Invalid arcade walk"):
+            collector().collect(route)
+
+
     def test_bridge_encounter_binds_only_the_surveyed_span(self):
         route = {"id": "walk-bridge", "receipt": {}, "parts": [
             north(GARDEN), part(GARDEN, [0, 1, 2], [0, 1, 3], [0, 1, 4], [0, 1, 5])]}

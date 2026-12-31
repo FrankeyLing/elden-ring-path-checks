@@ -18,6 +18,8 @@
 
 留水洞窟的 53 条取物路线中有 26 条经过同一处岩台，另有 19 条需要助跑跳过裂缝。检查器会逐点核对助跑位置、起跳点和落地位置，并验证其中 6 处蝙蝠伏击区的触发条件、站位和提示。移送罪人之路的 105 条取物路线中有 4 条经过断崖西侧的平岩。检查器会核对平岩两侧的跳跃方向，并逐条检查这两组路线的返程许可。
 
+从腐败病教堂出发的 14 条取物路线会经过瑟利亚关卡的上层拱廊。检查器会比对两侧原有的地形点和路口编号，核对拱廊的 22 个测点，确认中间 20 个测点都没有登记为路口。检查器还会沿三维折线重算距离，并核对两侧坡道上的往返指引。
+
 祖灵森林的八条取物路线共用一处石梁。检查器会逐条比对上下两侧的地形、落脚点和跳跃方向，并核对中间石梁的位置。若路线省略了中间的落脚点，返程就会变成一次越过整段高差的跳跃，检查器会拒绝这条路线。
 
 幽影亚坛（西方）的 75 条取物路线涉及 41 个位置。检查器会按地形记录逐一核对九条踏石路线，并检查其余 66 条路线在何处转向踏石。若同一地点的两份地形记录混用了对方的落脚点，检查就会失败。
@@ -91,6 +93,10 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 The Storehouse descent uses the outer gallery. The check pins the turn around the low obstacle, the jump bearing, the rightward correction in midair and the landing on the curved third-floor gallery. The lever still controls the climb, the passage to the Dark Chamber Entrance and the Pearldrake Talisman +3 pickup.
 
 从保藏库四楼下到一楼时，玩家可以绕行外廊。检查器会核对绕过矮障碍时的转弯位置、起跳方向、空中向右转的提示和三楼弧形回廊上的落点。上楼、前往暗室门前和领取珍珠龙徽护符＋３时，检查器都会核对升降机关的状态。
+
+The walk from the Nameless Eternal City to Across the Roots turns north at the overlap of two southern roots. The check verifies the intermediate foothold, the bearings of both jumps and the direction of the mounted return.
+
+从无名永恒之城前往树根前路时，玩家要在南侧两条粗根交叠处转向正北。检查器会核对这里的落脚点、两次跳跃的方向和返程骑马的方向。
 
 
 检查器会按经过各段的顺序核对直达指引的通行条件，并将重复条件合并。例如，从驱暗地下墓地经荒废墓地前往林中兽径时，直达指引必须保留单向落差、击败约里、解除南门雾墙和林内禁骑的提示。返回荒废墓地的指引不能带玩家逆行穿过驱暗地下墓地。检查器也会核对蝎河地下墓地出洞时的乘梯方向，以及海岸洞窟两条返程中连续两跳的落脚点。

@@ -1053,6 +1053,169 @@ function checkRunway({id, origin, guide, parts, receipt}, source, cue, runway) {
   assert.deepEqual(guide.steps.at(-1), [1, parts[1].points.length - 1, ...source.guide.steps.at(-1).slice(2)], id);
 }
 
+// A preview can carry two active flags. Only the measured descents below enter the walk graph.
+// 预览可能有两个启用标记。路网只采用下列已核对的单向下落。
+const nativeDrops = new Map();
+for (const [[origin, tile, edge, opposite, priorRise], steps, ids] of [
+  [
+    ['grace_gravesite_plain_main_pillar_path_waypoint', 'm61_48_41_00', 101384, 101389, -3.4854],
+    [
+      [-3.8554, 'da7fecd9824c1e3907b59469', '6be2168e79d7084c17d9acfc', [12310.8265, 400.5153, 10650.0544], [12309.8887, 396.6599, 10651.2476]],
+      [-1.8122, 'f4684c0b6f1a8867a4fd23e5', '6461393528bf81b90ee1f26f', [12309.4446, 396.407, 10650.9474], [12307.9912, 394.5948, 10651.2919]],
+    ],
+    [
+      'walk-02674a3707452e', 'walk-0558069af12fe3', 'walk-067e01eea12b44',
+      'walk-325b23e90a118f', 'walk-3d4711533781e8', 'walk-48172bf0014ffd',
+      'walk-77f8d76a294963', 'walk-7a418f7d00a7cd', 'walk-7ad1ded971af30',
+      'walk-9ff96650ced7fc', 'walk-a455190b21bfd9', 'walk-a9a0591a5c5d68',
+      'walk-b6c94de668805e', 'walk-bab49c96d0c655', 'walk-c7385ce4b9ef6c',
+      'walk-d533ca39da38b4', 'walk-f30633f9f3997b',
+    ],
+  ],
+  [
+    ['grace_liurnia_of_the_lakes_bellum_highway_east_raya_lucaria_gate', 'm60_36_48_00', 70535, 69091, -1.5687],
+    [
+      [-3.792, 'bc12c89dd96d7578a5c931ee', '51d8c451ce72846d0499e89f', [9403.5536, 310.3043, 12292.8815], [9402.4152, 306.5123, 12291.8961]],
+    ],
+    [
+      'walk-1218eb5e134e93',
+    ],
+  ],
+  [
+    ['grace_liurnia_of_the_lakes_main_church_of_vows', 'm60_37_47_00', 57102, 51922, -2.1465],
+    [
+      [-2.5698, '67204453061b1f848ba2a6c9', 'd9f092313717a68fcc8e8234', [9725.4331, 369.6013, 12109.0506], [9726.7102, 367.0315, 12110.4554]],
+    ],
+    [
+      'walk-1335232dedf378', 'walk-141fd2e711ad9a', 'walk-388b788210c4ff',
+      'walk-4dc02d94a27170', 'walk-56f3cbb188d494', 'walk-5bf8ee25f8232a',
+      'walk-5d38fbd4750716', 'walk-71c9e6641212fc', 'walk-728ea61ff5c94f',
+      'walk-8d795220c19a24', 'walk-8e0515fe36c4db', 'walk-b7a028b696829b',
+      'walk-c15064ee5e66a7', 'walk-c162a3b1219ec7', 'walk-c2181397e7066c',
+      'walk-cf83d5a46037f5', 'walk-fbe4e9a29eb661',
+    ],
+  ],
+  [
+    ['grace_liurnia_of_the_lakes_main_mausoleum_compound', 'm60_37_47_00', 55382, 56580, -2.4308],
+    [
+      [-2.1369, 'e0459a1f07e21c9a385055fa', '52ab2ec34ff4222525161295', [9572.6834, 390.6379, 12214.453], [9573.727, 388.501, 12214.2816]],
+    ],
+    [
+      'walk-203cdbd67cbcd4', 'walk-6daaebb4699078', 'walk-715688a3095dc1',
+      'walk-a67a54246d571c',
+    ],
+  ],
+  [
+    ['grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite', 'm60_37_54_00', 58900, 65155, -1.3023],
+    [
+      [-1.0929, '3b06e289b1f774dd25d795d5', 'a1ba20c76ec5e69824c2df9f', [9577.0873, 1016.2159, 14008.3169], [9578.2209, 1015.123, 14009.0855]],
+    ],
+    [
+      'walk-3ce8e6c76967c0', 'walk-4935586baad5fd', 'walk-66a98ac06f08d4',
+      'walk-f25778ef88fd55',
+    ],
+  ],
+  [
+    ['grace_gravesite_plain_main_ellac_river_downstream', 'm61_47_41_00', 96537, 96545, -3.0505],
+    [
+      [-3.2515, '29b0bf59c6b9eafcfa49c9ae', '40208530227e2e1d1ed2b538', [12208.9161, 96.0555, 10588.8441], [12209.4834, 92.804, 10587.5244]],
+    ],
+    [
+      'walk-43f054016a1565', 'walk-600066af4d61e6',
+    ],
+  ],
+  [
+    ['grace_altus_plateau_main_abandoned_coffin', 'm60_36_51_00', 26962, 26961, -2.074],
+    [
+      [-3.4218, 'eebe591cb39e71ca3d52c15f', '02e36a1f1a3fdd99c9aec0e2', [9307.0847, 655.9185, 13233.7632], [9305.7383, 652.4967, 13232.289]],
+    ],
+    [
+      'walk-51c5069e3eb3b9',
+    ],
+  ],
+  [
+    ['grace_gravesite_plain_foot_of_the_jagged_peak_grand_altar_of_dragon_communion', 'm61_49_39_00', 79967, 79966, -1.7348],
+    [
+      [-3.1096, '2188590555aaccebaa065b0b', '1340c97b768b5dbdfbf06c0b', [12642.3819, 79.2811, 9996.4862], [12642.6153, 76.1715, 9994.7376]],
+    ],
+    [
+      'walk-5e03acc464ab08', 'walk-c8a30207c1e382',
+    ],
+  ],
+  [
+    ['grace_limgrave_main_summonwater_village_outskirts', 'm60_44_38_00', 58741, 58745, -2.5543],
+    [
+      [-2.3887, 'c8eaea6d2bf2489f4c7672cc', '5eb26732058ca1cb3ac22313', [11358.1359, 115.0582, 9943.9726], [11359.7494, 112.6695, 9944.4764]],
+    ],
+    [
+      'walk-6f1f8395562374',
+    ],
+  ],
+  [
+    ['grace_limgrave_main_agheel_lake_south', 'm60_44_35_00', 59903, 61058, -2.1679],
+    [
+      [-2.9085, 'd4b5ca3c973758078e6e355d', '231ab43c896656165b3d04ad', [11426.5498, 103.7374, 9031.9944], [11428.3854, 100.8289, 9032.3603]],
+    ],
+    [
+      'walk-80aee96afaf54d',
+    ],
+  ],
+  [
+    ['grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite', 'm60_37_54_00', 58900, 65155, -1.3023],
+    [
+      [-1.4141, '610a67f5a4962c79792da99e', '20868369ab889c0b5dffd990', [9577.2805, 1016.6529, 14007.632], [9577.333, 1015.2388, 14005.8658]],
+    ],
+    [
+      'walk-91a98307181220', 'walk-fb47459fe23523',
+    ],
+  ],
+  [
+    ['grace_scadu_altus_main_recluses_river_downstream', 'm61_50_45_00', 67724, 67727, -1.6304],
+    [
+      [-1.4022, '2da27a5bd3bb0ecb63a50a61', '33bb85499cacc15da5f303a0', [13028.1224, 239.4243, 11538.9181], [13026.7881, 238.0221, 11539.1886]],
+      [-1.3491, '4e1457518ec4e5fa407d9e08', '7d6b1dc9694bde0a64b441a2', [13026.6388, 237.9321, 11539.7891], [13025.6222, 236.583, 11540.8405]],
+    ],
+    [
+      'walk-b0991c63aa1a7c', 'walk-b1d3407849eba6',
+    ],
+  ],
+  [
+    ['grace_liurnia_of_the_lakes_main_converted_tower', 'm60_34_43_00', 39658, 39665, -3.0033],
+    [
+      [-3.1053, '5a231225f2fa6328827cab2b', 'b719a2a299888bfd38a41a29', [8752.309, 268.966, 11067.7621], [8753.3684, 265.8607, 11068.3822]],
+    ],
+    [
+      'walk-bc91cdeb994580',
+    ],
+  ],
+  [
+    ['grace_limgrave_stormhill_limgrave_tower_bridge', 'm34_10_00_00', 103060, 98418, -1.0787],
+    [
+      [-3.3175, 'b30bfcdbea4050db4f08b5e0', '4c7f07bf95be0668a75655b3', [161.7017, 41.1567, 209.9612], [159.9907, 37.8392, 209.1106]],
+    ],
+    [
+      'walk-ece02919787b9f',
+    ],
+  ],
+]) {
+  const landings = steps.map(([rise, from, to, upper, lower]) => ({rise, from, to, upper, lower}));
+  for (const id of ids) {
+    assert(!nativeDrops.has(id), id);
+    nativeDrops.set(id, {origin, tile, edge, opposite, priorRise, landings});
+  }
+}
+
+function checkNativeDrop(id, proof, previous, {tile, priorRise, landings}) {
+  const link = (rise, reverse) => ({kind: 'native_transfer', rise, forward: true, reverse, meters: 0});
+  assert.deepEqual(previous.links, [link(priorRise, true)], id);
+  assert.deepEqual(proof.links, landings.map(({rise}) => link(rise, false)), id);
+  const floor = /^m6[01]_/.test(tile) ? tile.slice(0, 3) : tile;
+  assert(proof.parts.every(part => part.floor === floor), id);
+  for (const [i, {from, to}] of landings.entries()) {
+    assert.deepEqual([proof.parts[i].anchors.at(-1), proof.parts[i + 1].anchors[0]], [from, to], id);
+  }
+}
+
 function isLedge(id) {
   return runwayById.has(id) || westBypasses.has(id) || stoneClimbs.has(id) || ledgeJumps.has(id) || descents.has(id) || measuredDescents.has(id);
 }
@@ -1062,16 +1225,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
   const approved = older ? adjoining : chains;
   const roster = count === detours.size ? detours : new Set([...detours, ...approved.keys()]);
   const latest = detours.size + chains.size + ledgeJumps.size + descents.size + measuredDescents.size;
-  const west = count === latest + sluices.size + stoneClimbs.size + westBypasses.size;
-  if (west) {
-    for (const id of westBypasses.keys()) roster.add(id);
-    count -= westBypasses.size;
-  }
-  const climbs = count === latest + sluices.size + stoneClimbs.size;
-  if (climbs) for (const id of stoneClimbs.keys()) roster.add(id);
-  const forge = climbs || count === latest + sluices.size;
-  if (forge) for (const id of sluices.keys()) roster.add(id);
-  const ledgeCount = count - detours.size - chains.size - (forge ? sluices.size : 0) - (climbs ? stoneClimbs.size : 0);
+  const ledgeCount = Math.min(count, latest) - detours.size - chains.size;
   if (ledgeCount === ledgeJumps.size + descents.size + measuredDescents.size) {
     for (const id of [...ledgeJumps, ...descents.keys(), ...measuredDescents.keys()]) roster.add(id);
   } else if (ledgeCount === ledgeJumps.size + descents.size + originalDescents.size) {
@@ -1088,7 +1242,17 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
     for (const id of ledgeJumps) if (!addedLedges.has(id) && !pairedLedges.has(id)) roster.add(id);
     if (ledgeCount > charoCount) for (const id of plateauLedges) roster.add(id);
   }
-  assert.equal(count + (west ? westBypasses.size : 0), roster.size, 'detour count');
+  // Each release adds whole surveys. Reject a partial group and any reused route before binding pickups.
+  // 每批测量必须整批登记。绑定取物点前，先排除批内缺漏和跨批重复。
+  for (const survey of [sluices, stoneClimbs, westBypasses, nativeDrops]) {
+    if (roster.size >= count || roster.size < latest) break;
+    assert(roster.size + survey.size <= count, 'partial detour survey');
+    for (const id of survey.keys()) {
+      assert(!roster.has(id), id);
+      roster.add(id);
+    }
+  }
+  assert.equal(roster.size, count, 'detour count');
   if (slopes) {
     assert.equal(slopes, caveSlopes.size);
     for (const id of caveSlopes) {
@@ -1101,6 +1265,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
     const item = pickups.get(id);
     assert(!item.aligned && !item.rerouted, id);
     if (sluices.has(id)) assert.equal(item.origin, sluiceOrigin, id);
+    if (nativeDrops.has(id)) assert.equal(item.origin, nativeDrops.get(id).origin, id);
     item.detour = true;
   }
 }
@@ -1210,7 +1375,12 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
       landing.anchors, id);
   }
   const forge = sluices.has(id);
-  assert(detours.has(id) || chains.has(id) || isLedge(id) || forge, id);
+  const drop = nativeDrops.get(id);
+  assert(detours.has(id) || chains.has(id) || isLedge(id) || forge || drop, id);
+  if (drop) {
+    assert(!returnStep && !rampReturn && !caveSlope && !jumpReturn, id);
+    checkNativeDrop(id, proof, previous, drop);
+  }
   if (forge) {
     assert(!returnStep && !caveSlope, id);
     checkSluiceProof(id, proof, previous);
@@ -1258,7 +1428,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     checkStep(id, proof);
   } else {
     assert.equal(proof.links.every(link => link.reverse), rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
-      (!descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
+      (!drop && !descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
 
@@ -1272,7 +1442,20 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   }
   const {id, guide, receipt, parts} = walk;
   const forge = sluices.has(id);
-  assert((detours.has(id) || chains.has(id) || isLedge(id) || forge) && id === source.id && id === proof.routeId, id);
+  const drop = nativeDrops.get(id);
+  assert((detours.has(id) || chains.has(id) || isLedge(id) || forge || drop) && id === source.id && id === proof.routeId, id);
+  if (drop) {
+    assert.equal(drop.origin, origin, id);
+    assert.equal(source.receipt.gaps.length, 1, id);
+    const {map, edge, opposite, flags} = source.receipt.gaps[0].transition;
+    assert.deepEqual([map, edge, opposite, flags], [drop.tile, drop.edge, drop.opposite, [20, 20]], id);
+    assert.equal(receipt.gaps.length, drop.landings.length, id);
+    for (const [i, {upper, lower}] of drop.landings.entries()) {
+      assert.equal(proof.links[i].reverse, false, id);
+      assert.deepEqual(parts[i].points.at(-1), upper, id);
+      assert.deepEqual(parts[i + 1].points[0], lower, id);
+    }
+  }
   if (chains.has(id)) {
     assert.deepEqual([source.receipt.gaps.length, receipt.gaps.length], stepCount(id, returnStep), id);
     assert.deepEqual([source.parts.length, parts.length], stepCount(id, returnStep).map(n => n + 1), id);

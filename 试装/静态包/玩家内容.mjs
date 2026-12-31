@@ -15,6 +15,7 @@ import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
+import {checkArcade} from './关卡拱廊.mjs';
 import {checkMeasuredFloor} from './实测站位.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange, checkStopTrace, checkStairTrace} from './取物步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs';
@@ -1618,19 +1619,36 @@ const gallerySurvey = {
   },
 };
 
+const ridgeSurvey = {
+  ...gallerySurvey, tool: '1.0.0-alpha.111',
+  restrictions: '25321e2c15439a0b32a77fe81cea314c7bf320e524916a871df963dc4b21d38d',
+  pickups: {
+    // Four Road of Iniquity drops now use a return via a rock shelf.
+    // 移送罪人之路的四条下落路线已改为经平岩往返，按绕行核验。
+    ...gallerySurvey.pickups, sites: 5166, routes: 4988, rebuilt: 415, jumps: 91, detours: 1363,
+    rampReturns: 28, stormhillReturns: 46, caveRunways: 19, roadReturns: 4,
+    bindings: 'd9c48f4d42e6bddbd3be7690d71eaf6b6370ec7fd5a4bbe42d4e1c22a2fb3c66',
+    evidence: '1ae8dc9dd98e3f1c812c38334b0178768e56caa2eee63a9a6ff2d7faa740b5bf',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.113': {
-    ...gallerySurvey, tool: '1.0.0-alpha.111',
-    restrictions: '25321e2c15439a0b32a77fe81cea314c7bf320e524916a871df963dc4b21d38d',
+  '1.0.0-alpha.114': {
+    ...ridgeSurvey, tool: '1.0.0-alpha.112', elevations: 2995,
+    directions: 213, approaches: 281, joins: 107,
+    notices: [189, '800d5ffcfe05e0060827e4641c31f5120aac2ddf42912b7e820b660f0a5142c0'],
+    complete: '41bd888cbab77e107c690e686f0fa9c1bc5cfa349884fbe86b492d26e0b9d393',
+    restrictions: '251c71b6a594d6ab63bbb8ee8eb34077dc8c6cc1d7b1f128050b5edee95e2e7a',
     pickups: {
-      // Four Road of Iniquity drops now use a return via a rock shelf.
-      // 移送罪人之路的四条下落路线已改为经平岩往返，按绕行核验。
-      ...gallerySurvey.pickups, sites: 5166, routes: 4988, rebuilt: 415, jumps: 91, detours: 1363,
-      rampReturns: 28, stormhillReturns: 46, caveRunways: 19, roadReturns: 4,
-      bindings: 'd9c48f4d42e6bddbd3be7690d71eaf6b6370ec7fd5a4bbe42d4e1c22a2fb3c66',
-      evidence: '1ae8dc9dd98e3f1c812c38334b0178768e56caa2eee63a9a6ff2d7faa740b5bf',
+      ...ridgeSurvey.pickups, sites: 5236, routes: 5058, shadow: 1777, detours: 1419, arcades: 14,
+      bindings: '7a3b245366ec07bfb2e848a1a0fa075609c95ea7d89841d0cd2fa590b4c004cb',
+      evidence: '6f862d1f4da18095d37e151c8b392d430542763577f7376113e5de9bea005d01',
+    },
+    verify(book) {
+      ridgeSurvey.verify({...book, rootCrossing: true});
     },
   },
+  '1.0.0-alpha.113': ridgeSurvey,
   '1.0.0-alpha.112': gallerySurvey,
   '1.0.0-alpha.111': ancestralSurvey,
   '1.0.0-alpha.110': stillwaterSurvey,
@@ -2329,7 +2347,12 @@ const stillwaterExits = new Map([
 const galleryWalk = 'grace-f824452adc4a62';
 const galleryFrom = 'grace_shadow_keep_storehouse_fourth_floor';
 const galleryTo = 'grace_shadow_keep_storehouse_first_floor';
+const canopyWalk = 'grace-a9a48910250f71';
 const movements = new Map([
+  [canopyWalk, {
+    floor: 'm12_03_00_00', verifyGuide: checkCanopySteps,
+    steps: [['stone_steps', [12152, -5158, 54773], /东北跳约 1\.7 米.*南侧两条粗根交叠处站稳.*正北.*4\.2 米.*北侧粗根/]],
+  }],
   [galleryWalk, {
     floor: 'm21_01_00_00', singleLanding: true, verifyGuide: checkGallerySteps,
     steps: [['stone_steps', [15595, -80146, 17449], /矮障碍.*半米.*北偏东起跳.*向右收.*东北方约 2\.3 米.*低约 8 米.*三楼回廊/]],
@@ -3756,6 +3779,24 @@ export function checkViaductDirection({routes, pairs, notices, restrictions, way
   assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
 }
 
+export function checkCanopySteps(walk) {
+  const {id, origin, parts, guide} = walk;
+  assert.equal(id, canopyWalk);
+  assert.equal(origin, 'grace_deeproot_depths_main_the_nameless_eternal_city');
+  assert.equal(guide.relief, 58, id);
+  const [jump] = checkTransferSteps(walk, 305, 14, [8]);
+  assert.deepEqual(guide.labels.slice(8, 10), ['南侧粗根', '北侧粗根'], id);
+  assert.match(guide.steps[7][5], /石像鬼.*转向东北.*交叠/, id);
+  assert.equal(jump[3], '从南侧粗根跳到北侧粗根', id);
+  assert.match(jump[4], movements.get(id).steps[0][2], id);
+  assert.match(jump[5], /宽处.*东北上坡.*石像鬼/, id);
+  assert.match(jump[6], /交叠处.*坠落/, id);
+  assert.doesNotMatch(jump.join(' '), /灵马|骑马|二段跳/, id);
+  assert.deepEqual(parts[0].points.at(-1), [-531.6832, 129.0128, -374.3763], id);
+  assert.deepEqual(parts[1].points[0], [-530.468, 128.497, -368.899], id);
+  checkRockStep(walk, 0, [-530.554, 128.8553, -373.113]);
+}
+
 export function checkGalleryDirection({pairs, routes, restrictions, notices, waypoints}) {
   assert.equal(pairs[galleryFrom]?.[galleryTo], galleryWalk);
   assert.deepEqual(routes[galleryWalk], [galleryFrom, galleryTo, 448, 40]);
@@ -4499,6 +4540,11 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
   assert(source.guide.steps.length && !source.receipt.approachOnly, key);
   // The reviewed bytes and proof have already been matched to this exact source file.
   // 这条路线的新版文件和接续凭据已经与对应的原件逐项核对。
+  if (pickup?.arcade) {
+    fields(value, source, ['version', 'id', 'origin'], key, ['schema', 'parts', 'guide', 'receipt', 'retrace']);
+    checkSpans(value, checkArcade(value, source, pickup), frames);
+    return {arcades: 1};
+  }
   if (pickup?.measuredFloor) {
     fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
     fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
@@ -5248,9 +5294,25 @@ export function checkMountedBearings(book) {
   const city = 'grace_deeproot_depths_main_the_nameless_eternal_city';
   const roots = 'grace_deeproot_depths_main_across_the_roots';
   const ride = ['要能召唤灵马托雷特，骑马跳过两条树根之间的缺口。'];
-  assert.deepEqual(crossing(city, roots, ['walk-826451d374546e', 0, 35], ['walk-23e0eec44f4176', 0, 11],
-    [ride, /南侧粗根.*东偏北.*3 米.*东北.*骑灵马.*4 米.*北侧树根.*下马/],
-    [ride, /灵马.*西南.*4 米.*南侧粗根.*西偏南.*3 米.*无名永恒之城/]), [true, undefined]);
+  const south = ['walk-826451d374546e', 0, 35], north = ['walk-23e0eec44f4176', 0, 11];
+  const mounted = [ride, /灵马.*西南.*4 米.*南侧粗根.*西偏南.*3 米.*无名永恒之城/];
+  // The two jumps are directed. Only the southbound return keeps the horse condition.
+  // 两次跳跃都按方向核验，往南返回无名永恒之城时保留骑马要求。
+  if (book.rootCrossing) {
+    const {pairs, routes, notices, restrictions, waypoints} = book;
+    assert.equal(pairs[city]?.[roots], canopyWalk);
+    assert.deepEqual(routes[canopyWalk], [city, roots, 305, 58]);
+    assert(!waypoints.directions.some(([a, b]) => a === city && b === roots));
+    assert(!waypoints.edges.some(([a, b]) => a === city && b === roots || a === roots && b === city));
+    assert(!Object.hasOwn(restrictions.gates, canopyWalk));
+    assert(!Object.hasOwn(restrictions.returns, canopyWalk));
+    assert.match(notices[canopyWalk], /东北跳约 1\.7 米.*交叠处.*正北.*4\.2 米.*喷火.*坠落.*返程.*骑马.*尚未实走/);
+    const back = checkBearing(book, roots, city, ...mounted, north, south);
+    assert.deepEqual([back.before.join, back.after.join], [undefined, true]);
+  } else {
+    assert.deepEqual(crossing(city, roots, south, north,
+      [ride, /南侧粗根.*东偏北.*3 米.*东北.*骑灵马.*4 米.*北侧树根.*下马/], mounted), [true, undefined]);
+  }
 
   const peak = 'grace_gravesite_plain_foot_of_the_jagged_peak_';
   const altar = peak + 'grand_altar_of_dragon_communion';
@@ -5830,6 +5892,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
       ...(pickups.liftStops && {liftStops: pickups.liftStops}),
       ...(pickups.stairDescents && {stairDescents: pickups.stairDescents}),
       ...(pickups.detours && {detours: pickups.detours}),
+      ...(pickups.arcades && {arcades: pickups.arcades}),
       ...(pickups.measuredFloors && {measuredFloors: pickups.measuredFloors}),
       ...(pickups.groundApproaches && {groundApproaches: pickups.groundApproaches}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
@@ -5958,7 +6021,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.stairDescent || pickup.measuredFloor || pickup.priorOrigin) {
+        if (!pickup || pickup.preserved || pickup.detour || pickup.liftStop || pickup.stairDescent || pickup.arcade || pickup.measuredFloor || pickup.priorOrigin) {
           checkPickupChange(id, proof, old[id], pickup, review?.caves);
         }
       }

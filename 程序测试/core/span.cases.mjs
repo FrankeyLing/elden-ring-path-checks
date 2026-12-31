@@ -350,3 +350,30 @@ test('a running jump restores both approaches and rejects a missing or misplaced
     assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
   }
 });
+
+test('Keep the gallery cue only across both ramps / 走完两侧坡道时才提示穿过拱廊', async () => {
+  const {trace, track: {evidence}} = await sample();
+  const east = 'east-ramp', west = 'west-ramp';
+  evidence.parts[0].anchors = [null, east, null, west, null];
+  trace.guide.steps = [[0, 0, 0, '向西', '朝拱门前进。', '', ''], [0, 1, 0, '穿过拱廊', '向西偏北走。', '', '', '沿途地标'],
+    [0, 3, 0, '上坡', '沿山坡前进。', '', ''], [0, 4, 0, '终点', '抵达目的地。', '', '']];
+  trace.retrace.steps = [[0, 0, 0, '下坡', '朝入口前进。', '', ''], [0, 1, 0, '返回东门', '向东偏南走。', '', '', '沿途地标'],
+    [0, 3, 0, '上山', '沿山路返回。', '', ''], [0, 4, 0, '赐福', '抵达赐福。', '', '']];
+  const book = () => readTrack({route: () => trace, connection: () => evidence}, trace.id, trace.origin);
+  const track = await book();
+  assert.equal(pickupSpan(track, 1, 3).guide.steps[0][4], '向西偏北走。');
+  assert.equal(pickupSpan(track, 3, 1).guide.steps[0][4], '向东偏南走。');
+  assert.doesNotMatch(JSON.stringify(pickupSpan(track, 3, 2).guide), /东偏南/);
+  const plain = async () => assert.doesNotMatch(JSON.stringify(pickupSpan(await book(), 1, 3).guide), /西偏北/);
+  trace.retrace.steps[1].pop();
+  await plain();
+  trace.retrace.steps[1].push('沿途地标');
+  trace.retrace.steps[2][1] = 2;
+  await plain();
+  trace.retrace.steps[2][1] = 3;
+  evidence.canDepart = false;
+  await plain();
+  evidence.canDepart = true;
+  evidence.parts[0].anchors[2] = 'fork';
+  assert.doesNotMatch(JSON.stringify(pickupSpan(await book(), 1, 3).guide), /西偏北/);
+});

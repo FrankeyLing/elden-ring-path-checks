@@ -61,6 +61,13 @@ class CrossingDetour(TestCase):
         with self.assertRaisesRegex(ValueError, "Unregistered stepping stone route"):
             pickup_detours._rampart_bypass(self.route, self.row, self.route["receipt"]["gaps"], self.detour["steps"] * 3)
 
+    def test_descent_requires_the_signed_native_route_and_entire_roster(self):
+        self.detour.update(oneWayDrop=True, adjoining={})
+        with self.assertRaisesRegex(ValueError, "Changed one-way drop roster"):
+            pickups.register_pickups({"walk-test": self.row}, {}, {})
+        with self.assertRaisesRegex(ValueError, "Unregistered neighbouring tile"):
+            pickups._rebuild(self.route, self.row, self.proof)
+
     def seals(self):
         return {content_digest(['detour', self.row['original'], self.row['guide'], self.detour])}
 

@@ -641,7 +641,35 @@ async function checkStorehouse(open, url, detour, gallery) {
   }
 }
 
+async function checkCanopy(open, url) {
+  const page = await open({width: 390, height: 844});
+  const from = 'grace_deeproot_depths_main_the_nameless_eternal_city';
+  const destination = 'grace_deeproot_depths_main_across_the_roots';
+  const panel = page.locator('#page');
+  const walk = panel.locator('[data-action="destination"][data-id="' + destination + '"]');
+  const swap = page.locator('#swap');
+  const bearing = panel.locator('.waypoints[data-overview="ready"] .directions');
+  async function checkNorth() {
+    await walk.waitFor();
+    assert.equal(await walk.innerText(), '步行到这里 · 305 米');
+    assert.equal(await bearing.count(), 0);
+  }
+  try {
+    await page.goto(url + '?' + new URLSearchParams({page: 'explore', from, destination}));
+    await checkNorth();
+    await swap.click();
+    await bearing.filter({hasText: '向西南跳过约 4 米'}).waitFor();
+    assert.match(await panel.innerText(), /要能召唤灵马托雷特，骑马跳过两条树根之间的缺口/);
+    assert.equal(await walk.count(), 0);
+    await swap.click();
+    await checkNorth();
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkOverviews(open, url, version, webDigest) {
+  if (hasMixedRoutes(version, 114)) await checkCanopy(open, url);
   if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74), hasMixedRoutes(version, 112));
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url, version);
   const legacy = original(version, webDigest);

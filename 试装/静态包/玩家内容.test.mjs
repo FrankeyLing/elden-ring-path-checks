@@ -691,6 +691,31 @@ test('树根、灵魂气流和巨龙翼面的两端须按行进方向接续，�
   ];
   const book = {pairs: {[moorth]: {[lower]: 'grace-7d267deee6ca91'}}, waypoints: {directions}};
   checkMountedBearings(book);
+  const id = 'grace-a9a48910250f71';
+  const walk = {
+    rootCrossing: true, pairs: {...book.pairs, [city]: {[roots]: id}},
+    routes: {[id]: [city, roots, 305, 58]}, restrictions: {gates: {}, returns: {}},
+    notices: {[id]: '东北跳约 1.7 米，在交叠处转向正北，再跳约 4.2 米。留意喷火和坠落。返程骑马。尚未实走。'},
+    waypoints: {directions: directions.filter(([a, b]) => a !== city || b !== roots), edges: []},
+  };
+  checkMountedBearings(walk);
+  const reverse = b => b.waypoints.directions.find(([a]) => a === roots);
+  for (const corrupt of [
+    b => b.pairs[roots] = {[city]: id},
+    b => b.waypoints.edges.push([city, roots]),
+    b => b.waypoints.directions.push(directions.find(([a]) => a === city)),
+    b => reverse(b)[3].pop(),
+    b => reverse(b)[4].after.point++,
+    b => delete reverse(b)[4].after.join,
+    b => b.restrictions.gates[id] = ['flag:21010500'],
+    b => b.notices[id] = '骑马跳过。',
+    b => b.rootCrossing = false,
+  ]) {
+    const bad = structuredClone(walk);
+    corrupt(bad);
+    assert.throws(() => checkMountedBearings(bad), assert.AssertionError);
+  }
+
   for (const change of [
     rows => delete rows[0][4].before.join,
     rows => rows[1][4].before = {...north, anchor: 'other'},
@@ -3006,4 +3031,15 @@ test('Check gallery descent in both lever positions / 保藏库外廊下楼不�
   assert.throws(() => checkPassageStep(id, 0, link, text, landing, launch));
   assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, text, launch, landing));
   assert.throws(() => checkPassageStep(id, 0, link, text.replace('向右收', '向左收'), launch, landing));
+});
+
+test('Keep both northbound jumps on the roots / 两次跳跃都须向北侧粗根前进', () => {
+  const id = 'grace-a9a48910250f71';
+  const start = [-531.6832, 129.0128, -374.3763], end = [-530.468, 128.497, -368.899];
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: -0.5158};
+  const move = '往东北跳约 1.7 米，在南侧两条粗根交叠处站稳。转向正北，跳过约 4.2 米的缺口，落在略低的北侧粗根上。';
+  checkPassageStep(id, 0, link, move, start, end);
+  assert.throws(() => checkPassageStep(id, 0, link, move, end, start));
+  assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, move, start, end));
+  assert.throws(() => checkPassageStep(id, 0, link, move.replace('正北', '正南'), start, end));
 });
