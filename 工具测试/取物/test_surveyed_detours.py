@@ -180,5 +180,50 @@ class SharedApproaches(TestCase):
                 _shared_paths(review, catalog, rules)
 
 
+class SluiceDetour(TestCase):
+    def test_reject_partial_roster(self):
+        with self.assertRaisesRegex(ValueError, 'Changed Starfall sluice roster'):
+            pickups.register_pickups({'other': {'stepDetour': {'sluice': 1}}}, {}, {})
+
+    def test_keep_the_lever_before_the_drop(self):
+        route = dict(id='walk-0da908621ed689', parts=[],
+                     origin='grace_shadow_realm_ruined_forge_starfall_past')
+        detour = dict(steps=[{}, {}], anchors=[['a', 'b'], [None, None], [None, 'c']], sluice=1)
+        row = dict(stepDetour=detour)
+        prior = [{}, {}]
+        with self.assertRaisesRegex(ValueError, 'Unregistered sluice'):
+            pickup_detours._sluice_links(route, prior, row, False)
+        # Check the structural guard independently of the signed row.
+        # 在单独核验行记录摘要后，检查拉杆至穿门之间的岔口限制。
+        for index in (1, 2):
+            copy = deepcopy(row)
+            copy['stepDetour']['anchors'][index][0] = 'unexpected'
+            seal = content_digest([route['id'], copy])
+            with patch.object(pickup_detours, '_SLUICE_DETOURS', {seal}), self.assertRaisesRegex(
+                    ValueError, 'Unregistered sluice'):
+                pickup_detours._sluice_links(route, prior, copy, False)
+
+    def test_bind_the_enemy_to_its_actual_floor(self):
+        key = 'walk-11558dab66c2dc'
+        stop = [143.749, 349.0585, -104.8]
+        trigger = dict(actor=42020229, sites=['floor'], source='drop', stand=stop)
+        guide = dict(steps=[['arrive']], labels=['ambush'])
+        route = dict(id=key, receipt=dict(trigger=trigger), guide=guide,
+                     parts=[{}, {}, {}, dict(points=[stop])])
+        row = dict(guide=deepcopy(guide), sites={'floor': 'drop'},
+                   stepDetour=dict(parts=deepcopy(route['parts'])))
+        with patch.dict(pickup_detours._SLUICE_TRIGGERS, {key: content_digest(trigger)}):
+            self.assertTrue(pickup_detours._sluice_trigger(route, row))
+            for target, fields in [
+                (trigger, dict(actor=42020205)),
+                (row, dict(sites={'floor': 'other'})),
+                (row['guide'], dict(steps=[['skip']])),
+                (row['stepDetour']['parts'][-1], dict(points=[[0, 0, 0]])),
+                (route['receipt'], dict(trigger=None)),
+            ]:
+                with patch.dict(target, fields):
+                    self.assertFalse(pickup_detours._sluice_trigger(route, row))
+
+
 if __name__ == '__main__':
     main()

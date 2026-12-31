@@ -114,3 +114,39 @@ for (const id of [
   detail: '在亮线尽头面向西，先看清低约 0.4 米的落脚处。退后约 2 米助跑，向前跳约 3.7 米。',
   cue: '此处只能向下跳。落地后请沿亮线继续走。',
 });
+
+// Keep the original roster separate from the remeasured tiles of the second landscape.
+// 保留原始名册，另行核对第二种地貌下重测的地块。
+export const originalDescents = new Set(measuredDescents.keys());
+
+for (const id of [
+  'walk-09960fd4a74897', 'walk-09a1e13a35cc8a', 'walk-3d1c6d08685d16', 'walk-f1ddf22eff0a9f',
+]) measuredDescents.set(id, {
+  origin: 'grace_mistwood_outskirts',
+  tile: 'm60_44_38_10',
+  original: [10856, 5858],
+  priorReverse: true,
+  edge: 60836,
+  opposite: 62719,
+  terrain: 'af766ea7b9c5808ffaf7948f0e00613b16dfaf5e1936d11967c67aaa0a98e3aa',
+  from: [11416.353, 63.3599, 9765.306],
+  to: [11419.02, 60.0211, 9768.05],
+  detail: '在亮线尽头面向东北，先看清低约 3.3 米的落脚处。退后约 2 米助跑，向前跳约 3.8 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});
+
+for (const id of [
+  'walk-09d80e87069acf', 'walk-c1bbf535cf1460',
+]) measuredDescents.set(id, {
+  origin: 'grace_castle_front',
+  tile: 'm61_47_45_10',
+  original: [5038, 15587],
+  priorReverse: true,
+  edge: 69969,
+  opposite: 69122,
+  terrain: '16afc7a92e1ab231495f3347c4d70852917692e9b61abee26200bed85fb372d0',
+  from: [12080.051, 325.2134, 11568.495],
+  to: [12076.3759, 324.7995, 11568.5867],
+  detail: '在亮线尽头面向西，先看清低约 0.4 米的落脚处。退后约 2 米助跑，向前跳约 3.7 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});

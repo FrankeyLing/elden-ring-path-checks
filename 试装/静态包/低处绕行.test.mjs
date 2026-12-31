@@ -101,3 +101,30 @@ test('a low crossing at the outer wall keeps both endpoints and the historical d
     assert.throws(() => checkStepLanding(shifted, ledger, revised));
   }
 });
+
+test('Starfall requires the lever before the drop and preserves the upper ladder', () => {
+  const key = 'walk-0da908621ed689';
+  const floor = (...anchors) => ({anchors, floor: 'm42_02_00_00', reverse: true});
+  const old = {routeId: key, canDepart: true,
+    parts: [floor('A', 'B'), floor('C', 'D'), floor('E', 'F'), floor('G', 'H')],
+    links: [{...link, kind: 'stone_steps', rise: 0}, {...link, rise: -4.6734},
+      {...link, kind: 'ladder', rise: 10.0331}]};
+  const next = structuredClone(old);
+  next.parts[1] = floor(null, null);
+  next.parts[2] = floor(...Array(6).fill(null), 'F');
+  next.links[1].rise = -4.3938;
+  checkDetourProof(key, next, old);
+  for (const change of [
+    value => value.parts[1].anchors[0] = 'C',
+    value => value.parts[2].anchors[5] = 'E',
+    value => value.parts[2].anchors[6] = null,
+    value => value.links[0].kind = 'native_transfer',
+    value => value.links[1].rise = -4.6734,
+    value => value.links[2].reverse = true,
+    value => value.parts[3].anchors[0] = 'other',
+  ]) {
+    const candidate = structuredClone(next);
+    change(candidate);
+    assert.throws(() => checkDetourProof(key, candidate, old));
+  }
+});

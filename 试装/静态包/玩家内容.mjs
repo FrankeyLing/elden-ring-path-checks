@@ -19,7 +19,7 @@ import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
 import {checkMalikethEncounter} from './黑剑.mjs';
-import {checkCharoReturns, checkDetour} from './低处绕行.mjs';
+import {checkCharoReturns, checkDetour, checkSluiceReturns} from './低处绕行.mjs';
 import {checkGroundTrace} from './共用山坡.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
@@ -1475,7 +1475,27 @@ const prefixSurvey = {
   },
 };
 
+const rootSurvey = {
+  ...prefixSurvey, tool: '1.0.0-alpha.102', elevations: 2989,
+  edges: 100, directions: 217, approaches: 289, joins: 110,
+  references: 'c82db5564a50c4d1bec21c0a0af0c32b5bc43d9a25feeb393e2c93fc0b586b72',
+  notices: [183, '5802657f37b22f2e2131a9e62f33ca0828107d83f78cde96399930784f894456'],
+  complete: '69040e08771571406dd64c0f67a496473f151c0a9ccc549194c079f7d5a46371',
+  restrictions: 'ee96813daf2c20189851fae604d6b94068828fe229f1d3402607672eecfab772',
+  pickups: {
+    ...prefixSurvey.pickups, sites: 4517, routes: 4422, preserved: 2380, shadow: 1529,
+    detours: 1260, returnThresholds: 38,
+    bindings: 'b2dac31b2337515f3032f6e6b2d9834a041d3058fa7cfb7449b88f869ad26a58',
+    evidence: '41dd917a861b72405eb061b3ae70d41fb0badb46f3aaa9fc03059ebe1cfda98f',
+  },
+  verify(book) {
+    checkRootDirection(book);
+    prefixSurvey.verify({...book, restrictions: checkSluiceReturns(book)});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.104': rootSurvey,
   '1.0.0-alpha.103': prefixSurvey,
   '1.0.0-alpha.102': wheelSurvey,
   '1.0.0-alpha.101': pipeSurvey,
@@ -2139,7 +2159,15 @@ export function checkEllacSteps(walk) {
 
 const shadedReturn = 'grace-e1230084145947';
 const charoDescent = 'grace-8995290d8aae1c';
+const rootCrossing = 'grace-b67031dd032c0a';
 const movements = new Map([
+  [rootCrossing, {
+    floor: 'm12_03_00_00', singleLanding: true, verifyGuide: checkRootSteps,
+    steps: [
+      ['stone_steps', [-6870, 10624, -11650], /西南.*1\.4 米.*高约 1\.1 米.*树根/],
+      ['stone_steps', [-17340, -61377, -17510], /树根西端.*西南.*2\.5 米.*低约 6\.1 米.*树根/],
+    ],
+  }],
   [charoDescent, {
     floor: 'm61', continuousRelief: true, singleLanding: true, verifyGuide: checkCharoSteps,
     steps: [
@@ -3458,6 +3486,45 @@ export function checkCharoDirection(book) {
     ['walk-2d7a4da22f02f0', 0, 76], ['walk-4c424a3f7b0976', 0, 26]);
   assert.equal(before.join, undefined);
   assert.equal(after.join, true);
+}
+
+// Only the westbound crossing has a verified landing on the far bank.
+// 只有向西过河的走法通过了对岸落脚检查。
+export function checkRootDirection(book) {
+  const {routes, pairs, notices, waypoints, restrictions} = book;
+  const east = 'grace_deeproot_depths_main_great_waterfall_crest';
+  const west = 'grace_deeproot_depths';
+  assert.deepEqual(routes[rootCrossing], [east, west, 493, 34]);
+  assert.equal(pairs[east]?.[west], rootCrossing);
+  assert(!Object.hasOwn(restrictions.gates, rootCrossing));
+  assert(!Object.hasOwn(restrictions.returns, rootCrossing));
+  assert.match(notices[rootCrossing], /东岸.*跳上树根.*西端.*低约 6 米.*无法原路跳回.*尚未实走/);
+  assert(!waypoints.edges.some(([a, b]) => a === east && b === west));
+  assert(!waypoints.directions.some(([a, b]) => a === east && b === west));
+  assert(waypoints.edges.some(([a, b]) => a === west && b === east));
+  const {before, after} = checkBearing(book, west, east, [], /西岸.*往东.*落脚点.*树根过水.*东岸.*坡道转角.*大瀑布顶端/,
+    ['walk-c544762ef464e3', 0, 55], ['walk-441ce915e14fa0', 0, 24]);
+  assert.equal(before.join, true);
+  assert.equal(after.join, undefined);
+}
+
+export function checkRootSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, rootCrossing);
+  const steps = checkTransferSteps(walk, 493, 19, [5, 9]);
+  assert.equal(guide.relief, 34, id);
+  assert.deepEqual(guide.steps.map(step => step.slice(0, 2)), [
+    [0, 0], [0, 2], [0, 7], [0, 17], [0, 18], [0, 20],
+    [1, 0], [1, 13], [1, 18], [1, 20], [2, 0], [2, 7], [2, 13], [2, 19],
+    [2, 23], [2, 25], [2, 28], [2, 31], [2, 35],
+  ], id);
+  for (const [i, row] of steps.entries()) {
+    const [kind, , cue] = movements.get(id).steps[i];
+    assert.equal(receipt.gaps[i].reason, kind, id);
+    assert.deepEqual(receipt.gaps[i].footholds, [parts[i + 1].points[0]], id);
+    assert.match(row[4], cue, id);
+  }
+  assert.equal(guide.steps.at(-1)[3], '抵达「深根底层」', id);
 }
 
 function checkCharoSteps(walk) {

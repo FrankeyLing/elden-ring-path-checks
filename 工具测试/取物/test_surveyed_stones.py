@@ -44,6 +44,34 @@ class StoneSurvey(TestCase):
             self.assertEqual(pickups._ground_events(self.route, self.proof, self.events), self.events)
         self.assertEqual(self.route, original)
 
+    def test_changed_exterior_rechecks_its_own_mesh(self):
+        tile = 'm61_46_45_10'
+        name = 'n61_46_45_00_464500.hkx'
+        self.gap['stones']['map'] = tile
+        self.route['receipt']['variant'] = True
+        self.route['sources'] = {tile + '.json.gz': self.terrain}
+        for part in self.route['parts']:
+            part['faces'][0][0] = name
+        ends = [[name, 3], [name, 4]]
+        seal = content_digest(dict(terrain=self.terrain, ends=ends, action=content_digest(self.gap),
+                                   survey=self.survey))
+        with patch.object(pickups, '_STONE_SURVEYS', {seal}):
+            pickups._stone_survey(self.route, 0, self.gap, self.survey)
+            # The original landscape and a second possible mesh must both fail closed.
+            # 错用原地貌或出现第二份候选地形时，均须拒收这条路线。
+            stale = deepcopy(self.route)
+            stale['receipt']['variant'] = False
+            ambiguous = deepcopy(self.route)
+            ambiguous['sources']['m61_46_45_00.json.gz'] = self.terrain
+            different = deepcopy(self.route)
+            different['sources'][tile + '.json.gz'] = '8' * 64
+            wrong_tile = deepcopy(self.route)
+            wrong_tile['parts'][0]['faces'][0][0] = 'n61_47_45_00_474500.hkx'
+            for doc in (stale, ambiguous, different, wrong_tile):
+                with self.assertRaises(ValueError):
+                    pickups._stone_survey(doc, 0, self.gap, self.survey)
+
+
     def test_changed_survey(self):
         changes = [(self.proof['links'][0], 'reverse', True), (self.proof['links'][0], 'forward', False),
                    (self.survey, 'offsets', [10, 11]), (self.survey, 'source', '1' * 64),

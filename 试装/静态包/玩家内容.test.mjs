@@ -22,6 +22,22 @@ import {
   checkCharoDirection,
 } from './玩家内容.mjs';
 
+test('Keep the root ascent and descent directed / 树根两端的跳跃须按原方向登记', () => {
+  const id = 'grace-b67031dd032c0a';
+  const jumps = [
+    [[-271.174, 86.8383, -653.545], [-271.861, 87.9007, -654.71], 1.0624, '向西南跳约 1.4 米，落在高约 1.1 米的树根上。'],
+    [[-354.206, 71.2403, -630.002], [-355.94, 65.1026, -631.753], -6.1377, '从树根西端向西南跳约 2.5 米，落到低约 6.1 米的树根上。'],
+  ];
+  for (const [i, [a, b, rise, detail]] of jumps.entries()) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0], b[1] + .1, b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, jumps[1 - i][3], a, b));
+  }
+});
+
 test('Keep the two drops and the shallow ford directed / 龙翼到河岸的两次跳落和浅滩过溪须逐段核对', () => {
   const id = 'grace-8995290d8aae1c';
   const steps = [

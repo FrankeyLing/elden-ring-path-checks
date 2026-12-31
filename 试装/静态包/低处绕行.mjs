@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {bypasses} from './王城外围跨步.mjs';
-import {measuredDescents} from './实测跳落.mjs';
+import {measuredDescents, originalDescents} from './实测跳落.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 
 // The approved list is independent of the candidate manifest. A missing or unexpected detour fails the audit.
@@ -599,6 +599,116 @@ for (const id of [
   cue: '此处只能向下跳。落地后请沿亮线继续走。',
 });
 
+const sluiceOrigin = 'grace_shadow_realm_ruined_forge_starfall_past';
+// Bind the first stop beyond the gate and the number of actions to each approved route.
+// 每条路线都固定穿门后的首个步点和沿途动作数。
+const sluices = new Map([
+  ['walk-0da908621ed689', [6, 3]],
+  ['walk-0e66d091ba2cda', [5, 2]],
+  ['walk-0eca46864b2dba', [5, 2]],
+  ['walk-11558dab66c2dc', [6, 3]],
+  ['walk-14364c6cc05cbb', [6, 3]],
+  ['walk-2ae7f7bc4ad251', [6, 2]],
+  ['walk-2b4e27d73277ef', [6, 3]],
+  ['walk-304b6654efdd9c', [6, 2]],
+  ['walk-35396c970d8a68', [6, 3]],
+  ['walk-45d6b72eb90095', [6, 3]],
+  ['walk-4c0d11a0160ca3', [6, 3]],
+  ['walk-4de0d401a408f3', [6, 2]],
+  ['walk-5515080271a985', [5, 2]],
+  ['walk-5f6e0ecc742267', [6, 3]],
+  ['walk-64a3043d74a273', [6, 3]],
+  ['walk-6766f482e08700', [6, 3]],
+  ['walk-6f57f2b904562d', [6, 3]],
+  ['walk-7ebaec7bea0488', [6, 3]],
+  ['walk-9ba01a1ed080c2', [6, 3]],
+  ['walk-a593295d9a2260', [6, 3]],
+  ['walk-b54700eb2c4155', [6, 2]],
+  ['walk-bb2e7f813a7152', [6, 3]],
+  ['walk-bd1a18bc4f04b1', [5, 2]],
+  ['walk-cff9295ce70f15', [6, 3]],
+  ['walk-d7b7122afda62d', [6, 2]],
+  ['walk-e46d4d0f9c9bcb', [6, 2]],
+  ['walk-ed50f6bf491993', [6, 2]],
+  ['walk-efc293968c6f41', [6, 3]],
+  ['walk-f1ce7b789d1a66', [6, 3]],
+  ['walk-faad013f0b4ee2', [6, 3]],
+  ['walk-fec6c3fc1de00f', [5, 2]],
+]);
+
+const sluiceEncounters = new Map([
+  ['walk-11558dab66c2dc', ['ambushArea', 42020229, 1590]],
+  ['walk-14364c6cc05cbb', ['ambushArea', 42020205, 1590]],
+  ['walk-35396c970d8a68', ['ambushArea', 42020207, 1590]],
+  ['walk-4c0d11a0160ca3', ['ambushArea', 42020206, 1590]],
+  ['walk-9ba01a1ed080c2', ['ambushArea', 42020214, 1590]],
+  ['walk-a593295d9a2260', ['encounterStand', 42020217, 1591]],
+  ['walk-bb2e7f813a7152', ['ambushArea', 42020230, 1590]],
+  ['walk-f1ce7b789d1a66', ['ambushArea', 42020215, 1590]],
+  ['walk-faad013f0b4ee2', ['ambushArea', 42020216, 1590]],
+]);
+
+export function checkSluiceReturns({restrictions}) {
+  const {oneWay, gates, thresholds, terrain, returnVia} = restrictions;
+  assert.deepEqual(oneWay.filter(id => sluices.has(id)).sort(), [...sluices.keys()].sort());
+  for (const id of sluices.keys()) {
+    for (const group of [gates, thresholds, terrain, returnVia]) assert(!Object.hasOwn(group, id), id);
+  }
+  return {...restrictions, oneWay: oneWay.filter(id => !sluices.has(id))};
+}
+
+function checkSluiceProof(id, proof, previous) {
+  const [cut, count] = sluices.get(id);
+  function links(drop) {
+    return [['stone_steps', 0], ['native_transfer', drop], ['ladder', 10.0331]].slice(0, count)
+      .map(([kind, rise]) => ({kind, rise, reverse: false, forward: true, meters: 0}));
+  }
+  assert.equal(previous.parts[0].floor, 'm42_02_00_00', id);
+  assert.deepEqual(proof.links, links(-4.3938), id);
+  assert.deepEqual(previous.links, links(-4.6734), id);
+  assert.deepEqual(proof.parts[0], previous.parts[0], id);
+  assert.deepEqual(proof.parts.slice(3), previous.parts.slice(3), id);
+  // A shorter pre-gate approach cannot join between the lever and the open doorway.
+  // 门前的短路不得在拉杆与闸门之间接入。
+  assert(proof.parts[1].anchors.every(anchor => anchor === null), id);
+  const anchors = proof.parts[2].anchors;
+  assert(anchors[cut] && anchors.slice(0, cut).every(anchor => anchor === null), id);
+}
+
+function checkSluiceTrack(walk, source, cues) {
+  const {id, parts, receipt: {gaps}} = walk;
+  const [, count] = sluices.get(id);
+  assert.equal(source.origin, sluiceOrigin, id);
+  assert.equal(gaps.length, count, id);
+  assert.equal(source.receipt.gaps.length, count, id);
+  assert.deepEqual(source.receipt.gaps.map(g => g.reason), gaps.map(g => g.reason), id);
+  assert.deepEqual(parts[0].points, source.parts[0].points, id);
+  assert.deepEqual(gaps[0], {reason: 'stone_steps', detail: source.receipt.gaps[0].detail,
+    footholds: [[125.9785, 339.25, -106.8331], [124.5392, 339, -107.26]]}, id);
+  assert.deepEqual(parts[0].points.at(-1), [124.5929, 339, -107.6331], id);
+  assert.deepEqual(parts[1].points[0], gaps[0].footholds.at(-1), id);
+  assert.deepEqual(parts[1].points.at(-1), [114.8352, 339.0438, -109.1906], id);
+  assert.deepEqual(parts[2].points[0], [116.3242, 334.65, -108.316], id);
+  assert.match(cues[0][5], /拉动拉杆.*石门降到与地面齐平.*西南/, id);
+  assert.match(cues[0][6], /再次拉杆会把门升起来/, id);
+  assert.match(cues[1][4], /单向.*石门已经降下.*东北.*4\.4 米/, id);
+  assert.match(cues[1][5], /1\.7 米.*穿过第一道闸门/, id);
+  if (sluiceEncounters.has(id)) {
+    const {kind, actor, face, stand} = source.receipt.trigger;
+    assert.deepEqual([kind, actor, face], sluiceEncounters.get(id), id);
+    assert.deepEqual(parts.at(-1).points.at(-1), stand, id);
+    assert.deepEqual(walk.guide.steps.at(-1), source.guide.steps.at(-1), id);
+    assert.equal(walk.guide.labels.at(-1), source.guide.labels.at(-1), id);
+  } else assert(!source.receipt.trigger, id);
+  if (count === 3) {
+    assert.equal(gaps[2].reason, 'ladder', id);
+    assert.equal(gaps[2].detail, source.receipt.gaps[2].detail, id);
+    assert.deepEqual(parts[2].points.at(-1), [200.8748, 334.0036, -133.451], id);
+    assert.deepEqual(parts[3].points, source.parts[3].points, id);
+    assert.match(cues[2][4], /梯子向上约 10\.03 米/, id);
+  }
+}
+
 function isLedge(id) {
   return ledgeJumps.has(id) || descents.has(id) || measuredDescents.has(id);
 }
@@ -607,9 +717,14 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
   const older = count === detours.size + adjoining.size;
   const approved = older ? adjoining : chains;
   const roster = count === detours.size ? detours : new Set([...detours, ...approved.keys()]);
-  const ledgeCount = count - detours.size - chains.size;
+  const latest = detours.size + chains.size + ledgeJumps.size + descents.size + measuredDescents.size;
+  const forge = count === latest + sluices.size;
+  if (forge) for (const id of sluices.keys()) roster.add(id);
+  const ledgeCount = count - detours.size - chains.size - (forge ? sluices.size : 0);
   if (ledgeCount === ledgeJumps.size + descents.size + measuredDescents.size) {
     for (const id of [...ledgeJumps, ...descents.keys(), ...measuredDescents.keys()]) roster.add(id);
+  } else if (ledgeCount === ledgeJumps.size + descents.size + originalDescents.size) {
+    for (const id of [...ledgeJumps, ...descents.keys(), ...originalDescents]) roster.add(id);
   } else if (ledgeCount === ledgeJumps.size + descents.size) {
     for (const id of [...ledgeJumps, ...descents.keys()]) roster.add(id);
   } else if (ledgeCount === ledgeJumps.size) {
@@ -634,6 +749,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
     assert(preserved.delete(id), id);
     const item = pickups.get(id);
     assert(!item.aligned && !item.rerouted, id);
+    if (sluices.has(id)) assert.equal(item.origin, sluiceOrigin, id);
     item.detour = true;
   }
 }
@@ -718,7 +834,12 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     assert(caveSlopes.has(id) && !returnStep, id);
     assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -3.4748, forward: true, reverse: true, meters: 0}], id);
   }
-  assert(detours.has(id) || chains.has(id) || isLedge(id), id);
+  const forge = sluices.has(id);
+  assert(detours.has(id) || chains.has(id) || isLedge(id) || forge, id);
+  if (forge) {
+    assert(!returnStep && !caveSlope, id);
+    checkSluiceProof(id, proof, previous);
+  }
   if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], stepCount(id, returnStep), id);
   if (isLedge(id)) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
@@ -734,6 +855,7 @@ export function checkDetourProof(id, proof, previous, returnStep = false, caveSl
     for (const part of record.parts) {
       assert(part.reverse === true && part.floor === floor && part.anchors.length >= 2, id);
     }
+    if (forge) continue;
     for (const link of record.links) {
       const kind = isLedge(id) && record === proof ? 'stone_steps' : 'native_transfer';
       assert(link.kind === kind && link.forward === true && typeof link.reverse === 'boolean', id);
@@ -763,13 +885,14 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
     }
   }
   const {id, guide, receipt, parts} = walk;
-  assert((detours.has(id) || chains.has(id) || isLedge(id)) && id === source.id && id === proof.routeId, id);
+  const forge = sluices.has(id);
+  assert((detours.has(id) || chains.has(id) || isLedge(id) || forge) && id === source.id && id === proof.routeId, id);
   if (chains.has(id)) {
     assert.deepEqual([source.receipt.gaps.length, receipt.gaps.length], stepCount(id, returnStep), id);
     assert.deepEqual([source.parts.length, parts.length], stepCount(id, returnStep).map(n => n + 1), id);
   }
   assert(!source.retrace && !source.returnParts?.length && !source.receipt.crossMap, id);
-  assert(source.receipt.gaps.every(g => g.reason === 'native_transfer'), id);
+  if (!forge) assert(source.receipt.gaps.every(g => g.reason === 'native_transfer'), id);
   assert.equal(origin, source.origin, id);
   assert.equal(parts.length, proof.parts.length, id);
   assert.equal(receipt.gaps.length, proof.links.length, id);
@@ -781,16 +904,18 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   ]);
   const cues = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(cues.length, proof.links.length, id);
+  if (forge) checkSluiceTrack(walk, source, cues);
   for (const [i, link] of proof.links.entries()) {
     const gap = receipt.gaps[i];
     const leap = isLedge(id);
-    checkUniqueKeys(Object.keys(gap), leap ? ['reason', 'detail', 'footholds'] : ['reason', 'detail'], id);
-    assert.equal(gap.reason, leap ? 'stone_steps' : 'native_transfer', id);
+    checkUniqueKeys(Object.keys(gap), leap || (forge && i === 0) ? ['reason', 'detail', 'footholds'] : ['reason', 'detail'], id);
+    assert.equal(gap.reason, forge ? link.kind : leap ? 'stone_steps' : 'native_transfer', id);
     assert.deepEqual(cues[i].slice(0, 2), [i, parts[i].points.length - 1], id);
     assert.equal(cues[i][4], gap.detail, id);
     const start = parts[i].points.at(-1);
     const [dx, rise, dz] = parts[i + 1].points[0].map((value, axis) => value - start[axis]);
     assert(Math.abs(link.rise - rise) < .0001, id);
+    if (forge && i !== 1) continue;
     if (leap) {
       assert.equal(source.receipt.gaps.length, 1, id);
       const paired = pairedLedges.has(id);
