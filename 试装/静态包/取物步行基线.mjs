@@ -116,3 +116,32 @@ export const reviewedLandings = Object.freeze([
   'walk-fcba203bbaaed4', 'walk-fce0968d6d1ebe', 'walk-fe6710f106da28', 'walk-ff1a017be08c6d',
   'walk-ff5137a291fd70',
 ]);
+
+// The two projected stations are the only altered points on each of these walks.
+// 这些路线仅调整共边两侧的站位。其余路点和沿途指引须与原件一致。
+export const alignedLandings = Object.freeze([
+  'walk-00bd0f07c38212', 'walk-01bc6ea7260912', 'walk-0cfde619bd1d4a', 'walk-0df1fc7e41beb8',
+  'walk-0e26f98d359592', 'walk-1184272eae0060', 'walk-1a7e9e94dbd843', 'walk-1d844d4686d12b',
+  'walk-1e1513cb67deb8', 'walk-1e7c8396bbb90f', 'walk-22a56b1060e1b2', 'walk-232f648bfe71a4',
+  'walk-23bc9a7628fe60', 'walk-25233be38606b1', 'walk-2a4c29e03ca427', 'walk-2dc047b854ea06',
+  'walk-31e3f97e222695', 'walk-3292a271a73dc4', 'walk-34a9a3810d7ce8', 'walk-34e6b3c012d758',
+  'walk-35af1167265cb1', 'walk-38b5f5b609dd78', 'walk-414befd386c92b', 'walk-41e97475b7c793',
+  'walk-49be1680724a18', 'walk-5007ec5992a437', 'walk-5038ecf86c3011', 'walk-510987133f7f9b',
+  'walk-51fd0c775bf8ad', 'walk-55b4c8d5356056', 'walk-5e053677e26c73', 'walk-5f2e0a8528d4cb',
+  'walk-634e362c308186', 'walk-642539bde33f9c', 'walk-657b580bcbe23b', 'walk-66f5216fba1310',
+  'walk-67aa728a227f98', 'walk-6e0d2df81837b7', 'walk-6ebfdd8d8ada22', 'walk-6f6d884c46e090',
+  'walk-7216d718448d14', 'walk-752ff14597272d', 'walk-7d3ef1561c55c0', 'walk-810aaa9d0e26aa',
+  'walk-82b03d1a7a2962', 'walk-83bf671c892de9', 'walk-842751398561d0', 'walk-84d37723f87de0',
+  'walk-857002a751baf6', 'walk-862218f99274fe', 'walk-889868724e4bd4', 'walk-8b7a5266782bd6',
+  'walk-8cbe664972ead0', 'walk-8dfa6b3e4aa9e2', 'walk-8e87290262e483', 'walk-90323fafce8203',
+  'walk-90b3a982a85866', 'walk-920937b297bdb0', 'walk-94f1f2895db6c4', 'walk-9ac3d4c03a03be',
+  'walk-9b107dd50e15d4', 'walk-9b46205fe22c3a', 'walk-a230d84631dfd0', 'walk-abf2502dcd1303',
+  'walk-ac21bc73eb9784', 'walk-bbd8909f24ae97', 'walk-bbe4031e02b30f', 'walk-c1256e76832d68',
+  'walk-c1a9b410af04f2', 'walk-c40d4385d3018f', 'walk-ca8c08b77b2e61', 'walk-cdf0008c96c534',
+  'walk-d100d9db0d05f6', 'walk-d2b00b51c89802', 'walk-d4688912cad4a1', 'walk-d9935845c5597e',
+  'walk-d9cd3ba2c3f1ee', 'walk-da93f9da182524', 'walk-de456f7594d1b5', 'walk-df6285db4ccbeb',
+  'walk-e2aada59aaf9a4', 'walk-e33105ae47aea2', 'walk-e39259bfd20e20', 'walk-e3c29ca6bbfdb5',
+  'walk-e8b40a63d9f0a5', 'walk-f12ae945e40ab1', 'walk-f3251245a2af88', 'walk-f33f711464e15a',
+  'walk-f5c0757d3a9f69', 'walk-f791e64452193e', 'walk-f7b2d5804b38f3', 'walk-fa7df12f8688d2',
+  'walk-fb51422bd783e6', 'walk-fbe30481b4c3bf', 'walk-fce3e0d69ad731', 'walk-fe08a08c364c66',
+]);

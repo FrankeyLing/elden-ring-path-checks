@@ -147,3 +147,74 @@ test('the directory lists each remaining condition for the chosen direction of a
   options.facts.fulfilled.add(seal);
   assert.equal(hints('woods', true).size, 0);
 });
+
+// A one-way fall can be bypassed only if both walks share the same supported point below the fall.
+// 单向下落后，只有两条路线在下方共用同一处支撑点时才允许改道。
+function sidePath({via = ['ramp'], gate = false, terrain = {}, floor = 'field', height = 0,
+  depart = true, anchor = 'fork', layer = 'M00', hidden = false} = {}) {
+  const version = {snapshotId: 'c'.repeat(64), rulesVersion: 'test'};
+  const position = {layer: 'M00', point: [1, 1]};
+  const grace = {id: 'hall', name: '大厅', position};
+  const pickup = (routeId, siteId = routeId + '-site') => ({siteId, name: siteId, position,
+    access: {level: 'walk', routeId, origin: grace.id}});
+  const start = pickup('drop'), helper = {...pickup('ramp'), position: {layer, point: [1, 1]}};
+  const directory = {approaches: () => [start, pickup('unused'), helper, {...helper, siteId: 'duplicate'}]};
+  const catalog = {itemsAt: () => ['ring'], getBySite: () => ({site: start}), grace: () => grace};
+  const restrictions = {gates: gate ? {ramp: [door]} : {}, terrain, oneWay: ['drop'],
+    ...(via && {returnVia: {drop: via}})};
+  const graph = graceNetwork({schema: 1, ...version, pairs: {}, routes: {}, crater: {}, restrictions},
+    version, [grace.id], null);
+  const network = hidden ? {...graph, unavailable: (_, id) => id === 'ramp'} : graph;
+  const loads = [];
+  const guide = {steps: [[0, 0, 0, '起点'], [0, 1, 0, '路口'], [1, 0, 0, '下方'], [1, 1, 0, '终点']],
+    levels: ['石阶'], labels: ['起点', '岔路', '下方', '终点']};
+  const part = (...anchors) => ({floor: 'field', anchors, reverse: true});
+  const edition = {version, routeOrder: ids => [...ids], route: async id => {
+    loads.push(id);
+    if (id === 'drop') return {id, origin: grace.id, guide,
+      parts: [{points: [[0, 5, 0], [2, 5, 0]]}, {points: [[2, 0, 0], [5, 0, 0]]}],
+      receipt: {gaps: [{reason: 'native_transfer'}]}};
+    assert.equal(id, 'ramp');
+    return {id, origin: grace.id, guide: {...guide, steps: guide.steps.slice(0, 2)},
+      parts: [{points: [[0, 5, 0], [2, height, 0], [8, 0, 0]]}], receipt: {gaps: []}};
+  }, connection: async routeId => routeId === 'drop'
+    ? {routeId, canDepart: true, parts: [part('start', 'edge'), part('fork', 'ring')],
+      links: [{kind: 'native_transfer', forward: true, reverse: false, rise: -5, meters: 0}]}
+    : {routeId, canDepart: depart, parts: [{...part('start', anchor, 'ore'), floor}], links: []}};
+  return {loads, plan: (opened = [], world) => onward({network, catalog, directory, edition, graces: [grace]},
+    {item: grace}, {fromSite: start.siteId, opened, world})};
+}
+
+test('a single selected pickup can leave by a verified fork, loading only its indexed helper', async () => {
+  const {plan, loads} = sidePath();
+  const result = await plan();
+  assert.equal(result.state, 'march');
+  assert.deepEqual(loads, ['drop', 'ramp']);
+  assert.deepEqual(result.legs.map(leg => leg.part.trace.id), loads);
+  assert.deepEqual(result.legs.map(leg => leg.part.trace.parts[0].points),
+    [[[5, 0, 0], [2, 0, 0]], [[2, 0, 0], [0, 5, 0]]]);
+  assert.equal(result.meters, 8);
+  assert.equal(result.legs[0].part.section.junction, true);
+});
+
+test('a detour index grants no passage across a gate, terrain change or mismatched anchor', async () => {
+  const gated = sidePath({gate: true});
+  assert.equal((await gated.plan()).state, 'locked');
+  assert.equal((await gated.plan([door])).state, 'march');
+  const future = sidePath({terrain: {ramp: 'crater'}});
+  assert.equal((await future.plan([], 'intact')).state, 'interrupted');
+  assert.equal((await future.plan([], 'crater')).state, 'march');
+  for (const options of [{via: null}, {floor: 'cave'}, {height: .001}, {depart: false}, {anchor: null},
+    {anchor: 'edge'}, {layer: 'M10'}, {hidden: true}]) {
+    const {plan, loads} = sidePath(options);
+    assert.equal((await plan()).noReturn, true, JSON.stringify(options));
+    if (options.layer || options.hidden || options.via === null) assert.deepEqual(loads, ['drop']);
+  }
+  for (const via of [[], ['drop'], ['ramp', 'ramp'], ['']]) assert.throws(() => sidePath({via}));
+  const version = {snapshotId: 'c'.repeat(64), rulesVersion: 'test'};
+  for (const returnVia of [null, true, [], {other: ['ramp']}]) {
+    const restrictions = {gates: {}, terrain: {}, oneWay: ['drop'], returnVia};
+    const book = {schema: 1, ...version, pairs: {}, routes: {}, crater: {}, restrictions};
+    assert.throws(() => graceNetwork(book, version, ['hall'], null), /pickup detour/);
+  }
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
-import {reviewedLandings} from './取物步行基线.mjs';
+import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const castleFront = 'grace_castle_front';
@@ -52,6 +52,15 @@ export async function reviewPickupSites(current, original, review, pickups) {
     // 整份站位摘要已锁定路线清单。先逐条扣除旧落脚点，余下的路线须与原始轨迹一致。
     const preserved = new Set(pickups.keys());
     for (const key of reviewedLandings) assert(preserved.delete(key), 'Missing reviewed landing: ' + key);
+    if (review.aligned !== undefined) {
+      assert.equal(alignedLandings.length, review.aligned, 'surveyed seam count');
+      for (const key of alignedLandings) {
+        assert(preserved.delete(key), 'Missing surveyed seam: ' + key);
+        const pickup = pickups.get(key);
+        assert(!pickup.rerouted, key);
+        pickup.aligned = true;
+      }
+    }
     assert.equal(preserved.size, review.preserved, 'preserved pickups');
     for (const key of preserved) {
       const pickup = pickups.get(key);
@@ -62,11 +71,30 @@ export async function reviewPickupSites(current, original, review, pickups) {
   return {...current, sources};
 }
 
+// Only the first ascent may lose its reverse permission. The next jump keeps its own evidence.
+// 仅允许撤去第一次上跳的返程许可。后续跳跃的凭据须原样保留。
+export function checkPickupChange(id, proof, previous, pickup) {
+  const expected = {...previous, digest: proof.digest};
+  if (isDeepStrictEqual(proof, expected)) return;
+  assert.equal(pickup?.preserved, true, id);
+  const [ascent, ...rest] = previous.links;
+  assert(ascent?.kind === 'native_transfer' && ascent.forward && ascent.reverse, id);
+  assert(ascent.rise > 0 && ascent.rise <= 1.2 && !Object.hasOwn(ascent, 'offsetY'), id);
+  assert(!rest.length || (rest.length === 1 && rest[0].kind === 'stone_steps' && !rest[0].reverse), id);
+  assert.deepEqual(proof, {...expected, links: [{...ascent, reverse: false}, ...rest]}, id);
+  pickup.outbound = true;
+}
+
 // Bind each new instruction and every junction anchor to the archived route bytes.
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review) {
   const evidence = new Map();
-  for (const [key, {origin, proof, preserved}] of pickups) {
+  const ascents = [];
+  for (const [key, {origin, proof, preserved, outbound}] of pickups) {
+    if (outbound) {
+      assert(preserved && proof.links[0].reverse === false, key);
+      ascents.push(key);
+    }
     const reference = originals.get(key);
     assert.equal(reference?.origin, origin, key);
     assert.equal(proof?.routeId, key, key);
@@ -77,6 +105,11 @@ export async function verifyPickupProofs(pickups, originals, review) {
       assert(proof.links.every(link => link.forward === true), key);
     }
     evidence.set(key, [reference.sha256, proof.digest, await hash(proof)]);
+  }
+  assert.equal(ascents.length, review.outbound ?? 0, 'outbound ascents');
+  if (ascents.length) {
+    assert.equal(await hash(ascents.sort()), '0a2c0ff189211e11eeb5e95ddde251e741dd68f019896a2f7e68689bcc1db8a1',
+      'surveyed ascent roster');
   }
   await reconcile(evidence, review.routes, review.evidence, 'pickup evidence');
 }
@@ -110,7 +143,40 @@ function checkReturn(walk, source, meters) {
   }
 }
 
-export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted}) {
+const coast = 'grace_gravesite_plain_cerulean_coast_cerulean_coast_west';
+const shortApproaches = new Set([
+  'walk-232f648bfe71a4', 'walk-510987133f7f9b', 'walk-657b580bcbe23b', 'walk-fe08a08c364c66',
+]);
+
+// Recompute each station in the signed interval. Preserve the exact approach, guide and direction.
+// 从原始边界区间复算两侧站位。其余轨迹、指引和通行方向必须逐项相同。
+function checkSeam(walk, source, proof) {
+  const {id, parts, origin} = walk;
+  assert.equal(parts.length, 2, id);
+  assert.equal(proof.links[0].kind, 'map_edge', id);
+  assert.equal(proof.links[0].reverse, origin !== coast, id);
+  assert.deepEqual(walk.guide, source.guide, id);
+  const gap = source.receipt.gaps[0];
+  const edge = gap.boundary ?? gap.subedge;
+  const along = shortApproaches.has(id) ? .4 : .5;
+  const inset = gap.subedge ? .25 : .5;
+  for (const [i, side] of ['left', 'right'].entries()) {
+    const prior = source.parts[i].points, current = parts[i].points;
+    const [u, v] = edge[side].interval;
+    const index = i ? 0 : prior.length - 1;
+    const rest = points => i ? points.slice(1) : points.slice(0, -1);
+    assert.deepEqual(rest(current), rest(prior), id);
+    assert.equal(current[index].length, 3, id);
+    for (const [axis, old] of prior[index].entries()) {
+      const expected = ((1 - along) * u[axis] + along * v[axis]) * (1 - inset) + inset * old;
+      const actual = current[index][axis];
+      assert.equal(actual, Number(actual.toFixed(4)), id);
+      assert(Math.abs(actual - expected) <= .00005000001, id);
+    }
+  }
+}
+
+export function checkPickupLanding(walk, source, {origin, meters, proof, rerouted, aligned}) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(source.origin, origin, id);
   assert(!receipt.crossMap && !source.returnParts?.length, id);
@@ -135,6 +201,7 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
     }
     return [floor, anchors.length, guide.steps.filter(step => step[0] === i).length];
   });
+  if (aligned) checkSeam(walk, source, proof);
   let jumps = 0, seams = 0, ladders = 0, descents = 0;
   const transfers = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(transfers.length, proof.links.length, id);
@@ -150,7 +217,8 @@ export function checkPickupLanding(walk, source, {origin, meters, proof, reroute
     const delta = end.map((x, axis) => x - start[axis]);
     assert(Math.abs(delta[1] - link.rise) < .0001, id);
     if (reason === 'map_edge') {
-      assert(link.reverse === true && Math.hypot(...delta) < .1, id);
+      if (!aligned) assert.equal(link.reverse, true, id);
+      assert(Math.hypot(...delta) < .1, id);
       if (origin === roadOfIniquity) {
         // The revised crossing moves the approach south along the same edge. Derive the cue from the first turn.
         // 新站位沿原共边南移。按接缝后第一个转弯的位置复核指引。

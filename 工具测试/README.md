@@ -37,6 +37,8 @@ node 工具测试/运行.mjs ../tools
 
 ## 赐福处的路线衔接
 
+[战场出口用例](取物/test_arena_exits.py)会替换雾门或战斗条件，验证制作器能拒绝错误配对。[组合路线用例](取物/test_surveyed_composite.py)、[石阶用例](取物/test_surveyed_stones.py)和[跳跃用例](取物/test_surveyed_leap.py)会复查动作顺序、地面证据与通行方向。
+
 复用原轨迹时，[乘梯用例](取物/test_lifts.py)会核对操纵杆与停靠点的对应关系，并拒绝额外的解锁条件。[跳落用例](取物/test_surveyed_drops.py)和[跨步用例](取物/test_projected_steps.py)会检查高差、地面证据和返程方向。
 
 [取物路线用例](路线/test_surveyed_pickups.py)核对玩家从一处赐福继续取物时看到的起点。两段路线必须在同一张地图的同一块导航网格面上交接，赐福名称对应的标识和登记坐标也必须一致。只有当两处落脚点相距不超过 30 厘米、高差不超过 10 厘米时，地图才可把取物路线的首点移到来路的落脚点。

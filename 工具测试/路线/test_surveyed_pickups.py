@@ -196,6 +196,59 @@ class SurveyedPickups(unittest.TestCase):
         check_connection(proofs[KEY], content_digest(route), route)
         self.assertTrue(proofs[KEY]["links"][0]["reverse"])
 
+    def test_surveyed_seam_keeps_approaches_and_signed_anchors(self):
+        route, proofs, row = example()
+        route["guide"] = dict(row["guide"], relief=0)
+        row["guide"] = deepcopy(route["guide"])
+        route["sources"] = {}
+        gap, = route["receipt"]["gaps"]
+        gap["boundary"] = {}
+        proof = proofs[KEY]
+        faces = []
+        signed = []
+        # The two tiles have distinct faces. Each anchor must use its original tile digest.
+        # 两块地形各有自己的支撑面。每个站位必须沿用本块地形的原始摘要。
+        for i, side in enumerate(("left", "right")):
+            tile = f"60_00_0{i}_00"
+            file = f"n{tile}.hkx"
+            stamp = content_digest(file)
+            route["sources"]["m" + tile + ".json.gz"] = stamp
+            edge = 1.02 if not i else 1.03
+            lo, hi = (0, edge) if not i else (edge, 3)
+            faces.append([[lo, 0, -1], [hi, 0, -1], [hi, 0, 1], [lo, 0, 1]])
+            gap["boundary"][side] = {"file": file, "face": i, "digest": stamp,
+                                     "interval": [[edge, 0, -1], [edge, 0, 1]]}
+            part = route["parts"][i]
+            part["faces"] = [[file, i]]
+            support = [[stamp, file, i]]
+            signed.append(support)
+            anchor = content_digest([part["points"][i-1], support])[:24]
+            proof["parts"][i]["anchors"][i-1] = anchor
+        row["original"] = proof["digest"] = content_digest(route)
+        parts, evidence = deepcopy((route["parts"], proof["parts"]))
+        a, b = [1.01, 0., 0.], [1.04, 0., 0.]
+        for i, point in enumerate((a, b)):
+            parts[i]["points"][i-1] = parts[i]["trace"][i-1] = point
+            evidence[i]["anchors"][i-1] = content_digest([point, signed[i]])[:24]
+        revised = dict(gap, end=a, start=b, distance=.03, height=0., horizontal=.03)
+        link = transfer(revised, a, b, reversible_seam=True)
+        survey = {"fraction": .5, "inset": .5, "faces": faces,
+                  "verified": content_digest([parts, revised, evidence, link])}
+        row["alignedSeam"] = survey
+
+        for patch in ({"fraction": 1}, {"inset": .25}, {"faces": faces[::-1]}, {"verified": "wrong"}):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                apply_pickup(deepcopy(route), row["original"], deepcopy(proofs),
+                             dict(row, alignedSeam={**survey, **patch}))
+        changed = deepcopy(proofs)
+        changed[KEY]["parts"][0]["anchors"][-1] = "c" * 24
+        with self.assertRaisesRegex(ValueError, "anchor"):
+            apply_pickup(deepcopy(route), row["original"], changed, row)
+        apply_pickup(route, row["original"], proofs, row)
+        self.assertEqual(route["parts"], parts)
+        self.assertEqual(proofs[KEY]["parts"], evidence)
+        self.assertEqual(proofs[KEY]["links"], [link])
+
     def test_landing_must_use_the_same_directed_edge(self):
         route, proofs, row = example()
         gap, = route["receipt"]["gaps"]

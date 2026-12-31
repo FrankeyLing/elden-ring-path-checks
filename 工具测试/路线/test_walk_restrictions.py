@@ -84,18 +84,46 @@ class ConditionalCrossings(unittest.TestCase):
 
     def test_detour_index_includes_one_way_links_and_ground_but_excludes_grace_legs(self):
         def proof(depart=True, ground=True, link=True):
-            return {"canDepart": depart, "parts": [{"reverse": ground}], "links": [{"reverse": link}]}
+            part = {"reverse": ground, "floor": "hall", "anchors": ["start", "end"]}
+            return {"canDepart": depart, "parts": [part, part], "links": [{"reverse": link}]}
 
         proofs = {"drop": proof(link=False), "ramp": proof(ground=False), "end": proof(depart=False),
                   "grace-road": proof(ground=False), "lane": proof()}
         rules = WalkRestrictions(self.registries, proofs, self.review)
         for key in proofs:
             rules.collect({"id": key, "receipt": {}, "parts": [north()]})
-        sites = [{"access": {"routeId": key, "level": "walk"}} for key in proofs]
+        sites = [{"access": {"routeId": key, "level": "walk", "origin": "town"},
+                  "position": {"layer": "M00"}} for key in proofs]
         catalog = {"sources": [{"sites": sites}]}
         self.assertEqual(rules.export(catalog=catalog)["oneWay"], ["drop", "end", "ramp"])
         sites[0]["access"]["level"] = "recorded"
         self.assertEqual(rules.export(catalog=catalog)["oneWay"], ["end", "ramp"])
+
+    def test_return_candidates_share_a_verified_anchor_beyond_the_last_obstacle(self):
+        def part(*anchors, floor="field", reverse=True):
+            return {"floor": floor, "anchors": list(anchors), "reverse": reverse}
+
+        def proof(*parts, depart=True):
+            return {"canDepart": depart, "parts": list(parts), "links": [{"reverse": False}] * (len(parts) - 1)}
+
+        proofs = {"drop": proof(part("a", "b"), part("c", "d"), part("land", "fork", "reward")),
+                  "way": proof(part("a", "fork", "end")), "long": proof(part("a", "m", "fork", "n")),
+                  "return": proof(part("a", "fork")), "wrong": proof(part("a", "b", "c")),
+                  "locked": proof(part("a", "fork", reverse=False)),
+                  "buried": proof(part("a", "fork", floor="cave")), "closed": proof(part("a", "fork"), depart=False),
+                  "other-town": proof(part("a", "fork")), "other-world": proof(part("a", "fork")),
+                  "opposite": proof(part("a", "fork")), "note": proof(part("a", "fork"))}
+        rules = WalkRestrictions(self.registries, proofs, self.review)
+        for key in proofs:
+            rules.collect({"id": key, "receipt": {}, "parts": [north(GARDEN)]})
+        rules.conditions["terrain"].update(drop="intact", opposite="crater")
+        rules.conditions["gates"]["return"] = ["flag:1"]
+        sites = [{"access": {"routeId": key, "level": "recorded" if key == "note" else "walk",
+                             "origin": "town" if key != "other-town" else "village"},
+                  "position": {"layer": "M00" if key != "other-world" else "M10"}} for key in proofs]
+        catalog = {"sources": [{"sites": sites}]}
+        self.assertEqual(rules.export(catalog=catalog)["returnVia"]["drop"], ["return", "way"])
+        self.assertNotIn("closed", rules.export(catalog=catalog)["returnVia"])
 
     def test_gate_receipt_applies_to_pickups_and_graces_in_either_direction(self):
         entry = {"entity": 10001500, "lever": 10001501}

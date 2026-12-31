@@ -8,7 +8,7 @@ import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
-import {reviewPickupSites, verifyPickupProofs, checkPickupLanding} from './取物步行.mjs';
+import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange} from './取物步行.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
 import {checkKeys} from '../../数据检查/首发目录/物品编号.mjs';
@@ -1217,7 +1217,40 @@ const liftAndLedgeSurvey = {
   },
 };
 
+const arenaExitSurvey = {
+  ...liftAndLedgeSurvey, tool: '1.0.0-alpha.90',
+  directions: 223, approaches: 301,
+  complete: 'f8b4307954646bafc11517e4aae7fdb062a8b250ec89f10c701762a876a3ff39',
+  restrictions: 'f6dd0e102736caa14e2a3f9479d7a1dc9bae1b6cbe8665eef23e224da6faef33',
+  pickups: {
+    ...liftAndLedgeSurvey.pickups,
+    sites: 2153, routes: 2117, rebuilt: 413, seams: 305, shadow: 636, underground: 61,
+    preserved: 1568, aligned: 96, outbound: 175,
+    bindings: '3106faa74be8e297cfb95f37383d31ac57eff33b42bad653b63681ce8f4a6908',
+    evidence: '80ec82a11978cf0108076935898c382d7c9160ef14b16e06ea4f969eb56021fe',
+  },
+  verify(book) {
+    liftAndLedgeSurvey.verify(book);
+    const {gates, thresholds, returnVia} = book.restrictions;
+    assert.deepEqual(returnVia, {'walk-d2ba0562eed4c7': ['walk-dfc0b72abb3c9d']});
+    for (const [id, flag, end] of [
+      ['walk-02db5a258ea989', 'flag:14000850', 1],
+      ['walk-01810e825cd807', 'flag:2049480800', 4],
+    ]) {
+      assert.deepEqual(gates[id], [flag]);
+      assert.deepEqual(thresholds[id], [[flag, end, end + 1], [flag, end + 1, end]]);
+    }
+    checkBearing(book, 'grace_elphael_inner_wall', 'grace_elphael_drainage_channel',
+      ['沿途须穿过猩红腐败池，并从树根往下跳两次。请备好能解除猩红腐败的道具或祷告。'],
+      /粗树根.*另一条树根.*梯子/, ['walk-7fe830626097f1', 0, 53], ['walk-cb976310aa8e4f', 0, 7]);
+    checkBearing(book, 'grace_farum_dragon_temple_rooftop', 'grace_beside_great_bridge',
+      ['屋顶和梯子下方有战鹰，穿过古龙所在的圆形石台时要避开落雷。升降机停在上层时，可用下层拉杆召回。'],
+      /倒塌石亭.*廊柱.*升降机.*上行/, ['walk-369437903ce804', 6, 14], ['walk-cb378305dbaee8', 0, 10]);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.92': arenaExitSurvey,
   '1.0.0-alpha.91': liftAndLedgeSurvey,
   '1.0.0-alpha.90': abandonedCaveSurvey,
   '1.0.0-alpha.89': gaolSurvey,
@@ -4616,7 +4649,7 @@ export async function checkConnections(candidate, baseline, variants) {
         assert.equal(old[id].digest, baseline.entries.get(id)?.sha256, id);
         const pickup = candidate.pickups?.get(id);
         if (pickup) pickup.proof = proof;
-        if (!pickup || pickup.preserved) assert(isDeepStrictEqual(proof, {...old[id], digest: proof.digest}), id);
+        if (!pickup || pickup.preserved) checkPickupChange(id, proof, old[id], pickup);
       }
       covered.add(id);
     }

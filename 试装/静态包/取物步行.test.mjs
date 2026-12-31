@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {digest} from '@elden-ring-path/program/release';
 import {approvedPassages, checkTrace} from './玩家内容.mjs';
-import {reviewPickupSites, verifyPickupProofs} from './取物步行.mjs';
-import {reviewedLandings} from './取物步行基线.mjs';
+import {checkPickupChange, reviewPickupSites, verifyPickupProofs} from './取物步行.mjs';
+import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
 const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const key = 'walk-cliff';
@@ -356,5 +356,62 @@ test('原样接入的轨迹必须逐项复核中途坐标、指引与衔接说�
     const updated = structuredClone(walk);
     mutate(updated);
     assert.throws(() => check(updated));
+  }
+});
+
+test('复测接缝只允许在原区间内重定位两端，不能改变中途路点、指引或单行方向', async () => {
+  assert.equal(await hash(alignedLandings), '1f9926834ff3aefbf2a1c4993b00d9db432b762d6848bf97b1234858ec4afb2f');
+  const row = fixture('map_edge');
+  const {walk, source, approval} = row;
+  const edge = x => ({interval: [[x, 0, -1], [x, 0, 1]]});
+  source.receipt.gaps[0].boundary = {left: edge(3.05), right: edge(3.03)};
+  approval.aligned = true;
+  const check = r => checkTrace(r.walk, r.source, {}, r.approval);
+  const expected = {rebuilt: 1, jumps: 0, seams: 1};
+  assert.deepEqual(check(row), expected);
+  walk.origin = source.origin = approval.origin = 'grace_gravesite_plain_cerulean_coast_cerulean_coast_west';
+  approval.proof.links[0].reverse = false;
+  assert.deepEqual(check(row), expected);
+  for (const mutate of [
+    r => r.walk.parts[0].points[1][0] += .001,
+    r => r.source.receipt.gaps[0].boundary.right.interval[0][0] += .01,
+    r => r.walk.parts[1].points.splice(1, 0, [4, 0, 0]),
+    r => r.walk.guide.labels[0] = '山脚',
+    r => r.approval.proof.links[0].reverse = true,
+    r => delete r.approval.aligned,
+  ]) {
+    const changed = structuredClone(row);
+    mutate(changed);
+    assert.throws(() => check(changed), String(mutate));
+  }
+});
+
+test('上跳只能收回首处返程许可，下一次跳跃和站位必须逐项保留', async () => {
+  const entry = fixture('native_transfer').approval;
+  const first = {...entry.proof.links[0], reverse: true, rise: .92};
+  const second = {...first, kind: 'stone_steps', reverse: false};
+  const previous = {...entry.proof, links: [first, second], parts: [...entry.proof.parts, entry.proof.parts[1]]};
+  const proof = structuredClone(previous);
+  proof.links[0].reverse = false;
+  const pickup = {...entry, proof, preserved: true};
+  checkPickupChange(key, previous, previous);
+  assert.throws(() => checkPickupChange(key, proof, previous));
+  checkPickupChange(key, proof, previous, pickup);
+  assert.equal(pickup.outbound, true);
+  const source = new Map([[key, {origin, sha256: 'old'}]]);
+  const check = review => verifyPickupProofs(new Map([[key, pickup]]), source, review);
+  await assert.rejects(check({}), /outbound ascents/);
+  await assert.rejects(check({outbound: 1}), /surveyed ascent roster/);
+  for (const mutate of [
+    p => p.links[0].rise = .93,
+    p => p.links[0].forward = false,
+    p => p.links[1].reverse = true,
+    p => p.links.pop(),
+    p => p.parts[0].anchors[0] = 'different',
+    p => p.canDepart = false,
+  ]) {
+    const changed = structuredClone(proof);
+    mutate(changed);
+    assert.throws(() => checkPickupChange(key, changed, previous, pickup), String(mutate));
   }
 });
