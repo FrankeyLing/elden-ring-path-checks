@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {bindPipes, pipes, roadside} from './管道取物.mjs';
+import {bindPipes, checkPipeOutlet, checkPipeReturns, outletRoute, pipes, roadside} from './管道取物.mjs';
 import {checkBranchProof, checkBranch} from './城墙取物.mjs';
 
 test('sewer pickups must keep their complete first-visit roster', () => {
@@ -65,5 +65,22 @@ test('the grate and both one-way doors must keep their position and order', () =
     const bad = structuredClone(route);
     change(bad);
     assert.throws(() => checkBranch(bad, route, pickup));
+  }
+});
+
+test('地底大道旁的出口不能反向开门，也不能借道有门槛的分支', () => {
+  const id = 'pipe-pickup';
+  const rules = {
+    returnVia: {[id]: [outletRoute]}, oneWay: [id, outletRoute],
+    terrain: {}, gates: {[id]: ['door']}, thresholds: {},
+  };
+  assert.throws(() => checkPipeReturns(rules), /pipe-pickup/);
+  const trace = {origin: roadside, id: outletRoute + '-exit'};
+  const links = ['switch_door', 'ladder', 'switch_door'].map(kind => ({kind, forward: true, reverse: false}));
+  const outlet = {trace, evidence: {routeId: trace.id, canDepart: false, links}};
+  for (const link of links) {
+    link.reverse = true;
+    assert.throws(() => checkPipeOutlet({id: outletRoute, outlet}, {}), assert.AssertionError);
+    link.reverse = false;
   }
 });

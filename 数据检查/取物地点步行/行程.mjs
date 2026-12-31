@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
+import {checkPipeOutlet, checkPipeReturns, outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
+
+const pipeExit = outletRoute + '-exit';
 
 export function checkRoads(net, graces, sites, book, world) {
   const {gates, terrain, returns = {}} = book.restrictions;
@@ -53,6 +56,15 @@ export function checkRoads(net, graces, sites, book, world) {
     }
   }
 
+  // The pipe outlet begins at a lower fork in the parent trace, never at the grace.
+  // 管道出口的首点位于原轨迹的下层岔口。沿木台走到末端才会回到赐福。
+  if (walks.has(outletRoute) && book.restrictions.sharedPaths?.[roadside]) {
+    checkPipeReturns(book.restrictions);
+    assert.equal(walks.get(outletRoute), roadside);
+    assert(!passages.has(pipeExit) && !walks.has(pipeExit));
+    outlets.set(pipeExit, [roadside, roadside]);
+  }
+
   // An internal node cannot join two different graces, even at the same coordinates.
   // 同一岔口只能属于一个出发赐福，坐标一致的其他赐福必须经过登记通道。
   const owners = new Map(), roads = new Map();
@@ -74,7 +86,13 @@ export function checkRoads(net, graces, sites, book, world) {
       const outlet = outlets.get(routeId);
       if (outlet) {
         assert.equal(origin, outlet[0], id);
-        assert(first > 0 && first < last && !graces.has(from), id);
+        assert(first < last && !graces.has(from), id);
+        if (routeId === pipeExit) {
+          // Only the lower door and the ladder top feed this directed exit.
+          // 只有下层铁门和梯顶允许转入出口。第 115 个步点与赐福重合。
+          assert([0, 72].includes(first) && [72, 114].includes(last), id);
+          assert.equal(last === 114, to === roadside, id);
+        } else assert(first > 0, id);
         if (graces.has(to)) assert.equal(to, outlet[1], id);
       } else assert.equal(walks.get(routeId), origin, id);
       const terminal = outlet && to === outlet[1];
@@ -145,6 +163,14 @@ function measure({stops, evidence}, first, last) {
 export function replay(edition, roads, sites, fulfilled = new Set()) {
   const tracks = new Map();
   async function pickup(routeId, origin) {
+    if (!tracks.has(routeId) && routeId === pipeExit) {
+      assert.equal(origin, roadside);
+      const parent = await pickup(outletRoute, origin);
+      checkPipeOutlet(parent.trace, parent.evidence);
+      const {trace, evidence} = parent.trace.outlet;
+      const nested = {route: () => trace, connection: () => evidence};
+      tracks.set(routeId, await journey.readTrack(nested, routeId, origin));
+    }
     if (!tracks.has(routeId)) tracks.set(routeId, await journey.readTrack(edition, routeId, origin));
     return tracks.get(routeId);
   }
@@ -152,7 +178,7 @@ export function replay(edition, roads, sites, fulfilled = new Set()) {
     let node = from, meters = 0, switches = 0, reversed = 0;
     const turns = new Map();
     function join(nodeId, origin, track, index) {
-      if (!index) return assert.equal(nodeId, origin);
+      if (!index && track.trace.id !== pipeExit) return assert.equal(nodeId, origin);
       const stop = track.stops[index];
       const support = stop.key ?? [track.trace.id, index];
       const anchor = [origin, support, stop.position];

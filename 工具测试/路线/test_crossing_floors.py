@@ -217,3 +217,57 @@ class CrossingFloors(unittest.TestCase):
         proof["parts"][1]["reverse"] = True
         with self.assertRaisesRegex(ValueError, "unexpected object floor"):
             check_connection(proof, content_digest(trace), trace)
+
+class SignedPickupOutlets(unittest.TestCase):
+    def test_bind_existing_crossing_without_changing_direction_or_gates(self):
+        from unittest.mock import patch
+        from scripts.waypoints import _bind_outlet, _PICKUP_OUTLETS
+
+        key = "grace-crossing"
+        record = {"trace": {"id": key}, "destination": "below", "requires": ["flag:1"],
+                  "outlet": [{"part": 1, "anchors": ["a" * 24, None]}, {"part": 2, "anchors": [None, "b" * 24]}]}
+        approval = content_digest([record[k] for k in ("trace", "destination", "outlet", "requires")])
+        proof = {"routeId": key, "canDepart": False,
+                 "parts": [{"anchors": [None, None], "reverse": False} for _ in range(3)]}
+        with patch.dict(_PICKUP_OUTLETS, {key: approval}):
+            _bind_outlet(record, proof)
+            self.assertFalse(proof["canDepart"])
+            self.assertFalse(any(p["reverse"] for p in proof["parts"]))
+            self.assertEqual([p["anchors"] for p in proof["parts"]],
+                             [[None, None], ["a" * 24, None], [None, "b" * 24]])
+            for change in ({"requires": []}, {"outlet": record["outlet"][:1]},
+                           {"destination": "above"}, {"trace": {"id": "other"}}):
+                with self.assertRaisesRegex(ValueError, "Unverified pickup outlet"):
+                    _bind_outlet(record | change, proof)
+
+    def test_shared_return_stops_at_the_last_irreversible_step(self):
+        from scripts.walk_restrictions import _return_via
+
+        def path(*spans):
+            return {"canDepart": True, "links": [{"reverse": False}] * (len(spans) - 1),
+                    "parts": [{"anchors": line, "floor": "slope", "reverse": True} for line in spans]}
+
+        proofs = {"helper": path(["start", "up"], ["low", "fork", "exit", "end"]),
+                  "pickup": path(["start", "up"], ["low", "fork", "reward"]),
+                  "earlier": path(["start", "up"], ["second", "reward2"]),
+                  "chain": path(["start", "top"], ["reward", "reward3"])}
+        sites = [{"access": {"origin": "village", "routeId": k, "level": "walk"},
+                  "position": {"layer": "M00"}} for k in proofs]
+        outlets = {"village": {("slope", "exit"): {"downhill"}}}
+        conditions = {"gates": {}, "terrain": {}, "thresholds": {}}
+
+        def index():
+            return _return_via({"sources": [{"sites": sites}]}, proofs, set(proofs), conditions, outlets=outlets)
+
+        expected = {"helper": ["downhill"]}
+        self.assertEqual(index(), expected | {"pickup": ["helper"]})
+        for group in conditions.values():
+            for key in ("helper", "pickup", "downhill"):
+                group[key] = ["restricted"]
+                self.assertEqual(index(), expected)
+                del group[key]
+        proofs["pickup"]["parts"][1]["floor"] = "cave"
+        self.assertEqual(index(), expected)
+        proofs["pickup"]["parts"][1]["floor"] = "slope"
+        proofs["helper"]["parts"][1]["anchors"] = ["exit", "end"]
+        self.assertEqual(index(), expected)

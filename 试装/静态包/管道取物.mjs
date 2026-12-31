@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 
 export const roadside = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside';
@@ -119,4 +120,63 @@ function bind(pipes, preserved, pickups) {
     item.branch = true;
   }
   return pipes.size;
+}
+
+export const outletRoute = 'walk-296036543b3cc9';
+const digest = row => createHash('sha256').update(JSON.stringify(row)).digest('hex');
+
+// Strip only the reviewed helpers before comparing the rest of the book to its baseline.
+// 只剥离已核准的管道辅助轨迹，其余索引继续和原书逐项比对。
+export function checkPipeReturns(rules) {
+  const returnVia = {...rules.returnVia}, additions = {};
+  const oneWay = new Set(rules.oneWay);
+  assert(!Object.hasOwn(returnVia, outletRoute));
+  for (const key of Object.keys(returnVia).sort()) {
+    const refs = returnVia[key];
+    if (!refs.includes(outletRoute)) continue;
+    for (const id of [key, ...refs]) {
+      assert(oneWay.has(id) && !rules.gates[id] && !rules.thresholds[id] && !rules.terrain[id], id);
+    }
+    additions[key] = refs;
+    delete returnVia[key];
+  }
+  assert.equal(Object.keys(additions).length, 109);
+  assert.equal(digest(additions), 'ac9c388559e13420672f53ae0fb984c04fd53d470467a86642b705542182607a');
+  const {[roadside]: group, ...sharedPaths} = rules.sharedPaths;
+  assert.equal(group.keys.length, 138);
+  assert.equal(digest(group), '0fd4c54eadd7cf8fa4baa17a8f3aff6e2ceb52d864f00f6926c763bbaf8df397');
+  return {...rules, returnVia, sharedPaths};
+}
+
+export function checkPipeOutlet(walk, proof) {
+  assert.equal(walk.id, outletRoute);
+  assert(walk.outlet?.trace && walk.outlet.evidence, 'missing pipe outlet');
+  const {trace, evidence} = walk.outlet;
+  assert.equal(trace.origin, roadside);
+  assert.equal(trace.id, outletRoute + '-exit');
+  assert.equal(trace.id, evidence.routeId);
+  assert.equal(evidence.canDepart, false);
+  assert.deepEqual(evidence.links.map(x => x.kind), ['switch_door', 'ladder', 'switch_door']);
+  assert(evidence.links.every(link => link.forward && !link.reverse));
+  const cues = trace.guide.steps.filter(step => step[7] === '衔接');
+  assert.deepEqual(cues.map(step => step[4]), trace.receipt.gaps.map(gap => gap.detail));
+  assert.match(cues[0][3], /推开下层管道的门/);
+  assert.match(cues[1][4], /向上爬/);
+  assert.match(cues[2][3], /从内侧推开双扇门/);
+  const pins = [];
+  for (const [i, row] of evidence.parts.entries()) {
+    for (const [j, anchor] of row.anchors.entries()) if (anchor) pins.push([i, j, anchor]);
+  }
+  // The drop, climb and grace use their signed anchors even when the two levels overlap.
+  // 即便上下层在平面上重合，落点、梯顶和赐福也必须逐个核对原锚点。
+  const stop = [[0, 14, 0], [2, 8, 0], [3, 0, trace.parts[3].points.length - 1]];
+  assert.deepEqual(pins, stop.map(([i, parent, j]) => [i, j, proof.parts[parent].anchors[0]]));
+  for (const [i, parent, j] of stop) {
+    assert.equal(evidence.parts[i].floor, proof.parts[parent].floor);
+    assert.deepEqual(trace.parts[i].points[j], walk.parts[parent].points[0]);
+  }
+  assert.deepEqual(trace.parts[1].points.at(-1), walk.parts[7].points.at(-1));
+  assert.equal(digest(walk.outlet), 'fee1d11f951d07a71776ba445a3b10a5476e4754d2a5d4b8ab64558ec38b5d4b');
+  return {from: roadside, meters: 174, relief: 20, crossMap: false,
+    parts: [[8, 3], [64, 5], [31, 3], [12, 3]].map(span => ['m35_00_00_00', ...span])};
 }

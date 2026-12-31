@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {checkPickupOutlets, checkOutletAnchors} from './取物岔口.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -11,6 +12,7 @@ import {withGrantReview} from './共享领取.mjs';
 import {beluratSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange} from './取物步行.mjs';
+import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs';
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
 import {checkMalikethEncounter} from './黑剑.mjs';
@@ -1431,7 +1433,17 @@ const ellacSurvey = {
   },
 };
 
+const pipeSurvey = {
+  ...ellacSurvey, tool: '1.0.0-alpha.99', pipeOutlet: true, outlets: true,
+  restrictions: 'a5e1e13a52dfd0cd76e6074f67cfafe8c7f2d9bf3a1f05bf400531f12d9ff916',
+  pickups: {...ellacSurvey.pickups, evidence: '66a9bf15920c930c03a292021535b649582cc396fb4d85aca824a17c80a57aff'},
+  verify(book) {
+    ellacSurvey.verify({...book, restrictions: checkPipeReturns(checkPickupOutlets(book))});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.101': pipeSurvey,
   '1.0.0-alpha.100': ellacSurvey,
   '1.0.0-alpha.99': moorthSurvey,
   '1.0.0-alpha.98': bowerSurvey,
@@ -3997,7 +4009,12 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
     return {groundApproaches: 1};
   }
   if (pickup?.branch) {
-    fields(value, source, ['schema', 'version', 'id', 'origin'], key, ['parts', 'guide', 'receipt']);
+    const nested = ['parts', 'guide', 'receipt'];
+    if (key === outletRoute && surveys[programVersion]?.pipeOutlet) {
+      checkSpans(value.outlet.trace, checkPipeOutlet(value, pickup.proof), frames);
+      nested.push('outlet');
+    }
+    fields(value, source, ['schema', 'version', 'id', 'origin'], key, nested);
     fields(value.receipt, source.receipt, ['start', 'end'], key + '.receipt', ['gaps']);
     checkSpans(value, checkBranch(value, source, pickup), frames);
     return {branches: 1};
@@ -5395,6 +5412,7 @@ export async function checkConnections(candidate, baseline, variants) {
           floor: approval.floors?.[index] ?? (/^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile),
           reverse: false, anchors: Array(count).fill(null),
         }));
+        if (survey?.outlets) checkOutletAnchors(id, proof, parts);
         if (id === ellac) {
           const anchors = proof.parts[1].anchors;
           assert.equal(anchors.length, parts[1].anchors.length);

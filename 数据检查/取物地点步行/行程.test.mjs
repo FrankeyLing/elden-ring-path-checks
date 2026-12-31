@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
 import {checkRoads, replay} from './行程.mjs';
 
 const graces = new Set(['east', 'west']);
@@ -92,4 +93,32 @@ test('取物路线只能沿登记出口顺坡走到指定赐福', () => {
   assert.throws(() => inspect({to: 'east', segment: {...segment, exit: 'east'}}), /bridge/);
   assert.throws(() => inspect({conditions: []}), /bridge/);
   assert.throws(() => inspect({from: 'turn-west'}), /turn-west/);
+});
+
+test('普通赐福出口不能冒用管道首点或伪造闭环终点', () => {
+  const registry = structuredClone(book);
+  registry.restrictions.returnVia = {'walk-east': ['bridge']};
+  const segment = {routeId: outletRoute + '-exit', first: 0, last: 114, origin: 'east', exit: 'east'};
+  const road = {id: 'fake-pipe', from: 'turn-east', to: 'east', segment, risk: 0, cost: 174};
+  assert.throws(() => verify([...fixture(), road], registry), /fake-pipe/);
+  registry.restrictions.returnVia['walk-east'].push(segment.routeId);
+  assert.throws(() => verify([...fixture(), road], registry), /fake-pipe/);
+});
+
+test('管道回放只从登记的取物路线读取出口，不能另取同名轨迹', async () => {
+  const reads = [];
+  const edition = {
+    route(id) {
+      reads.push(id);
+      return {id, parts: [{points: [[0, 0, 0], [1, 0, 0]]}]};
+    },
+    connection(routeId) {
+      return {routeId, canDepart: false, links: [], parts: [{floor: 'pipe', reverse: true, anchors: ['a', 'b']}]};
+    },
+  };
+  const segment = {routeId: outletRoute + '-exit', origin: roadside, first: 0, last: 114, exit: roadside};
+  const road = {id: 'pipe', from: 'below', to: roadside, segment, cost: 174};
+  const verify = replay(edition, new Map([[road.id, road]]), sites);
+  await assert.rejects(verify('below', roadside, {meters: 174, roads: [{...road, kind: 'walk'}]}), /outlet/);
+  assert.deepEqual(reads, [outletRoute]);
 });

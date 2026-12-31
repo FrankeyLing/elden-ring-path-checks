@@ -123,6 +123,35 @@ class CrossingDetour(TestCase):
 
 
 class SharedApproaches(TestCase):
+    def test_full_group_keeps_isolated_and_unchanged_routes(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths
+
+        keys = ["branch", "drop", "no-exit", "open"]
+        proofs = {k: {"routeId": k, "canDepart": True} for k in keys}
+        sites = [{"access": dict(level="walk", routeId=k, origin="pipe"),
+                  "position": dict(layer="M00")} for k in keys]
+        catalog = {"sources": [{"sites": sites}]}
+        rules = {"gates": {}, "terrain": {}, "oneWay": keys[:3], "returnVia": {"branch": ["drop"]}}
+        records = {"drop": {"origin": "pipe"}}
+        paths = [[1, 3], [3], [], []]
+        receipts = [[k, proofs[k], records.get(k), k in rules["oneWay"], rules["returnVia"].get(k)] for k in keys]
+        record = dict(scope="catalog", paths=paths, evidence=content_digest(receipts))
+        review = SimpleNamespace(pickups=records, shared_paths={"pipe": record})
+
+        def build():
+            return _shared_paths(review, catalog, rules, proofs=proofs)
+
+        self.assertEqual(build(), {"pipe": {"keys": keys, "paths": paths}})
+        with self.assertRaises(ValueError):
+            _shared_paths(review, catalog, rules)
+        for row, change in [(proofs["open"], {"canDepart": False}), (rules, {"oneWay": keys[:2]}),
+                            (rules, {"thresholds": {"open": [["seal", 1, 2]]}}),
+                            (rules, {"returnVia": {"branch": ["no-exit"]}}),
+                            (sites[2]["access"], {"level": "recorded"}), (record, {"scope": "other"})]:
+            with patch.dict(row, change), self.assertRaises(ValueError):
+                build()
+
     def test_revalidate_helpers_and_access(self):
         from types import SimpleNamespace
         from scripts.walk_restrictions import _shared_paths

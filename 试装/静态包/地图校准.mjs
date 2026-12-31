@@ -247,15 +247,20 @@ const churchMeasurements = {
   passages: [392, '3cfd11f083dfdb63b81d85b0851d563db30095aaabfd4f9b20b5203742323dbb'],
 };
 
+// The new junctions reuse the surveyed grace tracks, including every floor change.
+// 新岔口沿用原有赐福轨迹。每次换层都采用相同的测量记录。
+const ellacMeasurements = {
+  ...churchMeasurements,
+  shifts: [127, '31f9b11d29358e8b9014fa1941cffb96b6aebdb1b6913e16e4a246fc3167f758'],
+  catalog: '3e6a491841402249d205b0c073f2ce8adddb6c2d03e2599c70b6a200e61eb9c1',
+  registry: 'f99a19c23c455328a04f21779f59736580f1d6453e03a149b91835007eaccda3',
+  traces: [403, '305b950a26729e5826b58c23d26bc9c9e2a1fc8db9e55e836cee467412917f59'],
+  passages: [403, '0c3b51cfb7876f3d47b9cd4c3187a802e504d84f8618daea10d67ef9fd7f1b87'],
+};
+
 const measurements = {
-  '1.0.0-alpha.100': {
-    ...churchMeasurements,
-    shifts: [127, '31f9b11d29358e8b9014fa1941cffb96b6aebdb1b6913e16e4a246fc3167f758'],
-    catalog: '3e6a491841402249d205b0c073f2ce8adddb6c2d03e2599c70b6a200e61eb9c1',
-    registry: 'f99a19c23c455328a04f21779f59736580f1d6453e03a149b91835007eaccda3',
-    traces: [403, '305b950a26729e5826b58c23d26bc9c9e2a1fc8db9e55e836cee467412917f59'],
-    passages: [403, '0c3b51cfb7876f3d47b9cd4c3187a802e504d84f8618daea10d67ef9fd7f1b87'],
-  },
+  '1.0.0-alpha.101': {...ellacMeasurements, registry: '5dc5aaef479b1fad6e63caa848c29e7471cb03e96c509447d41c0c5f88ecfc62'},
+  '1.0.0-alpha.100': ellacMeasurements,
   '1.0.0-alpha.99': {
     ...churchMeasurements,
     shifts: [127, '31f9b11d29358e8b9014fa1941cffb96b6aebdb1b6913e16e4a246fc3167f758'],

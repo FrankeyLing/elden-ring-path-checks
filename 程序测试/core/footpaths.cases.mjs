@@ -284,3 +284,52 @@ test('a landing beyond a lift and ladder preserves the original fork and both cl
     (_, ref, rules) => { rules.terrain[ref.prefix.routeId] = 'crater'; },
   ]) assert.equal(await plan(change), undefined);
 });
+
+function belowDrop() {
+  const {place, edition, routes, book} = sample();
+  place('ledge', 'tower', [[0, 0, 0], [2, 0, 0]]);
+  const {trace, evidence} = routes.get('route-ledge');
+  trace.origin = 'tower';
+  trace.parts.push({points: [[2, -5, 0], [4, -5, 0]]});
+  evidence.parts.push({floor: 'lower', anchors: ['low', null], reverse: true});
+  evidence.links.push({kind: 'native_transfer', forward: true, reverse: false, rise: -5, meters: 0});
+  const id = trace.id + '-exit';
+  const outlet = {trace: {id, origin: trace.origin, guide: {steps: [[0, 0]]},
+    parts: [{points: [[2, -5, 0], [3, -5, 0]]}, {points: [[3, 0, 0], [0, 0, 0]]}]},
+    evidence: {routeId: id, canDepart: false, parts: [
+      {floor: 'lower', anchors: ['low', null], reverse: true},
+      {floor: 'valley', anchors: [null, 'mark-0'], reverse: true}],
+    links: [{kind: 'ladder', forward: true, reverse: false, rise: 5, meters: 0}]}};
+  trace.outlet = outlet;
+  return {edition, outlet, book};
+}
+
+test('a pickup can climb out from a lower fork without reversing its drop', async () => {
+  const {edition} = belowDrop();
+  const graph = await openFootpaths(edition, 'M00');
+  const route = graph.walk('ledge', 'tower', none);
+  assert.equal(route.meters, 6);
+  assert.deepEqual(route.roads.filter(r => r.segment).map(r => r.segment), [
+    {routeId: 'route-ledge', first: 3, last: 2, origin: 'tower'},
+    {routeId: 'route-ledge-exit', first: 0, last: 3, origin: 'tower', exit: 'tower'},
+  ]);
+  assert.equal(graph.walk('tower', 'ledge', none).meters, 4);
+});
+
+test('reject an outlet whose position, floor, origin or permitted direction changed', async () => {
+  for (const mutate of [
+    o => o.trace.parts[0].points[0][1]++,
+    o => o.trace.parts[1].points[1][0]++,
+    o => o.evidence.parts[0].floor = 'other',
+    o => o.evidence.parts[1].anchors[1] = 'mark-2',
+    o => o.evidence.parts[0].anchors[1] = 'other',
+    o => o.trace.origin = 'bridge',
+    o => o.evidence.canDepart = true,
+    o => o.evidence.links[0].forward = false,
+    (_, book) => book.restrictions.gates['route-ledge'] = [seal],
+  ]) {
+    const {edition, outlet, book} = belowDrop();
+    mutate(outlet, book);
+    await assert.rejects(openFootpaths(edition, 'M00'));
+  }
+});
