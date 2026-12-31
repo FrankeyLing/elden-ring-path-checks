@@ -1252,7 +1252,7 @@ const arenaExitSurvey = {
 const hillsideSurvey = {
   ...arenaExitSurvey, tool: '1.0.0-alpha.91',
   terrain: '868765f9a01931ee8f6f3836ce9a6878b46f4261b9924c39be48816b3bca308d',
-  directions: 225, approaches: 305,
+  directions: 225, approaches: 305, turns: 82,
   complete: '76a649c138b0ba3f239b15c0727a1811a7a2a18a2efab1c4b72af9ac3ad35c54',
   restrictions: 'e4b4973ac992f9164b0e4464b16af0d2fbe1f294e44d0706cf2d50f5c013a2af',
   pickups: {
