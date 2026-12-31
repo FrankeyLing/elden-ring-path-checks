@@ -216,7 +216,14 @@ export function regions(net, graces, sites, fulfilled = new Set()) {
   const observed = {locations: points.size, possible, reachable, components, boundaries, isolatedSites, outside,
     pickupAccess: pickupAccess()};
   const missing = gaps();
-  return {observed, local, missing, backbone: reachable + missing.betweenGraces, simulate, frontiers};
+  // Both questions use the same directed components as the regional counts.
+  // 返程沿用区域统计的有向连通分组，分别核对原赐福和任意赐福。
+  function exitFrom(id) {
+    const i = group.get(id);
+    const origin = sites.get(id).access.origin;
+    return {original: forward.get(i).has(group.get(origin)), any: starts.has(i)};
+  }
+  return {observed, local, missing, backbone: reachable + missing.betweenGraces, simulate, frontiers, exitFrom};
 }
 
 // Follow named intermediate landmarks only. Stop at every grace, including one on another plane.
@@ -235,4 +242,44 @@ export function corridors({directions, nodes}, graces) {
     }
   }
   return candidates.sort((a, b) => a.via.length - b.via.length || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+}
+
+// Compare one terrain at a time. Only a missing route on that terrain can be absent from the graph.
+// 每次只比较同一地形。必须逐条确认缺席的步行路线确实属于另一种地形。
+export function pickupReturns(net, sites, terrainByRoute, terrain, baseline, control) {
+  const present = new Set(net.endpoints());
+  const counts = {recorded: 0, here: 0, unavailable: 0, returned: 0, conditional: 0, anotherGrace: 0, noExit: 0};
+  const pending = new Map();
+  for (const [id, {access}] of sites) {
+    if (access.level === 'recorded' || access.level === 'here') {
+      counts[access.level]++;
+      continue;
+    }
+    const {routeId, origin} = access;
+    assert.equal(access.level, 'walk', id);
+    const required = terrainByRoute[routeId];
+    const available = !required || required === terrain;
+    assert.equal(present.has(id), available, id);
+    if (!available) {
+      counts.unavailable++;
+      continue;
+    }
+    if (baseline.exitFrom(id).original) {
+      counts.returned++;
+      continue;
+    }
+    const exit = control.exitFrom(id);
+    const reason = exit.original ? 'conditional' : exit.any ? 'anotherGrace' : 'noExit';
+    counts[reason]++;
+    // A single route can serve several pickups. Keep each location in the denominator.
+    // 一条路线可以服务多个取物点，归组后仍按实际地点计数。
+    if (!pending.has(routeId)) pending.set(routeId, {origin, routeId, reason, sites: []});
+    const row = pending.get(routeId);
+    assert.equal(row.origin, origin, id);
+    assert.equal(row.reason, reason, id);
+    row.sites.push(id);
+  }
+  assert.equal(Object.values(counts).reduce((a, n) => a + n, 0), sites.size);
+  const routes = [...pending.values()].sort((a, b) => b.sites.length - a.sites.length || a.routeId.localeCompare(b.routeId));
+  return {counts, routes};
 }

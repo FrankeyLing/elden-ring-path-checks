@@ -44,6 +44,15 @@ node 数据检查/取物地点步行/取物缺口.mjs $pack $manifestHash $inven
 
 `observed.pickupAccess` 记录取物点与赐福之间的通行情况。`arrivalOnly` 表示从赐福走得到、取物后却走不到任何同位面赐福的地点数。排查返程时可以按 `exits` 的顺序查看各组的代表地点 `reference`。`upstream` 统计能走到该组的受困地点数，`additional` 扣除了排在前面的组已计入的地点。`diagnosis.pickupAccess` 会在满足所有已知通行条件后重复统计。
 
+排查返程时，`diagnosis.returns` 会把同一路线的取物点归在一起，按地点数从多到少排列。`counts` 覆盖目录中的全部取物点。只有取法说明的地点记入 `recorded`，赐福原地取物记入 `here`。如果某条路线只适用于陨石坑出现前或出现后的地形，就可以给命令加上 `--terrain intact` 或 `--terrain crater`。当前地形下不存在的路线记入 `unavailable`。
+
+| 返程分类 | 玩家从取物点出发时的走法 |
+| --- | --- |
+| `returned` | 玩家在默认进度下就能走回出发赐福。 |
+| `conditional` | 玩家满足沿途条件后可以走回出发赐福。 |
+| `anotherGrace` | 即使满足全部已登记的条件，玩家也只能走到其他赐福。 |
+| `noExit` | 当前路网没有通向任何同位面赐福的走法。 |
+
 要检查已知通路之间的空隙，可以在跨区命令末尾加上以米为单位的搜索半径。例如，以下命令会检查 50 米以内的候选位置。
 
 ```powershell

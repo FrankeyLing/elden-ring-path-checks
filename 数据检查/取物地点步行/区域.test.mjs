@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {corridors, regions} from './区域.mjs';
+import {corridors, pickupReturns, regions} from './区域.mjs';
 
 const site = origin => ({access: {origin}});
 const network = (points, roads) => ({endpoints: () => points, roads: () => roads});
@@ -140,5 +140,31 @@ test('missing trips partition by access to any grace in the right direction', ()
       assert.equal(group.filter(p => pending.delete(p)).length, additional);
     }
     assert.equal(pending.size, 0);
+  }
+});
+
+test('a terrain choice separates absent pickups from one-way landings and locked doors', () => {
+  const roads = [
+    {from: 'free', to: 'a'}, {from: 'gate', to: 'a', conditions: ['open']},
+    {from: 'elsewhere', to: 'b'}, {from: 'b', to: 'elsewhere'},
+    {from: 'a', to: 'lower'}, {from: 'lower', to: 'pit'}, {from: 'pit', to: 'lower'},
+  ];
+  const graces = new Set(['a', 'b']);
+  const places = new Map(['free', 'gate', 'elsewhere', 'lower', 'pit', 'old', 'new'].map(id =>
+    [id, {access: {level: 'walk', origin: 'a', routeId: id === 'pit' ? 'lower' : id}}]));
+  for (const level of ['recorded', 'here']) places.set(level, {access: {origin: 'a', level}});
+  const stages = {old: 'intact', new: 'crater'};
+  for (const world of [undefined, 'intact', 'crater']) {
+    const visible = Object.keys(stages).filter(id => stages[id] === world);
+    const graph = network(['a', 'b', 'free', 'gate', 'elsewhere', 'lower', 'pit', ...visible], roads);
+    const actual = regions(graph, graces, places);
+    const opened = regions(graph, graces, places, new Set(['open']));
+    const {counts, routes} = pickupReturns(graph, places, stages, world, actual, opened);
+    assert.deepEqual(counts, {
+      recorded: 1, here: 1, unavailable: 2 - visible.length, returned: 1, conditional: 1,
+      anotherGrace: 1, noExit: 2 + visible.length,
+    });
+    assert.deepEqual(routes[0], {origin: 'a', routeId: 'lower', reason: 'noExit', sites: ['lower', 'pit']});
+    assert.throws(() => pickupReturns(graph, places, {}, world, actual, opened), /old|new/);
   }
 });
