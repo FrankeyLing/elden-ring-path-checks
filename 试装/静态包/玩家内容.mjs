@@ -837,7 +837,7 @@ const landingSurvey = {
   fragments: [...storehouseSurvey.fragments, ...pickupLandings],
   verify(book) {
     storehouseSurvey.verify({...book, gelmirDescent: 'walk-c674b8b77907f6'});
-    checkPickupDirections(book.waypoints.directions);
+    checkPickupDirections(book.waypoints.directions, hasMixedRoutes(book.programVersion, 119));
   },
 };
 
@@ -1667,6 +1667,22 @@ const canopySurvey = {
 };
 
 const surveys = {
+  '1.0.0-alpha.119': {
+    ...canopySurvey, tool: '1.0.0-alpha.117',
+    restrictions: '24847688bfea6df8d64aa600f94cd20476e91b72e9f967789230355333dfb0df',
+    complete: '898d128ecf76e66c65f352305cceedc30da2af61f0cb0dcaff46db2fdfcb8824',
+    elevations: 2997,
+    notices: [191, '7801c530800d068dc6c6f168d5924028cd8f2b0223f8782793e62af2dca5f8a3'],
+    pickups: {
+      ...canopySurvey.pickups, sites: 5247, routes: 5069, branches: 138, passageTurns: 47,
+      bindings: '200c8a9b8eafb6f7a5b294d8a6f0722464f71aa6a3d12558f346732d74c647fc',
+      evidence: '61edfee82a23b73c7c8abab75ca4512a6ad9fce3f7c2a66b2e8fcbef1e9b247d',
+    },
+    verify(book) {
+      canopySurvey.verify({...book, chamberReturn: true});
+      checkDrainageReturn(book);
+    },
+  },
   '1.0.0-alpha.118': {
     ...canopySurvey, tool: '1.0.0-alpha.116',
     restrictions: '4d52fe65d0e12f8e8741b82bd46c5999939ed94549e133b5033b931614d30bda',
@@ -2383,7 +2399,15 @@ const galleryFrom = 'grace_shadow_keep_storehouse_fourth_floor';
 const galleryTo = 'grace_shadow_keep_storehouse_first_floor';
 const canopyWalk = 'grace-a9a48910250f71';
 const canopyReturn = 'grace-ed0a47a020c148';
+const drainageReturn = 'grace-17343cfb80591c';
 const movements = new Map([
+  [drainageReturn, {
+    floor: 'm15_00_00_00', singleLanding: true, verifyGuide: checkDrainageSteps,
+    steps: [
+      ['ladder', [256, 49967, -9997], /梯底.*攀爬提示.*向上约 5 米/],
+      ['stone_steps', [-41670, -62446, 880], /正西.*树根.*跳约 4\.2 米.*低约 6\.2 米/],
+    ],
+  }],
   [canopyReturn, {
     floor: 'm12_03_00_00', verifyGuide: checkCanopyReturn,
     steps: [['stone_steps', [-37720, -6465, -41190], /西南.*低约 0\.8 米.*4\.4 米.*站稳.*朝南.*1\.5 米.*南侧粗根/]],
@@ -3816,6 +3840,51 @@ export function checkViaductDirection({routes, pairs, notices, restrictions, way
   assert(!waypoints.directions.some(([a, b]) => a === tower && b === east));
   assert(!waypoints.edges.some(([a, b]) => a === tower && b === east));
   assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
+}
+
+export function checkDrainageSteps(walk) {
+  const {id, origin, guide, parts, receipt} = walk;
+  assert.equal(id, drainageReturn);
+  assert.equal(origin, 'grace_elphael_drainage_channel');
+  assert.equal(guide.relief, 44, id);
+  const [ladder, jump] = checkTransferSteps(walk, 326, 14, [2, 5]);
+  assert.match(guide.steps[0][5], /猩红腐败池.*解除猩红腐败/, id);
+  assert.deepEqual(guide.labels.slice(2, 4), ['梯底', '梯顶'], id);
+  assert.deepEqual(guide.labels.slice(5, 7), ['树根西沿', '腐败池东岸'], id);
+  assert.equal(ladder[3], '沿梯子上行', id);
+  assert.match(ladder[4], movements.get(id).steps[0][2], id);
+  assert.equal(jump[3], '从树根跳回腐败池东岸', id);
+  assert.match(jump[4], movements.get(id).steps[1][2], id);
+  assert.match(jump[5], /西北.*碎石.*猩红腐败池/, id);
+  assert.match(guide.steps[6][6], /无法跳回原树根.*猩红腐败/, id);
+  assert.deepEqual(parts[0].points.at(-1), [82.3224, 178.0033, 489.9139], id);
+  assert.deepEqual(parts[1].points[0], [82.348, 183, 488.9142], id);
+  assert.deepEqual(parts[1].points.at(-1), [55.335, 195.4429, 512.845], id);
+  assert.deepEqual(parts[2].points[0], [51.168, 189.1983, 512.933], id);
+  assert.deepEqual(receipt.gaps[1].footholds, [parts[2].points[0]], id);
+}
+
+// The internal walk never crosses Loretta's arena. Keep both entrance directions gated.
+// 这段步道在圣树城内部，不经过罗蕾塔战场。两个方向经过战场时仍须核对战斗进度。
+export function checkDrainageReturn(book) {
+  const {pairs, routes, notices, restrictions, waypoints} = book;
+  const a = 'grace_elphael_drainage_channel', b = 'grace_elphael_inner_wall';
+  assert.equal(pairs[a]?.[b], drainageReturn);
+  assert.deepEqual(routes[drainageReturn], [a, b, 326, 44]);
+  assert.match(notices[drainageReturn], /短梯.*向西跳约 4\.2 米.*低约 6\.2 米.*坠落.*解除猩红腐败.*尚未实走/);
+  for (const name of ['gates', 'returns', 'terrain', 'thresholds']) {
+    assert(!Object.hasOwn(restrictions[name], drainageReturn), name);
+  }
+  for (const id of [toPrayerRoom, toPromenade, 'grace-73553e2c99868f', 'grace-aae702f138af12']) {
+    assert.deepEqual(restrictions.gates[id], ['flag:15000850'], id);
+  }
+  assert.equal(pairs[b]?.[a], undefined);
+  assert(!waypoints.edges.some(([from, to]) => (a === from && b === to) || (b === from && a === to)));
+  assert(!waypoints.directions.some(([from, to]) => a === from && b === to));
+  const back = waypoints.directions.filter(([from, to]) => b === from && a === to);
+  assert.equal(back.length, 1);
+  assert.match(back[0][2], /西南跳.*朝东跳.*梯子下爬约 5 米/);
+  assert.match(back[0][3].join(' '), /猩红腐败池.*往下跳两次/);
 }
 
 export function checkCanopyReturn(walk) {
@@ -5526,7 +5595,7 @@ export function checkShadowReturns({pairs, restrictions, waypoints}) {
 
 // Check the approach and the landing in travel order. Only the landing gets a new junction.
 // 按通行顺序核对指引前后的轨迹。新增的取物交点只能落在指引结束后接回的实线上。
-export function checkPickupDirections(directions) {
+export function checkPickupDirections(directions, lowWall = false) {
   function check(from, approach, landing, text) {
     const [id, point] = landing;
     const to = pickupLandings.get(id).from;
@@ -5535,10 +5604,20 @@ export function checkPickupDirections(directions) {
     const {before, after} = row[4];
     assert.deepEqual([before.routeId, before.part, before.point], approach, from);
     assert.equal(after.join, true, to);
+    if (lowWall && from === 'grace_avenue_balcony') assert(after.prefix, 'Roadside ladder');
     const landingStop = after.prefix ?? after;
     assert.deepEqual([landingStop.routeId, landingStop.part, landingStop.point], [id, 0, point], to);
     if (after.prefix && id === 'walk-8cbf40fb74e9ce') {
-      assert.equal(before.anchor, 'e2b2c1a50a793371699ea52c');
+      if (lowWall) {
+        assert.deepEqual(before, {
+          routeId: 'walk-76fdb3a40aa94c', part: 0, point: 14, anchor: 'ecd0307344a2cc31756bece0',
+          landmark: '罗德尔骑士附近的矮墙前', join: true,
+        });
+        assert.match(row[2], /^在实线尽头避开罗德尔骑士.*西北.*矮墙前.*跳上墙边的凸起.*向西.*跳过矮墙.*低约 2\.6 米的屋顶/);
+        assert.match(row[2], /从屋顶往西稍偏北跳约 5 米.*水井东南侧.*向西短跳.*西北.*井的西南侧.*东北跳上井沿/);
+      } else {
+        assert.equal(before.anchor, 'e2b2c1a50a793371699ea52c');
+      }
       assert.deepEqual(after, {
         routeId: 'walk-2fc7cfac4f607b', part: 1, point: 1, anchor: '01e884384525a001476a5393',
         landmark: '地底大道入口木门内侧', join: true, prefix: {
@@ -5567,7 +5646,7 @@ export function checkPickupDirections(directions) {
     /第三架梯子.*有毒雾陷阱.*乘升降机上楼.*上层出口.*木阶.*往西穿过坑道/);
   check('grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite', ['walk-05e809cf314125', 1, 8], ['walk-c674b8b77907f6', 43],
     /下爬约 45 米.*商人营地.*第三架梯子.*天然石桥.*桥北端.*较低的岩阶.*南端接回实线/);
-  check('grace_avenue_balcony', ['walk-76fdb3a40aa94c', 0, 8], ['walk-8cbf40fb74e9ce', 8],
+  check('grace_avenue_balcony', ['walk-76fdb3a40aa94c', 0, lowWall ? 14 : 8], ['walk-8cbf40fb74e9ce', 8],
     /龙翼下方的水井.*井底的铁门.*推开木门.*长梯.*恶兆之子.*往东北走/);
   check('grace_impassable_greatbridge', ['walk-6cad73b151920a', 4, 16], ['walk-cda5ad692da5bd', 54],
     /蝙蝠.*窄台.*助跑约 4 米.*岩坡.*墓地.*长梯.*第二架梯子下到院内/);
@@ -5777,6 +5856,20 @@ async function checkMineLanding(edition, restrictions, stop, track, origin) {
   }
 }
 
+// Keep the roof crossing outside the solid span and stop at the last surveyed street anchor.
+// 屋顶跨越保留文字指引，实线停在街面最后一处经过复核的落脚点。
+function checkLowWall(track, stop) {
+  const end = trailStop(track, stop, false);
+  const start = track.stops[8];
+  assert.equal(track.evidence.digest, '03a75a34bc0da5057a01d8ba59c31718d716d92d59871394488b4eadea45005b');
+  assert.equal(track.evidence.parts[0].floor, 'm11_00_00_00');
+  assert.deepEqual(track.evidence.links, []);
+  assert.deepEqual(start.position, [-206.6116, -57.5005, -171.6988]);
+  assert.equal(end, track.stops[14]);
+  assert.deepEqual(end.position, [-232.4425, -57.5063, -159.6855]);
+  assert.equal(Math.round((end.distance - start.distance) * 1000), 34022);
+}
+
 // The wooden door is outside the measured span. Reverse only the last ladder and its approach.
 // 实线止于木门内侧，反向使用的只有末段长梯和实测地面。
 async function checkRoadsideLanding(edition, restrictions, stop, track, origin) {
@@ -5860,6 +5953,8 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
         const reverse = side === 'after';
         const track = await readTrack(edition, stop.routeId, reverse ? to : from);
         assert(trailStop(track, stop, reverse).distance > 0, stop.landmark);
+        if (!reverse && stop.routeId === 'walk-76fdb3a40aa94c' && hasMixedRoutes(edition.version.programVersion, 119))
+          checkLowWall(track, stop);
         if (Object.hasOwn(stop, 'prefix')) {
           assert(reverse && stop.join === true && !stop.throughText);
           if (from === 'grace_avenue_balcony') {
@@ -5996,7 +6091,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   if (hasMixedRoutes(manifest.programVersion, 117))
-    current = await reviewApproaches(edition, current);
+    current = await reviewApproaches(edition, current, hasMixedRoutes(manifest.programVersion, 119));
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();
@@ -6158,7 +6253,7 @@ export async function checkConnections(candidate, baseline, variants) {
     await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
     if (survey?.wheel) checkWheelPickups(candidate.pickups, rules);
     if (crossings) checkPrefixPickups(candidate.pickups, rules, crossings);
-    if (review.passageTurns) checkTurnPickups(candidate.pickups, rules, crossings);
+    if (review.passageTurns) checkTurnPickups(candidate.pickups, rules, crossings, review.passageTurns);
   }
   survey?.verifyReturns?.(candidate.pickups);
   return covered.size;

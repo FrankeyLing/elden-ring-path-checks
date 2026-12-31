@@ -672,7 +672,11 @@ async function checkCanopy(open, url, both) {
   }
 }
 
-async function checkProfiles(open, url, extended) {
+async function checkProfiles(open, url, version) {
+  // Check the profile against the landmarks measured in each edition.
+  // 各版按已核验的地标检查实线长度与高差。
+  const [total, approach, descent] = hasMixedRoutes(version, 119) ? [1063, 112, 31] :
+    hasMixedRoutes(version, 118) ? [1029, 78, 31] : [1020, 69, 41];
   const page = await open({width: 390, height: 844});
   const from = 'grace_avenue_balcony';
   const prefix = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_';
@@ -686,8 +690,8 @@ async function checkProfiles(open, url, extended) {
   try {
     const box = await show(from, end);
     const slider = box.locator('svg');
-    assert.match(await box.innerText(), extended ? /实线 1029 米 · 下降 229 米/ : /实线 1020 米 · 下降 229 米/);
-    assert.match(await box.innerText(), extended ? /文字指引段下降 31 米，里程未知/ : /文字指引段下降 41 米，里程未知/);
+    assert((await box.innerText()).includes(`实线 ${total} 米 · 下降 229 米`));
+    assert((await box.innerText()).includes(`文字指引段下降 ${descent} 米，里程未知`));
     assert.equal(await box.locator('.profile-delta').count(), 1);
     await slider.press('Home');
     assert.match(await slider.getAttribute('aria-valuetext'), /大道旁露台，高差 0 米/);
@@ -703,7 +707,7 @@ async function checkProfiles(open, url, extended) {
     await segment.press('End');
     await page.locator('#page .elevation').getByText(/951 米 · 下降 181 米/).waitFor();
     const well = await show(from, via);
-    assert.match(await well.innerText(), extended ? /实线 78 米 · 下降 49 米/ : /实线 69 米 · 下降 49 米/);
+    assert((await well.innerText()).includes(`实线 ${approach} 米 · 下降 49 米`));
     const direct = await show(via, end);
     assert.equal(await direct.locator('.profile-break').count(), 0);
     assert.match(await direct.innerText(), /951 米 · 下降 181 米/);
@@ -713,7 +717,7 @@ async function checkProfiles(open, url, extended) {
 }
 
 export async function checkOverviews(open, url, version, webDigest) {
-  if (hasMixedRoutes(version, 115)) await checkProfiles(open, url, hasMixedRoutes(version, 118));
+  if (hasMixedRoutes(version, 115)) await checkProfiles(open, url, version);
   if (hasMixedRoutes(version, 114)) await checkCanopy(open, url, hasMixedRoutes(version, 116));
   if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74), hasMixedRoutes(version, 112));
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url, version);

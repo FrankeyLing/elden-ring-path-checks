@@ -326,6 +326,14 @@ const canopyMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.119': {
+    ...canopyMeasurements,
+    jumps: new Set([...canopyMeasurements.jumps, 'grace-17343cfb80591c']),
+    catalog: '13c5dd41baa3528415faf201c161580ac0f93dbc48e8e84a5b9e45a3fb723d22',
+    registry: '853ebd5e301ac34966042ee200c143c3c4fec1bb4ce97ac6654cf9ada4576956',
+    traces: [413, 'f3c04a516524eacbb8166a4ab837f1d8584c7b90da4e71d9a0ff2ec2bcbabd54'],
+    passages: [413, '1875d1cc701f4376ff09486f2e9d9013f0091c0647d05e709b6d9a28b46515e6'],
+  },
   '1.0.0-alpha.118': {
     ...canopyMeasurements,
     catalog: '892793dd7ccab9cd87a672ac6913d915f7e1a02ecd11c04231989a4f0bf15762',

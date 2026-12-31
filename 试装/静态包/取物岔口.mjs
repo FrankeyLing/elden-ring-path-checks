@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {turnSignature} from './分支接续.mjs';
+import {isTurn, turnSignature} from './分支接续.mjs';
 
 // Each row binds the existing entry conditions, signed ground stops, and the exact pickup list.
 // 每条记录依次核对原通道的通行条件、实测地面步点和能在此转向的取物路线清单。
@@ -60,7 +60,7 @@ export function checkPickupOutlets({routes, pairs, restrictions}) {
 }
 
 export function checkOutletAnchors(id, proof, parts, crossings, turns) {
-  const turn = turns && turnSignature(id);
+  const turn = turns && turnSignature(id, turns);
   const prefix = crossings && prefixes.get(id);
   const entry = prefix ?? approved.get(id);
   if (!entry && !turn) return;
@@ -157,7 +157,7 @@ const prefixes = new Map([
 
 function prefixRoutes({returnVia}) {
   const selected = Object.entries(returnVia).filter(([key, refs]) =>
-    !earlier.has(key) && refs.some(id => prefixes.has(id)));
+    !earlier.has(key) && !isTurn(key) && refs.some(id => prefixes.has(id)));
   const groups = Map.groupBy(selected, ([, refs]) => refs[0]);
   assert.equal(groups.size, prefixes.size, 'shared approaches');
   for (const [id, [, , digest]] of prefixes) {

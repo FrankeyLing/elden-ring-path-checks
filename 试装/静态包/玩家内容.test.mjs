@@ -3,6 +3,7 @@ import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
+  checkDrainageReturn,
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
@@ -962,6 +963,27 @@ test('五段取物交点各自保留出发侧轨迹，并在指引结束后接�
     },
   };
   checkPickupDirections(well);
+  const street = structuredClone(well);
+  street[3][2] = '在实线尽头避开罗德尔骑士，往西北跳到矮墙前的平地，再跳上墙边的凸起。转向西，跳过矮墙，落到低约 2.6 米的屋顶。从屋顶往西稍偏北跳约 5 米，落到龙翼下方的水井东南侧。在空地上先向西短跳，再往西北跳到井的西南侧。面朝东北跳上井沿。' + descent[2].slice(descent[2].indexOf('顺第一架梯子'));
+  Object.assign(street[3][4].before, {
+    point: 14, anchor: 'ecd0307344a2cc31756bece0', landmark: '罗德尔骑士附近的矮墙前', join: true,
+  });
+  checkPickupDirections(street, true);
+  assert.throws(() => checkPickupDirections(well, true), assert.AssertionError);
+  assert.throws(() => checkPickupDirections(street), assert.AssertionError);
+  for (const change of [
+    item => { item[4].before.point++; },
+    item => { item[4].before.anchor = descent[4].before.anchor; },
+    item => { item[4].before.join = false; },
+    item => { item[4].after = directions[3][4].after; },
+    item => { item[2] = item[2].replace('往西稍偏北', '往东稍偏南'); },
+    item => { item[2] = item[2].replace('井的西南侧', '井的东北侧'); },
+    item => { item[2] = item[2].replace('墙边的凸起', '墙柱'); },
+  ]) {
+    const copy = structuredClone(street);
+    change(copy[3]);
+    assert.throws(() => checkPickupDirections(copy, true), assert.AssertionError);
+  }
   for (const change of [
     item => { item[4].after.prefix.point--; },
     item => { item[4].after.point++; },
@@ -3104,4 +3126,35 @@ test('Land west of the outward takeoff / 返程落在去程起跳点的西侧', 
   assert.throws(() => checkPassageStep(id, 0, link, move, end, start));
   assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, move, start, end));
   assert.throws(() => checkPassageStep(id, 0, link, move.replace('西南', '正南'), start, end));
+});
+
+test('排水通道到城墙内部的下跳保持单向，进出罗蕾塔战场要核对进度', () => {
+  const id = 'grace-17343cfb80591c', a = 'grace_elphael_drainage_channel', b = 'grace_elphael_inner_wall';
+  const gates = Object.fromEntries(['grace-1f9814d6a947cf', 'grace-5c990878357744',
+    'grace-73553e2c99868f', 'grace-aae702f138af12'].map(key => [key, ['flag:15000850']]));
+  const book = {
+    pairs: {[a]: {[b]: id}}, routes: {[id]: [a, b, 326, 44]},
+    notices: {[id]: '短梯。向西跳约 4.2 米，落到低约 6.2 米处。小心坠落，及时解除猩红腐败。尚未实走。'},
+    restrictions: {gates, terrain: {}, returns: {}, thresholds: {}},
+    waypoints: {edges: [], directions: [[b, a, '西南跳，朝东跳，沿梯子下爬约 5 米。', ['须过猩红腐败池，往下跳两次。']]]},
+  };
+  checkDrainageReturn(book);
+  for (const edit of [
+    v => delete v.restrictions.gates['grace-1f9814d6a947cf'],
+    v => v.restrictions.gates[id] = ['flag:15000850'],
+    v => v.restrictions.returns[id] = true,
+    v => v.pairs[b] = {[a]: id},
+    v => v.waypoints.edges.push([b, a]),
+    v => v.waypoints.directions.pop(),
+    v => v.notices[id] = '向东跳。',
+  ]) {
+    const bad = structuredClone(book);
+    edit(bad);
+    assert.throws(() => checkDrainageReturn(bad), assert.AssertionError);
+  }
+  const link = {forward: true, reverse: false, meters: 0, kind: 'stone_steps', rise: -6.2446};
+  const inspect = part => checkPassageStep(id, 1, part, '正西，从树根跳约 4.2 米，低约 6.2 米。',
+    [55.335, 195.4429, 512.845], [51.168, 189.1983, 512.933]);
+  inspect(link);
+  assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
 });

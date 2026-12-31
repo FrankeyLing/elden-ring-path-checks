@@ -2,6 +2,7 @@ from copy import deepcopy
 import unittest
 
 from scripts.connection_proofs import check_connection, transfer
+from scripts.pickup_branches import index_outlets
 from scripts.player_projection import player_trace
 from scripts.snapshot_reader import content_digest
 from scripts.surveyed_pickups import apply_pickup, bind_descents, project_departure, project_stops, register_pickups
@@ -429,3 +430,18 @@ class SurveyedPickups(unittest.TestCase):
         self.assertFalse(proofs[KEY]["links"][0]["reverse"])
         self.assertTrue(proofs[KEY]["links"][0]["forward"])
         self.assertEqual(route["guide"], guide)
+
+    def test_chamber_exit_requires_victory_only_after_collecting(self):
+        passage = "grace-a05bf539342577"
+        flag = "flag:16000860"
+        rows = {KEY: {"branch": {"passage": passage}}}
+        rules = {"gates": {passage: [flag]}, "oneWay": [KEY], "returnVia": {KEY: [passage]}}
+        index_outlets(rows, {}, rules)
+        for field, change in [
+            ("gates", {}), ("gates", {passage: ["flag:16000861"]}),
+            ("gates", {passage: [flag], KEY: [flag]}), ("oneWay", []),
+            ("returnVia", {KEY: ["grace-73ac17329dcb8c"]}),
+            ("thresholds", {KEY: ["lock"]}), ("returns", {passage: [KEY]}),
+        ]:
+            with self.subTest(field=field, change=change), self.assertRaisesRegex(ValueError, "pickup passage exit"):
+                index_outlets(rows, {}, {**rules, field: change})

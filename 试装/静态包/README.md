@@ -8,7 +8,7 @@
 
 下层水域的 27 处取物点各有两份场景记录。检查器会逐对核对物品出处和位置，然后按场景分别核对落地锚点、轨迹和岔路索引。如果某段步道跨过传送门，或者借用了另一个场景的岔路，验收就会失败。统计玩家可到达的地点时，同一位置的两份记录只计一次。
 
-检查器会核对 264 组局部步道的地面锚点、取物出处和岔路编号，并按两个方向重放每条路线的最后一段。每组至少要有两处不同的落脚位置。只要混入其他场景的岔路或未经登记的门禁，验收就会失败。
+检查器会核对 263 组局部步道的地面锚点、取物出处和岔路编号，并按两个方向重放每条路线的最后一段。每组至少要有两处不同的落脚位置。只要混入其他场景的岔路或未经登记的门禁，验收就会失败。
 
 ## 地形轮廓与赐福位置
 
@@ -99,6 +99,10 @@ Returning from the Forge of the Giants through the arena requires defeating the 
 The Storehouse descent uses the outer gallery. The check pins the turn around the low obstacle, the jump bearing, the rightward correction in midair and the landing on the curved third-floor gallery. The lever still controls the climb, the passage to the Dark Chamber Entrance and the Pearldrake Talisman +3 pickup.
 
 从保藏库四楼下到一楼时，玩家可以绕行外廊。检查器会核对绕过矮障碍时的转弯位置、起跳方向、空中向右转的提示和三楼弧形回廊上的落点。上楼、前往暗室门前和领取珍珠龙徽护符＋３时，检查器都会核对升降机关的状态。
+
+The 326-metre walk from Drainage Channel to Elphael Inner Wall stays below Loretta’s arena. The check verifies the five-metre climb, the westward jump and the warning about scarlet rot. It also checks that the return journey follows separate directions and that crossing the arena in either direction requires defeating Loretta.
+
+从排水通道到艾布雷菲尔城墙内部的步行路线全长 326 米。玩家沿短梯爬高约 5 米，随后沿树根上坡，向西跳约 4.2 米，到达低约 6.2 米的腐败池东岸。检查器会核对两处动作的方向、落脚点和猩红腐败提示。玩家无法从岸边原路跳回树根，所以返程要按另一条指引走。这段路全程位于罗蕾塔战场下方。玩家从任一方向经过战场时都须先击败罗蕾塔。
 
 The northbound walk turns at the overlap of two roots. The return from Across the Roots takes a lower root to the southwest. The check verifies each intermediate foothold and both jump bearings in each direction.
 
@@ -191,6 +195,8 @@ The northbound walk turns at the overlap of two roots. The return from Across th
 检查器会按原始编号核对 5,166 个取物地点和 4,988 条路线。其中 2,667 条路线沿用原轨迹。检查器会核对这些路线的里程、指引和落脚点。调香师的隐藏洞窟有 20 条路线经过同一处岩台。玩家在岩台上只需挪动约 20 厘米，所以程序会在合计步行距离后再按米取整，并在步骤里保留这段提示。检查器会逐条核对 175 条岩沿路线的返程许可，并在 225 条洞窟路线中核对每个动作的通行方向。检查器会对 1,363 条[低处绕行路线](低处绕行.mjs)逐段复算步行距离和沿途高差，并核对原有起终点、两端的岔口和跨越前的站位。其中 113 条路线经过十处已核实往返方向的岩沿。穆斯废墟有 69 条路线共用一块踏石，检查器会逐条核对两侧的地面编号和中间落脚点，以免返程漏掉其中一跳。检查器会按路线编号核对五处岩台的原始跳落记录。习战者的破屋有 46 条路线可以经三处踏石绕过断崖，城墙旁小径的 28 条路线会经两处踏石翻过山脊。检查器会逐跳比对踏石、起落位置和接续步道，并检查原来的断崖是否保留单向限制。另有 96 条路线按两侧地面重新校准接缝，检查器会核对每处站位和原有的方向限制。检查器会按各组清单核对地形改动，共有 419 条路线更改了坐标。移送罪人之路有 61 条取物路线改用实测接缝。另有 12 条火山官邸路线改走客房和隐藏墙，检查器会核对原有起终点、往返步序和步行距离。全表共有 307 处接缝。
 
 石棺大洞的 36 条取物路线从五处已测量的落脚点分出。[出口检查](分支接续.mjs)会核对每处落脚点的地面、可折返的取物支路和前往大洞中段的方向。如果路线要求玩家跳回上方平台，检查就会失败。
+
+玩家从地底拷问所赐福向下跳到第一处斜坡后，可以转往 11 处取物点。检查器会比对起跳位置、落脚地面和每条支路的实际终点。玩家取物后可以走回斜坡，再从塌陷处下到洞底。只有穿过战场前往掳人少女人偶赐福时，路线才会要求玩家确认已击败首领。
 
 检查器会逐一核对 91 条[城墙取物分支](城墙取物.mjs)接入原路的位置，并按[实测跳落清单](实测跳落.mjs)检查共用落点的路线。单向跳落的许可只适用于登记的方向。
 

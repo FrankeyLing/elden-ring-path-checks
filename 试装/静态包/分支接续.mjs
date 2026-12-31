@@ -3,7 +3,21 @@ import {createHash} from 'node:crypto';
 
 // Each landing fixes the prefix, the supporting floor and the exact routes that can turn here.
 // 每处落脚点分别核对原路前段、承托地面和允许在此转向的取物路线。
+const chamber = 'grace-a05bf539342577';
 const passages = new Map([
+  [chamber, {
+    origin: 'grace_volcano_manor_main_subterranean_inquisition_chamber',
+    exit: 'grace_volcano_manor_main_abductor_virgin',
+    floor: 'm16_00_00_00',
+    anchors: '12b7d6b59762c5bba32a6971f3b0507462281afc0aadbac19350a3dda5f83f96',
+    landings: new Map([
+      [1, ['c8b7db9c445719d38f2113c8', '9c83c2a7205f8b41475d3c1767a82020203fdbc9fedefd18952cca1e75ce48b3', [
+        'walk-208d6cb4c1f60c', 'walk-320abee03465f1', 'walk-33d5e94f1aec61', 'walk-3c3cb1ed948302',
+        'walk-554699e5925afa', 'walk-6e64a780a6cd66', 'walk-86aae4f6ba7e20', 'walk-9854db841c6f8d',
+        'walk-b58ee676065da6', 'walk-ebc34826f67256', 'walk-faf64e1ce27d99',
+      ]]],
+    ]),
+  }],
   ['grace-73ac17329dcb8c', {
     origin: 'grace_gravesite_plain_stone_coffin_fissure_fissure_cross',
     exit: 'grace_gravesite_plain_stone_coffin_fissure_fissure_waypoint',
@@ -44,34 +58,45 @@ for (const [id, passage] of passages) {
   }
 }
 export const isTurn = id => branches.has(id);
-export const turnSignature = id => passages.get(id)?.anchors;
+// Older editions expose only the second landing in the chamber. Keep its original signature.
+// 旧版拷问所只登记了第二处落脚点，检查旧包时沿用对应的锚点摘要。
+const fissure = new Map([...branches].filter(([, {id}]) => id !== chamber));
+function roster(count) {
+  assert(count === fissure.size || count === branches.size, 'pickup turns');
+  return count === fissure.size ? fissure : branches;
+}
+export const turnSignature = (id, count) =>
+  id === chamber && count === fissure.size ? undefined : passages.get(id)?.anchors;
+
 export function bindTurns(preserved, pickups, count) {
   if (!count) return 0;
-  assert.equal(branches.size, count, 'pickup turns');
-  for (const [key, {passage}] of branches) {
+  for (const [key, {passage}] of roster(count)) {
     const row = pickups.get(key);
     assert(preserved.delete(key) && row?.origin === passage.origin && !row.rerouted, key);
     row.branch = true;
   }
-  return branches.size;
+  return count;
 }
 
-export function checkTurnReturns({routes, pairs, restrictions}) {
+export function checkTurnReturns({routes, pairs, restrictions, chamberReturn = false}) {
   const returnVia = {...restrictions.returnVia};
-  for (const [id, {origin, exit}] of passages) {
+  const active = chamberReturn ? branches : fissure;
+  const roads = new Set([...active.values()].map(({id}) => id));
+  for (const id of roads) {
+    const {origin, exit} = passages.get(id);
     assert.deepEqual(routes[id].slice(0, 2), [origin, exit], id);
     assert.equal(pairs[origin]?.[exit], id, id);
   }
-  for (const key of [...branches.keys(), ...passages.keys()]) {
-    assert(!restrictions.terrain[key] && !restrictions.thresholds[key] && !restrictions.gates[key]
-      && !restrictions.returns[key], key);
+  for (const key of [...active.keys(), ...roads]) {
+    assert.deepEqual(restrictions.gates[key], key === chamber ? ['flag:16000860'] : undefined, key);
+    assert(!restrictions.terrain[key] && !restrictions.thresholds[key] && !restrictions.returns[key], key);
   }
-  for (const [key, {id}] of branches) {
+  for (const [key, {id}] of active) {
     assert.deepEqual(returnVia[key], [id], key);
     delete returnVia[key];
   }
   const picks = restrictions.oneWay.filter(isTurn);
-  assert.deepEqual(picks.sort(), [...branches.keys()].sort(), 'one-way turns');
+  assert.deepEqual(picks.sort(), [...active.keys()].sort(), 'one-way turns');
   return {...restrictions, oneWay: restrictions.oneWay.filter(key => !isTurn(key)), returnVia};
 }
 
@@ -92,8 +117,8 @@ export function checkTurnProof(key, proof, prior) {
   assert(proof.links.every(link => !link.reverse && ['native_transfer', 'stone_steps'].includes(link.kind)), key);
 }
 
-export function checkTurnPickups(pickups, rules, crossings) {
-  for (const [key, {id, passage, span, anchor}] of branches) {
+export function checkTurnPickups(pickups, rules, crossings, count) {
+  for (const [key, {id, passage, span, anchor}] of roster(count)) {
     const row = pickups.get(key);
     const ref = crossings.get(id);
     assert(ref && !ref.canDepart && row.branch && !row.preserved && row.origin === passage.origin, key);

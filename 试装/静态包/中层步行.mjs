@@ -103,7 +103,7 @@ async function reviewGroup(edition, restrictions, {group, bindings, routes}) {
 
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
-export async function reviewApproaches(edition, catalog) {
+export async function reviewApproaches(edition, catalog, chamberReturn = false) {
   const {restrictions: rules} = await edition.registry('grace-walks');
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
@@ -117,8 +117,8 @@ export async function reviewApproaches(edition, catalog) {
     spots.add(site.sameSpot ?? siteId);
     return {...site, access: {...rest, level: 'recorded', routeId, origin, meters}};
   })}));
-  assert.equal(bindings.size, 1626);
-  assert.equal(spots.size, 1525);
+  assert.equal(bindings.size, chamberReturn ? 1615 : 1626);
+  assert.equal(spots.size, chamberReturn ? 1514 : 1525);
   const scopes = new Map(), floorKeys = new Set();
   for (const origin of Object.keys(rules.sharedPaths).sort()) {
     const {keys, paths, floors} = rules.sharedPaths[origin];
@@ -143,8 +143,8 @@ export async function reviewApproaches(edition, catalog) {
     indices.push([origin, keys, paths, floors]);
   }
   assert.equal(scopes.size, bindings.size);
-  assert.equal(floorKeys.size, 264);
-  assert.equal(indices.length, 113);
+  assert.equal(floorKeys.size, chamberReturn ? 263 : 264);
+  assert.equal(indices.length, chamberReturn ? 112 : 113);
   const traces = new Map();
   const ids = [...bindings.keys()].sort();
   for await (const id of edition.routeOrder(ids)) {
@@ -177,6 +177,7 @@ export async function reviewApproaches(edition, catalog) {
   }
   assert.equal(traces.size, bindings.size);
   assert.equal(await hash([indices, ids.map(key => traces.get(key))]),
-    '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5', 'verified local floors');
+    chamberReturn ? '61b7db8bcb4dd01e966987ac693d44612d39386dca0d7a4d9be6ad459f618354' :
+      '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5', 'verified local floors');
   return {...catalog, sources};
 }
