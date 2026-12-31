@@ -243,3 +243,43 @@ test('返回战场时要核实战斗结果并等待雾墙消失', async () => {
     assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
   }
 });
+
+test('洞底缓坡返程沿实测点上坡，保留两端的落脚点', async () => {
+  const from = [0, 3.3, 0];
+  const footholds = Array.from({length: 30}, (_, i) => {
+    const n = i + 1, bend = Math.max(0, n - 25);
+    return [-.34 * bend, 3.3 - .11 * n, .4 * Math.min(n, 25) + .21 * bend];
+  });
+  const trace = {id: 'slope', origin: 'cave',
+    parts: [{points: [[0, 3.3, -2], from]}, {points: [footholds.at(-1), [-4, 0, 11]]}],
+    receipt: {gaps: [{reason: 'stone_steps', footholds}]},
+    guide: {levels: ['洞底'], labels: ['出发', '洞口', '花朵'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '向北下坡', '', '', '', '衔接'],
+      [1, 1, 0, '采花', '', '', '']]}};
+  const link = {kind: 'stone_steps', forward: true, reverse: true, rise: -3.3, meters: 0};
+  const parts = trace.parts.map(() => ({floor: 'm61', anchors: [null, null], reverse: true}));
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})}, trace.id, trace.origin);
+  const expected = [from, ...footholds].toReversed().slice(1);
+  for (const [first, last] of [[3, 0], [2, 1]]) {
+    const back = pickupSpan(track, first, last);
+    const [gap] = back.receipt.gaps;
+    assert.deepEqual(gap.footholds, expected);
+    assert.match(gap.detail, /沿洞底.*上坡/);
+    assert.doesNotMatch(gap.detail, /跳/);
+    assert.equal(back.guide.steps.find(cue => cue[7] === '衔接')[4], gap.detail);
+  }
+  assert.deepEqual(pickupSpan(track, 0, 3).receipt.gaps[0].footholds, footholds);
+  for (const invalidate of [
+    t => { t.evidence.links[0].reverse = false; },
+    t => { t.evidence.parts[1].floor = 'roof'; },
+    t => { t.trace.receipt.crossMap = true; },
+    t => { t.trace.receipt.gaps[0].footholds.splice(10, 1); },
+    t => { t.trace.receipt.gaps[0].footholds[12][1] -= 1; },
+    t => { t.trace.receipt.gaps[0].footholds[29] = [-1.7, 0, 11.1]; },
+  ]) {
+    const changed = structuredClone(track);
+    invalidate(changed);
+    assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
+  }
+});

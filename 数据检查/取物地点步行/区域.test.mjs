@@ -125,6 +125,20 @@ test('missing trips partition by access to any grace in the right direction', ()
       else if (!enter) expected.arrival++;
       else expected.betweenGraces++;
     }
-    assert.deepEqual(regions(network(points, roads), hubs, sites).missing, expected);
+    const result = regions(network(points, roads), hubs, sites);
+    assert.deepEqual(result.missing, expected);
+    const access = result.observed.pickupAccess;
+    const stranded = [...sites.keys()].filter(p =>
+      [...hubs].some(g => reachable.get(g).has(p)) && ![...hubs].some(g => reachable.get(p).has(g)));
+    assert.equal(access.arrivalOnly, stranded.length);
+    const pending = new Set(stranded);
+    for (const {reference, upstream, additional} of access.exits) {
+      assert(stranded.includes(reference));
+      const group = stranded.filter(p => reachable.get(p).has(reference));
+      for (const p of points) if (reachable.get(reference).has(p)) assert(reachable.get(p).has(reference));
+      assert.equal(group.length, upstream);
+      assert.equal(group.filter(p => pending.delete(p)).length, additional);
+    }
+    assert.equal(pending.size, 0);
   }
 });

@@ -238,3 +238,49 @@ test('later crossings, different heights, restricted paths and actions keep the 
     assert.equal(await meetTrail(before, 'tower', ref, 'before'), undefined);
   }
 });
+
+test('a landing beyond a lift and ladder preserves the original fork and both climbs', async () => {
+  async function plan(change = () => {}) {
+    const {place, edition, book, routes} = sample();
+    const start = [0, 0, 0], fork = [2, 0, 0], upper = [4, 0, 0];
+    place('seed', 'tower', [start, fork, [3, 0, 0]]);
+    place('floor', 'tower', [start, fork, upper]);
+    for (const {trace} of routes.values()) trace.guide = {steps: [[0]]};
+    const routeId = 'route-mine';
+    const mine = structuredClone(routes.get('route-floor'));
+    const {trace, evidence} = mine;
+    trace.id = evidence.routeId = routeId;
+    trace.parts.push({points: [[4, -10, 0], [8, -10, 0]]}, {points: [[8, -15, 0], [9, -15, 0]]});
+    evidence.parts.push({floor: 'valley', anchors: ['lift', 'top'], reverse: true},
+      {floor: 'valley', anchors: ['base', 'start'], reverse: true});
+    evidence.links.push({forward: true, reverse: true, kind: 'paired_lift', rise: -10, meters: 0},
+      {forward: true, reverse: true, kind: 'ladder', rise: -5, meters: 0});
+    trace.guide.steps.push([0, 2, 0, '', '', '', '', '衔接'], [1, 1, 1, '', '', '', '', '衔接']);
+    const prefix = {routeId: 'route-floor', part: 0, point: 2, anchor: 'mark-4', landmark: '上层'};
+    const ref = {routeId, part: 2, point: 1, anchor: 'start', landmark: '梯底', join: true, prefix};
+    routes.set(routeId, mine);
+    change(mine, ref, book.restrictions);
+    const {graces, sources} = await edition.registry('catalog');
+    const network = graceNetwork(book, version, graces.map(g => g.id), null);
+    const sites = sources[0].sites.slice(0, 1);
+    const {walk, meetTrail} = await selectedFootpaths(edition, network, {layer: 'M00', graces, sites});
+    const result = await meetTrail(walk('tower', 'seed', none).roads, 'tower', ref, 'after', new Set([seal]));
+    return result?.segments.map(s => [s.routeId, s.first, s.last]);
+  }
+  assert.deepEqual(await plan(), [['route-mine', 6, 1], ['route-seed', 1, 2]]);
+  for (const change of [
+    (_, ref) => { delete ref.prefix; },
+    ({trace}) => { trace.parts[0].points[2] = [4, 0, 1]; },
+    ({trace}) => { trace.guide.steps[1][7] = 'door'; },
+    ({trace}) => { trace.guide.steps.pop(); },
+    ({evidence}) => { evidence.parts[1].floor = 'shaft'; },
+    ({evidence}) => { evidence.parts[2].reverse = false; },
+    ({evidence}) => { evidence.links[0].reverse = false; },
+    ({evidence}) => { evidence.links[1].meters = 5; },
+    ({evidence}) => { evidence.links[1].forward = false; },
+    ({evidence}) => { evidence.links[1].kind = 'native_transfer'; },
+    (_, ref, rules) => { rules.oneWay = [ref.prefix.routeId]; },
+    (_, ref, rules) => { rules.gates[ref.routeId] = [seal]; },
+    (_, ref, rules) => { rules.terrain[ref.prefix.routeId] = 'crater'; },
+  ]) assert.equal(await plan(change), undefined);
+});

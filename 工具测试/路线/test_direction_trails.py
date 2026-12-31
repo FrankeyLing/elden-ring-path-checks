@@ -42,6 +42,52 @@ class DirectionTrails(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid pickup join"):
                 self.bind("before", "a")
 
+    def test_mine_join_retains_the_entire_approved_prefix(self):
+        head = dict(routeId="walk-head", part=0, point=1, anchor="drop", source="first", landmark="上层")
+        full = dict(self.trail, join=True, prefix=head)
+        original = dict(routeId="walk-head", digest="first", canDepart=True,
+                        parts=[dict(floor="mine", anchors=["top", "drop"], reverse=True)], links=[])
+        shaft = dict(kind="paired_lift", forward=True, reverse=True, rise=-10, meters=0)
+        proofs = {"walk-low": dict(self.proof, parts=[deepcopy(original["parts"][0]),
+                                                     dict(self.proof["parts"][1], floor="mine")], links=[shaft]),
+                  "walk-head": original}
+
+        def run(stop=full, source=proofs, side="after", rules=None):
+            trails = {side: deepcopy(stop)}
+            book = dict(waypoints=dict(directions=[["a", "b", "cross", [], trails]]), restrictions=rules or {})
+            origin = "b" if side == "after" else "a"
+            bind_trails(book, dict.fromkeys(source, origin), source, dict.fromkeys(("a", "b"), [0, 0, 0, ["M00"]]))
+            return trails[side]
+
+        result = run()
+        self.assertNotIn("source", result)
+        self.assertNotIn("source", result["prefix"])
+        for stop in [self.trail | {"join": True}, full | {"join": False}, full | {"throughText": "turn"},
+                     full | {"prefix": None}, full | {"prefix": head | {"source": "other"}}]:
+            with self.assertRaises(ValueError):
+                run(stop)
+        with self.assertRaises(ValueError):
+            run(side="before")
+        for key in proofs:
+            for restriction in ("oneWay", "gates", "thresholds", "terrain", "returns", "returnVia"):
+                with self.assertRaises(ValueError):
+                    run(rules={restriction: {key: ["seal"]}})
+        for change in [
+                lambda p: p["walk-head"].update(canDepart=False),
+                lambda p: p["walk-head"]["parts"][0].update(anchors=["other", "drop"]),
+                lambda p: p["walk-low"]["parts"][1].update(floor="outside"),
+                lambda p: p["walk-low"]["parts"][1].update(reverse=False),
+                lambda p: p["walk-low"]["links"][0].update(kind="native_transfer"),
+                lambda p: p["walk-low"]["links"][0].update(forward=False),
+                lambda p: p["walk-low"]["links"][0].update(reverse=False),
+                lambda p: p["walk-low"]["links"][0].update(rise=1),
+                lambda p: p["walk-low"]["links"][0].update(meters=10),
+                lambda p: p["walk-low"]["links"][0].update(offsetY=1)]:
+            candidate = deepcopy(proofs)
+            change(candidate)
+            with self.assertRaises(ValueError):
+                run(source=candidate)
+
     def test_arena_trails_require_the_same_victory_in_both_directions(self):
         stairs, arena = "grace_enir_ilim_divine_gate_front_staircase", "grace_enir_ilim_gate_of_divinity"
         battle, route = "flag:20010800", "walk-dee24d2f0a8b3e"

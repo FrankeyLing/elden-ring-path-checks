@@ -151,7 +151,7 @@ test('the directory lists each remaining condition for the chosen direction of a
 // A one-way fall can be bypassed only if both walks share the same supported point below the fall.
 // 单向下落后，只有两条路线在下方共用同一处支撑点时才允许改道。
 function sidePath({via = ['ramp'], gate = false, terrain = {}, floor = 'field', height = 0,
-  depart = true, anchor = 'fork', layer = 'M00', hidden = false} = {}) {
+  depart = true, anchor = 'fork', layer = 'M00', hidden = false, extraFork = false} = {}) {
   const version = {snapshotId: 'c'.repeat(64), rulesVersion: 'test'};
   const position = {layer: 'M00', point: [1, 1]};
   const grace = {id: 'hall', name: '大厅', position};
@@ -172,15 +172,18 @@ function sidePath({via = ['ramp'], gate = false, terrain = {}, floor = 'field', 
   const edition = {version, routeOrder: ids => [...ids], route: async id => {
     loads.push(id);
     if (id === 'drop') return {id, origin: grace.id, guide,
-      parts: [{points: [[0, 5, 0], [2, 5, 0]]}, {points: [[2, 0, 0], [5, 0, 0]]}],
+      parts: [{points: [[0, 5, 0], [2, 5, 0]]}, {points: extraFork ? [[2, 0, 0], [3, 0, 0], [5, 0, 0]] : [[2, 0, 0], [5, 0, 0]]}],
       receipt: {gaps: [{reason: 'native_transfer'}]}};
     assert.equal(id, 'ramp');
     return {id, origin: grace.id, guide: {...guide, steps: guide.steps.slice(0, 2)},
-      parts: [{points: [[0, 5, 0], [2, height, 0], [8, 0, 0]]}], receipt: {gaps: []}};
+      parts: [{points: extraFork ? [[0, 5, 0], [2, height, 0], [4, 0, 2], [3, 0, 0], [8, 0, 0]] :
+        [[0, 5, 0], [2, height, 0], [8, 0, 0]]}], receipt: {gaps: []}};
   }, connection: async routeId => routeId === 'drop'
-    ? {routeId, canDepart: true, parts: [part('start', 'edge'), part('fork', 'ring')],
+    ? {routeId, canDepart: true, parts: [part('start', 'edge'), extraFork ? part('fork', 'branch', 'ring') : part('fork', 'ring')],
       links: [{kind: 'native_transfer', forward: true, reverse: false, rise: -5, meters: 0}]}
-    : {routeId, canDepart: depart, parts: [{...part('start', anchor, 'ore'), floor}], links: []}};
+    : {routeId, canDepart: depart, parts: [{
+      ...extraFork ? part('start', anchor, 'bend', 'branch', 'ore') : part('start', anchor, 'ore'), floor,
+    }], links: []}};
   return {loads, plan: (opened = [], world) => onward({network, catalog, directory, edition, graces: [grace]},
     {item: grace}, {fromSite: start.siteId, opened, world})};
 }
@@ -195,6 +198,19 @@ test('a single selected pickup can leave by a verified fork, loading only its in
     [[[5, 0, 0], [2, 0, 0]], [[2, 0, 0], [0, 5, 0]]]);
   assert.equal(result.meters, 8);
   assert.equal(result.legs[0].part.section.junction, true);
+});
+
+test('忽略未选的岔口，保留实际转向点、全部步点和门禁', async () => {
+  const {plan, loads} = sidePath({extraFork: true, gate: true});
+  assert.equal((await plan()).state, 'locked');
+  const result = await plan([door]);
+  assert.equal(result.state, 'march');
+  assert.deepEqual(loads, ['drop', 'ramp', 'drop', 'ramp']);
+  assert.deepEqual(result.legs.map(leg => leg.part.trace.id), ['drop', 'ramp']);
+  assert.deepEqual(result.legs.map(leg => leg.part.trace.parts[0].points),
+    [[[5, 0, 0], [3, 0, 0], [2, 0, 0]], [[2, 0, 0], [0, 5, 0]]]);
+  assert.equal(result.meters, 8);
+  assert.deepEqual(result.legs.map(leg => leg.part.section.junction), [true, false]);
 });
 
 test('a detour index grants no passage across a gate, terrain change or mismatched anchor', async () => {

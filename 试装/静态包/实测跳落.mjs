@@ -1,0 +1,116 @@
+// A group shares one measured jump. Its individual trails retain their original starting points.
+// 每组路线共用一次实测跳跃，每条路线都保留原来的起点。
+export const measuredDescents = new Map();
+
+for (const id of [
+  'walk-0acde1b2594fe6', 'walk-11f3b5eaa1cf78', 'walk-1b76149e748d5c', 'walk-23a7b256979219',
+  'walk-25c143d93604da', 'walk-2dd32efa3e2456', 'walk-2f8cc96020bb0b', 'walk-44c872068c701f',
+  'walk-51cdd091ddbc48', 'walk-58a6ab620f319e', 'walk-5c8a9c885717e9', 'walk-64328e0481c276',
+  'walk-7220d18a143168', 'walk-743d85b366bafe', 'walk-76e571811f7d46', 'walk-8bd8d3838b68b6',
+  'walk-9136bfdb5d0beb', 'walk-9163e52742f3a2', 'walk-947edfdeabda2e', 'walk-bfa53692b51c5f',
+  'walk-c1df6118842c69', 'walk-c6beac7ce5682a', 'walk-ceffcc4f85dda0', 'walk-d60bd679f2a919',
+  'walk-e3fe39148a0192', 'walk-e77d5f338cb35e',
+]) measuredDescents.set(id, {
+  origin: 'grace_liurnia_of_the_lakes_main_stillwater_cave',
+  tile: 'm31_04_00_00',
+  original: [295, 785],
+  priorReverse: true,
+  edge: 4497,
+  opposite: 4686,
+  terrain: '30cb181863b29ed420b629435f0eecbc216752aeae4c54e2bb1649bdef2b53d7',
+  from: [-7.0224, 217.9061, -83.3336],
+  to: [-10.9177, 215.4401, -84.839],
+  detail: '在亮线尽头面向西偏南，先看清低约 2.5 米的落脚处。退后约 2 米助跑，向前跳约 4.2 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});
+
+for (const id of [
+  'walk-12224ca11f1fba', 'walk-1ebe030e0b833d', 'walk-205ddef43c55b1', 'walk-634cb6323b46a3',
+  'walk-89f350c4e2ac81', 'walk-b3456b2540ad98', 'walk-ea5398f3af1963', 'walk-ec6323d18f5b02',
+]) measuredDescents.set(id, {
+  origin: 'grace_ancestral_woods',
+  tile: 'm12_02_00_00',
+  original: [10074, 11701],
+  priorReverse: true,
+  edge: 10428,
+  opposite: 10432,
+  terrain: 'dacf0405c987eef65a8f7cfee4291cc497c7497a2a7ab44be66a42cc260998fc',
+  from: [1060.5564, -611.0017, 1466.576],
+  to: [1062.3502, -612.6878, 1466.1764],
+  detail: '在亮线尽头面向东偏南，先看清低约 1.7 米的落脚处。退后约 2 米助跑，向前跳约 1.8 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});
+
+for (const id of [
+  'walk-00b4b66288a100', 'walk-017ee845c312e6', 'walk-03436c3cb9fcaf', 'walk-07e732751079b5',
+  'walk-08a161e40c9494', 'walk-0a069c6353ded1', 'walk-1ad171d5a162fe', 'walk-21a33718c5abee',
+  'walk-24ff13e655a45b', 'walk-2e6128178aff26', 'walk-32c3b8c5a6898d', 'walk-361f4d8b4a49e2',
+  'walk-37a0697021b56d', 'walk-40352a17bd65c0', 'walk-40568500f10df7', 'walk-4276f88b992bd9',
+  'walk-57578b0f05dd67', 'walk-57c3fc57445e2c', 'walk-670d25fb5ad201', 'walk-6d0633fd908588',
+  'walk-6f4b46a154feb9', 'walk-71c5d39bd6732b', 'walk-78031e3f29fc06', 'walk-796917f382e890',
+  'walk-7b274a2ff6d0e0', 'walk-8fc3571469e895', 'walk-98fdcdf853a610', 'walk-9f5204b1ac194c',
+  'walk-a00b8d40b9834f', 'walk-a375c528ffda82', 'walk-ad100769bc688e', 'walk-ae881707c8bad3',
+  'walk-bfc70df2b6183b', 'walk-c92f724abd0c49', 'walk-d634d90f86408e', 'walk-da0f76c806f8b2',
+  'walk-dcdc3b7a91261b', 'walk-dfa0e58ea61995', 'walk-e677466685a367', 'walk-ecc57eac690b1e',
+  'walk-eda91f818088d1', 'walk-f0ed327f87dcaa', 'walk-f8392ff04f2abc', 'walk-f8c7f938fa6864',
+]) measuredDescents.set(id, {
+  origin: 'grace_limgrave_main_seaside_ruins',
+  tile: 'm60_43_38_00',
+  original: [6476, 11499],
+  priorReverse: true,
+  edge: 49082,
+  opposite: 53238,
+  terrain: '059241262269d51f88bb5061e760aea1463504f2d87d7869bd2d0ec511000b83',
+  from: [11232.33, 67.188, 9735.509],
+  to: [11233.5962, 64.655, 9736.024],
+  detail: '在亮线尽头面向东偏北，先看清低约 2.5 米的落脚处。退后约 2 米助跑，向前跳约 1.4 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});
+
+for (const id of [
+  'walk-6e46b3bbac392a', 'walk-84c5fa7d992d76', 'walk-9c4f71e959c822', 'walk-a21fac7a3847b6',
+]) measuredDescents.set(id, {
+  origin: 'grace_mistwood_outskirts',
+  tile: 'm60_44_38_00',
+  original: [10856, 5858],
+  priorReverse: true,
+  edge: 60836,
+  opposite: 62719,
+  terrain: '18bee71c0b511fc4fc592836663ca8b5b8b673b51d31d7f65731d0ba06d6edb3',
+  from: [11416.353, 63.3599, 9765.306],
+  to: [11419.02, 60.0211, 9768.05],
+  detail: '在亮线尽头面向东北，先看清低约 3.3 米的落脚处。退后约 2 米助跑，向前跳约 3.8 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});
+
+for (const id of [
+  'walk-00e7cce2dfb958', 'walk-0881f312528bd5', 'walk-b6d5e7dab97856',
+]) measuredDescents.set(id, {
+  origin: 'grace_limgrave_main_agheel_lake_north',
+  tile: 'm60_43_37_00',
+  original: [2803, 3710],
+  priorReverse: false,
+  edge: 39382,
+  opposite: 38489,
+  terrain: 'ecafcf5e30c120aaa2329887a830287e20ce51e04080dd8e6659398f8116d508',
+  from: [11110.611, 74.1845, 9478.634],
+  to: [11107.6301, 65.4623, 9478.6225],
+  detail: '在亮线尽头面向西，先看清低约 8.7 米的落脚处。退后约 2 米助跑，向前跳约 3.0 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});
+
+for (const id of [
+  'walk-4b29de51d7fefe', 'walk-f0964c97fffa98',
+]) measuredDescents.set(id, {
+  origin: 'grace_castle_front',
+  tile: 'm61_47_45_00',
+  original: [5038, 15587],
+  priorReverse: true,
+  edge: 69969,
+  opposite: 69122,
+  terrain: '3ee4f19b8283dc7dc42894669ecd61ebe925b856a78ac9b48332f61b60432775',
+  from: [12080.051, 325.2134, 11568.495],
+  to: [12076.3759, 324.7995, 11568.5867],
+  detail: '在亮线尽头面向西，先看清低约 0.4 米的落脚处。退后约 2 米助跑，向前跳约 3.7 米。',
+  cue: '此处只能向下跳。落地后请沿亮线继续走。',
+});

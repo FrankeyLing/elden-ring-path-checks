@@ -55,3 +55,49 @@ test('paired jumps preserve the two original directions and reject a different p
   const other = 'walk-00000000000000';
   assert.throws(() => checkDetourProof(other, {...revised, routeId: other}, {...start, routeId: other}));
 });
+
+test('verified descents replace a paired crossing with an outbound jump', () => {
+  for (const routeId of ['walk-04d86907ce8547', 'walk-069fe7a6f43e29']) {
+    const start = {...prior, routeId, links: [{...link, reverse: true}]};
+    const descent = {...start, links: [{...link, kind: 'stone_steps'}]};
+    checkDetourProof(routeId, descent, start);
+    const amend = patch => ({...descent, links: [{...descent.links[0], ...patch}]});
+    for (const patch of [{reverse: true}, {forward: false}, {kind: 'native_transfer'}, {meters: 1}]) {
+      assert.throws(() => checkDetourProof(routeId, amend(patch), start));
+    }
+    assert.throws(() => checkDetourProof(routeId, descent, {...start, links: [link]}));
+    assert.throws(() => checkDetourProof(routeId, descent, start, true));
+    const moved = {...descent, parts: [part('A', 'B'), part('E', 'G')]};
+    assert.throws(() => checkDetourProof(routeId, moved, start));
+  }
+});
+
+test('a low crossing at the outer wall keeps both endpoints and the historical descent', async () => {
+  const {checkStepLanding} = await import('./低处绕行.mjs');
+  const routeId = 'walk-2c9e97eb32da55';
+  const original = {...prior, routeId};
+  const revised = {...original, links: [{...link, rise: -.7186, reverse: true}]};
+  checkDetourProof(routeId, {...proof, routeId}, original);
+  checkDetourProof(routeId, revised, original, true);
+  assert.throws(() => checkDetourProof(routeId, revised, original));
+  assert.throws(() => checkDetourProof(routeId, {...proof, routeId}, original, true));
+  assert.throws(() => checkDetourProof(routeId, revised, revised, true));
+  assert.throws(() => checkDetourProof(routeId, {...revised, canDepart: false}, original, true));
+  for (const patch of [{rise: -.7185}, {reverse: false}, {forward: false}, {kind: 'stone_steps'}, {meters: 1}]) {
+    const altered = {...revised, links: [{...revised.links[0], ...patch}]};
+    assert.throws(() => checkDetourProof(routeId, altered, original, true));
+  }
+  const moved = {...revised, parts: [part('A', 'B'), part('E', 'G')]};
+  assert.throws(() => checkDetourProof(routeId, moved, original, true));
+  const crossing = {id: routeId, parts: [{points: [[11446.919, 963.9773, 13566.0783]]},
+    {points: [[11444.626, 963.2587, 13566.2198]]}],
+    receipt: {gaps: [{detail: '面向西，看准下方平台，向前跨到亮线的起点。'}]}};
+  const ledger = {...source, origin: 'grace_outer_wall_battleground'};
+  checkStepLanding(crossing, ledger, revised);
+  assert.throws(() => checkStepLanding(crossing, source, revised));
+  for (const part of [0, 1]) {
+    const shifted = structuredClone(crossing);
+    shifted.parts[part].points[0][0] += .01;
+    assert.throws(() => checkStepLanding(shifted, ledger, revised));
+  }
+});

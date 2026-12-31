@@ -3,6 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {digest} from '@elden-ring-path/program/release';
 import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 
+import {bindBranches, checkBranchProof} from './城墙取物.mjs';
 import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
 import {bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding} from './低处绕行.mjs';
 
@@ -76,7 +77,8 @@ export async function reviewPickupSites(current, original, review, pickups) {
           'surveyed coast walks');
       }
     }
-    if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours);
+    if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches);
+    if (review.detours !== undefined) bindDetours(preserved, pickups, review.detours, review.caveSlopes);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
     assert.equal(preserved.size, review.preserved, 'preserved pickups');
     for (const key of preserved) {
@@ -115,8 +117,9 @@ const arenas = new Map([
 ]);
 
 export function checkPickupChange(id, proof, previous, pickup, caves) {
+  if (pickup?.branch) return checkBranchProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
-  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep);
+  if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup.returnStep, pickup.caveSlope);
   const expected = {...previous, digest: proof.digest};
   // For the first ascent, the raw mesh already exposed both directions. Bind those unchanged proofs too.
   // 原始地面已经为第一处上跳登记了两个方向，所以凭据未变的路线也须逐条核对。
@@ -206,6 +209,9 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     }
     if (returnRide) rides.push(key);
     if (pickups.get(key).returnLeap) leaps.push(key);
+    if (pickups.get(key).branch) {
+      assert(restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
+    }
     if (pickups.get(key).returnStep) {
       assert(!restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.returnVia?.[key], key);
       assert(proof.links.length === 1 && proof.links[0].reverse, key);

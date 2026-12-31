@@ -15,7 +15,149 @@ import {
   checkCeruleanDirection, checkZamorReturns,
   checkWyndhamDirection,
   checkBowerDirection,
+  checkCliffroadDirection,
+  checkRivermouthDirection,
+  checkMoorthDirections, checkMoorthSteps,
 } from './玩家内容.mjs';
+
+test('Keep Moorth tunnel directions separate / 穆斯大道隧道往返分别核对', () => {
+  const south = 'grace_scadu_altus_main_moorth_highway_south', ruins = 'grace_scadu_altus_moorth_ruins';
+  const north = 'grace-789d72492d0cc8', back = 'grace-633fbca9870f2e';
+  const cue = '穆斯大道隧道内有一处约 3.2 米的跳跃。请绕过灵火龙和士兵。尚未实走。';
+  const book = {
+    routes: {[north]: [south, ruins, 423, 43], [back]: [ruins, south, 423, 43]},
+    pairs: {[south]: {[ruins]: north}, [ruins]: {[south]: back}}, notices: {[north]: cue, [back]: cue},
+    restrictions: {gates: {}}, waypoints: {directions: []},
+  };
+  checkMoorthDirections(book);
+  for (const change of [
+    b => b.pairs[ruins][south] = north, b => b.routes[back][2]++, b => delete b.notices[north],
+    b => b.restrictions.gates[back] = ['flag:118'], b => b.waypoints.directions.push([south, ruins]),
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkMoorthDirections(copy));
+  }
+});
+
+test('Inspect the five measured tunnel legs / 逐段检查两侧洞口和洞内跳跃', () => {
+  const path = [
+    [12687.2438, 384.6295, 11148.9143], [12689.3, 385.2705, 11153], [12689.3, 386.47719, 11160.25],
+    [12689.3, 386.94046, 11163.45], [12689.3, 388.91744, 11176], [12685.1246, 390.7974, 11182.3806],
+  ];
+  for (const [id, points, at, detail, cue, last] of [
+    ['grace-789d72492d0cc8', path, 2, '南口向东北走约 5 米，再沿隧道东侧向北走约 7 米，向北跳约 3.2 米。',
+      '向北走约 13 米，再向西北走约 8 米到北口。', '抵达「穆斯废墟」'],
+    ['grace-633fbca9870f2e', path.toReversed(), 13, '北口向东南走约 8 米，再沿隧道东侧向南走约 13 米，向南跳约 3.2 米。',
+      '向南走约 7 米，再向西南走约 5 米到南口。', '抵达「穆斯大道（南方）」'],
+  ]) {
+    const steps = Array.from({length: 17}, () => []);
+    steps[at] = [0, 0, 0, '穆斯大道隧道', detail, cue, '洞口', '衔接'];
+    steps[16] = [1, 0, 0, last];
+    const walk = {
+      id, parts: [{points: [points[0]]}, {points: [points.at(-1)]}], guide: {steps, length: 423, relief: 43},
+      receipt: {gaps: [{detail, reason: 'stone_steps', footholds: points.slice(1)}]},
+    };
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise: at === 2 ? 6.1679 : -6.1679, meters: 0};
+    checkPassageStep(id, 0, link, detail, points[0], points.at(-1));
+    assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, detail, points[0], points.at(-1)));
+    checkMoorthSteps(walk);
+    for (const i of points.slice(1).keys()) {
+      const copy = structuredClone(walk);
+      copy.receipt.gaps[0].footholds[i][1] += .01;
+      assert.throws(() => checkMoorthSteps(copy));
+    }
+    steps[at][5] = '走到洞口。';
+    assert.throws(() => checkMoorthSteps(walk));
+  }
+});
+
+test('Reject reversed or displaced Rivermouth jumps and portal / 每处跳跃和河尾洞窟入口均不得倒转或偏移', () => {
+  const id = 'grace-c863b6ef81493f';
+  const segments = [
+    ['stone_steps', [11854.3263, 293.8014, 11535.715], [11860.187, 284.8844, 11532.3066], -8.917, '面向东南方，跳到约 6.8 米外、低约 8.9 米的岩台。'],
+    ['stone_steps', [11859.247, 284.9195, 11534.9433], [11864.7088, 274.6225, 11540.9782], -10.297, '面向东北方，跳到约 8.1 米外、低约 10.3 米的岩台。'],
+    ['stone_steps', [11864.8388, 274.6401, 11540.7182], [11861.694, 262.041, 11539.198], -12.5991, '面向西南方，跳到约 3.5 米外、低约 12.6 米的岩台。'],
+    ['stone_steps', [11862.084, 262.019, 11539.198], [11866.418, 257.2367, 11542.878], -4.7823, '面向东北方，跳到约 5.7 米外、低约 4.8 米的岩台。'],
+    ['stone_steps', [11866.288, 257.2145, 11543.008], [11871.318, 246.171, 11550.003], -11.0435, '面向东北方，跳到约 8.6 米外、低约 11.0 米的岩台。'],
+    ['stone_steps', [11871.318, 246.17, 11550.133], [11866.5125, 242.5223, 11547.583], -3.6477, '面向西南方，跳到约 5.4 米外、低约 3.6 米的岩台。'],
+    ['stone_steps', [11866.6425, 242.5182, 11547.843], [11864.1362, 235.9621, 11541.2045], -6.5561, '面向南方，跳到约 7.1 米外、低约 6.6 米的岩台。'],
+    ['stone_steps', [11864.2662, 235.9657, 11541.2045], [11859.0931, 226.3326, 11535.9901], -9.6331, '面向西南方，跳到约 7.3 米外、低约 9.6 米的岩台。'],
+    ['stone_steps', [11859.6131, 226.5334, 11533.3901], [11855.5937, 218.4762, 11528.3255], -8.0572, '面向西南方，跳到约 6.5 米外、低约 8.1 米的岩台。'],
+    ['stone_steps', [11855.822, 218.5074, 11530.5355], [11854.9155, 205.6171, 11535.3163], -12.8903, '面向北方，跳到约 4.9 米外、低约 12.9 米的岩台。'],
+    ['stone_steps', [11854.9155, 205.63, 11535.8363], [11857.186, 194.8124, 11538.829], -10.8176, '面向东北方，跳到约 3.8 米外、低约 10.8 米的岩台。'],
+    ['stone_steps', [11859.526, 194.8031, 11541.169], [11860.63, 190.2477, 11542.7557], -4.5554, '面向东北方，跳到约 1.9 米外、低约 4.6 米的岩台。'],
+    ['stone_steps', [11860.63, 190.2475, 11542.8157], [11866.752, 180.8385, 11542.978], -9.409, '面向东方，跳到约 6.1 米外、低约 9.4 米的岩台。'],
+    ['stone_steps', [11866.232, 181.0801, 11541.678], [11869.7508, 168.2473, 11537.14], -12.8328, '面向东南方，跳到约 5.7 米外、低约 12.8 米的河岸。'],
+    ['map_edge', [11819.172, 168.2119, 11518.3888], [-84.832, 168.2119, 126.4048], 0.0, '沿河岸从洞口走进河尾洞窟。'],
+  ];
+  for (const [i, [kind, a, b, rise, detail]] of segments.entries()) {
+    const link = {kind, forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0] + .2, b[1], b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, segments[(i + 1) % segments.length][4], a, b));
+  }
+});
+
+test('Keep the river descent independent of drainage / 下到河岸无需排干教区积水', () => {
+  const town = 'grace_land_of_the_tower_rauh_base_temple_town_ruins', down = 'grace-c863b6ef81493f';
+  const cave = 'grace_shadow_realm_rivermouth_cave', river = 'grace_gravesite_plain_main_ellac_river_cave';
+  const book = {
+    routes: {[down]: [town, cave, 468, 131]}, restrictions: {gates: {}},
+    pairs: {[town]: {[cave]: down}, [cave]: {[river]: 'grace-081882e33e83c9'}, [river]: {[cave]: 'grace-5e9373fff815b8'}},
+    notices: {[down]: '先下马，分 14 次跳到河岸。无法原路跳回。尚未实走。联机时注意雾墙。'},
+  };
+  checkRivermouthDirection(book);
+  for (const change of [
+    b => b.pairs[cave][town] = down, b => b.routes[down][2]++,
+    b => b.restrictions.gates[down] = ['shadow_keep_church_district_drained'],
+    b => delete b.pairs[cave][river], b => delete b.notices[down],
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkRivermouthDirection(copy));
+  }
+});
+
+test('Reject reversed or displaced Cliffroad jumps / 崖上道路的五处跳跃均不得倒转或偏移', () => {
+  const id = 'grace-cc62a8230aa907';
+  const jumps = [
+    [[11845.482, 374.3231, 10576.416], [11842.067, 363.2777, 10583.2739], -11.0454, '面向北偏西，跳到约 7.7 米外、低约 11 米的岩台。'],
+    [[11833.7129, 363.7706, 10594.2489], [11832.072, 365.0129, 10594.169], 1.2423, '向西跳约 1.6 米，登上高约 1.2 米的岩台。'],
+    [[11811.355, 366.3108, 10596.9537], [11803.984, 353.2763, 10602.052], -13.0345, '面向西北，找下方约 13 米的岩台。向前跳约 9 米，在岩台上落脚。'],
+    [[11804.044, 353.2589, 10602.052], [11801.563, 343.6082, 10609.5401], -9.6507, '面向北偏西，向前跳约 7.9 米，落到低约 9.7 米的岩台。'],
+    [[11801.563, 343.5937, 10609.6001], [11807.5911, 337.1043, 10609.645], -6.4894, '面向正东，往前跳约 6 米，落到低约 6.5 米的坡脚。'],
+  ];
+  for (const [i, [a, b, rise, detail]] of jumps.entries()) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0] + .2, b[1], b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, jumps[(i + 1) % jumps.length][3], a, b));
+  }
+});
+
+test('Keep the Cliffroad descent directed / 保留下崖方向和原有山路', () => {
+  const cliff = 'grace_shadow_realm_cliffroad_terminus', plain = 'grace_shadow_realm_gravesite_plain';
+  const gate = 'grace_shadow_realm_main_gate_cross', down = 'grace-cc62a8230aa907';
+  const book = {
+    routes: {[down]: [cliff, plain, 768, 78]}, pairs: {[cliff]: {[plain]: down}, [plain]: {}},
+    notices: {[down]: '先下马，分五次跳到墓地平原。第三跳低约 13 米，无法原路跳回。尚未实走。'},
+    waypoints: {directions: [[gate, cliff, '上山', []], [cliff, gate, '下山', []]]},
+  };
+  checkCliffroadDirection(book);
+  for (const change of [
+    b => b.pairs[plain][cliff] = down, b => b.routes[down][2] = 769,
+    b => b.waypoints.directions.pop(), b => delete b.notices[down],
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkCliffroadDirection(copy));
+  }
+});
 
 test('Reject reversed or displaced Bower jumps / 通往丰饶森林的四处跳跃均不得倒转或偏移', () => {
   const id = 'grace-606ceafffe5b70';
@@ -633,6 +775,28 @@ test('五段取物交点各自保留出发侧轨迹，并在指引结束后接�
       '在蝙蝠旁跳上窄台，助跑约 4 米跳上岩坡，穿过墓地，爬长梯，再沿第二架梯子下到院内。'),
   ];
   checkPickupDirections(directions);
+  const extended = structuredClone(directions);
+  const mine = extended[1];
+  mine[2] = '爬第三架梯子，等联机雾墙消失后进入矿道，在矿工右侧的梯子下方接上实线。爬上梯子，穿过有毒雾陷阱的石室，乘升降机上楼，从上层出口沿木阶往西穿过坑道。';
+  mine[4].before.anchor = 'ae1fc4703e2f351b7d80949e';
+  mine[4].after = {
+    routeId: 'walk-27d630353f18dc', part: 2, point: 1, anchor: 'd746bcbcc26a668b76f5e727',
+    landmark: '矿工右侧的梯子下方', join: true, prefix: {
+      routeId: 'walk-b3035fa5744a65', part: 0, point: 62, anchor: '7ff9d9105f32f6215dee2b80', landmark: '矿道升降机上层出口',
+    },
+  };
+  checkPickupDirections(extended);
+  for (const change of [
+    item => { item[4].after.prefix.point--; },
+    item => { delete item[4].after.prefix; },
+    item => { item[4].after.point++; },
+    item => { item[4].before.anchor = item[4].after.anchor; },
+    item => { item[2] = directions[1][2]; },
+  ]) {
+    const copy = structuredClone(extended);
+    change(copy[1]);
+    assert.throws(() => checkPickupDirections(copy), assert.AssertionError);
+  }
   for (const index of directions.keys()) {
     for (const change of [
       item => { item[2] = '按原路返回。'; },

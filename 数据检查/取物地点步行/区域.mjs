@@ -112,14 +112,55 @@ export function regions(net, graces, sites, fulfilled = new Set()) {
     assert.equal(total, count(weights, downstream));
     return {total, plan};
   }
+  const starts = new Set(), ends = new Set();
+  for (const hub of hubs) {
+    for (const i of backward.get(hub)) starts.add(i);
+    for (const j of forward.get(hub)) ends.add(j);
+  }
+
+  // A pickup may lead to a different grace without permitting a return to its starting region.
+  // 从取物点走到另一处赐福，有时仍无法返回出发区域。
+  function pickupAccess() {
+    const totals = {roundTrip: 0, through: 0, arrivalOnly: 0, departureOnly: 0, neither: 0};
+    const stranded = new Set();
+    for (const id of sites.keys()) {
+      const i = group.get(id);
+      if (hubs.has(i)) totals.roundTrip++;
+      else if (starts.has(i) && ends.has(i)) totals.through++;
+      else if (starts.has(i)) totals.departureOnly++;
+      else if (ends.has(i)) {
+        totals.arrivalOnly++;
+        stranded.add(i);
+      } else totals.neither++;
+    }
+
+    // Every stranded region reaches at least one terminal region. Assign a shared approach
+    // once, to the first exit in the queue. The eventual return must still be surveyed.
+    // 每处缺返程的地点都能走到至少一个尽头。若有多个尽头，就把共用来路只计入排在最前的一处。
+    // 实际返程仍须另行勘查。
+    const queue = [];
+    for (const i of stranded) {
+      if (forward.get(i).size !== 1) continue;
+      const approaches = backward.get(i).intersection(stranded);
+      const upstream = [...approaches].reduce((sum, j) => sum + weights.get(j), 0);
+      const reference = members.get(i).toSorted()[0];
+      queue.push({reference, approaches, upstream});
+    }
+    queue.sort((a, b) => b.upstream - a.upstream || a.reference.localeCompare(b.reference));
+    const exits = queue.map(({reference, approaches, upstream}) => {
+      let additional = 0;
+      for (const i of approaches) if (stranded.delete(i)) additional += weights.get(i);
+      return {reference, origin: sites.get(reference).access.origin, upstream, additional};
+    });
+    assert.equal(stranded.size, 0);
+    assert.equal(exits.reduce((n, e) => n + e.additional, 0), totals.arrivalOnly);
+    assert.equal(Object.values(totals).reduce((a, b) => a + b), sites.size);
+    return {...totals, exits};
+  }
+
   // Count only missing trips. Sites can already reach each other below a one-way drop.
   // 只给缺失的行程分类。即使玩家跳下后回不到赐福，落点附近的物品之间也可能已经能互走。
   function gaps() {
-    const starts = new Set(), ends = new Set();
-    for (const hub of hubs) {
-      for (const i of backward.get(hub)) starts.add(i);
-      for (const j of forward.get(hub)) ends.add(j);
-    }
     const linked = [...ends].reduce((sum, id) => sum + weights.get(id), 0);
     const missing = {betweenGraces: 0, departure: 0, arrival: 0, both: 0};
     for (const [i, size] of weights) {
@@ -137,10 +178,45 @@ export function regions(net, graces, sites, fulfilled = new Set()) {
     assert.equal(Object.values(missing).reduce((a, b) => a + b, reachable), possible);
     return missing;
   }
+  // A probe can start or end inside a directed section. Walking from the origin to its
+  // first stop and walking back from its last stop are independent permissions.
+  // 勘查点可能在单向路段中途。能从赐福走到路段起点和能从路段终点返回赐福须分别核对。
+  function frontiers(candidates) {
+    const representatives = new Map(components.map(({graces}) => [group.get(graces[0]), graces[0]]));
+    const options = candidates.map(({from, to}) => ({from: group.get(from), to: group.get(to)}));
+    for (const i of hubs) for (const j of forward.get(i)) {
+      if (hubs.has(j) && i !== j) options.push({from: i, to: j});
+    }
+    const trial = closure(hubs, options);
+    const covered = new Map();
+    for (const i of hubs) {
+      const component = trial.group.get(i);
+      if (!covered.has(component)) covered.set(component, trial.descendants(component));
+    }
+    const paths = new Map();
+    function reaches(i, j) {
+      if (i === j) return true;
+      if (weights.has(i) && weights.has(j)) return forward.get(i).has(j);
+      if (!paths.has(i)) paths.set(i, descendants(i));
+      return paths.get(i).has(j);
+    }
+    function ends({from, to, conditions, segment: {origin}}) {
+      const i = group.get(origin);
+      assert(hubs.has(i) && group.has(from) && group.has(to));
+      if (conditions?.some(id => !fulfilled.has(id))) return {leave: false, enter: false};
+      return {region: representatives.get(i), leave: reaches(i, group.get(from)), enter: reaches(group.get(to), i)};
+    }
+    function missing(from, to) {
+      const key = grace => trial.group.get(group.get(grace));
+      return !covered.get(key(from)).has(key(to));
+    }
+    return {ends, missing};
+  }
   const isolatedSites = [...byOrigin].map(([origin, sites]) => ({origin, sites})).sort((a, b) => b.sites - a.sites);
-  const observed = {locations: points.size, possible, reachable, components, boundaries, isolatedSites, outside};
+  const observed = {locations: points.size, possible, reachable, components, boundaries, isolatedSites, outside,
+    pickupAccess: pickupAccess()};
   const missing = gaps();
-  return {observed, local, missing, backbone: reachable + missing.betweenGraces, simulate};
+  return {observed, local, missing, backbone: reachable + missing.betweenGraces, simulate, frontiers};
 }
 
 // Follow named intermediate landmarks only. Stop at every grace, including one on another plane.
