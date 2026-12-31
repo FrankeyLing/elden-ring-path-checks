@@ -9,6 +9,49 @@ const hash = value => digest(Buffer.from(JSON.stringify(value)));
 const key = 'walk-cliff';
 const origin = 'overlook';
 
+test('both cabins require the complete original sequence and distinct anchors at the middle landing', () => {
+  const origin = 'grace_mountaintops_main_giants_mountaintop_catacombs';
+  const upper = ['paired_lift', -79.9814, '45093225dde45936c7ce20fb', 'd5841592ec8d9f174855f87d'];
+  const side = ['paired_lift', -25.2808, 'a175eafb5fd4b9922bd8f5b6', 'aff2d02d7a7bc9989f63ca4f'];
+  const first = ['event_lift', -79.9534, '9c351f43e1404e435c811e77', '47094996d576dd0cd72d70ea'];
+  const lower = ['event_lift', -79.9331, '30d47ffef121f6834423b320', '1c34093c6614cba7ffcbf303'];
+  for (const legs of [[upper], [upper, side], [first, lower]]) {
+    const parts = Array.from({length: legs.length + 1}, (_, i) => ({
+      floor: 'm30_18_00_00', reverse: true, anchors: [legs[i - 1]?.[3] ?? null, legs[i]?.[2] ?? null],
+    }));
+    const links = legs.map(([kind, rise]) => ({kind, rise, forward: true, reverse: false, meters: 0}));
+    const old = {parts, links, canDepart: true, digest: 'old'};
+    const now = {...structuredClone(old), digest: 'new', links: links.map(link => ({...link, reverse: true}))};
+    const review = {origin, preserved: true};
+    checkPickupChange(key, old, old, review);
+    assert.equal(review.returnRide, undefined);
+    checkPickupChange(key, now, old, review);
+    assert.equal(review.returnRide, true);
+    for (const mutate of [
+      p => p.links[0].meters = 80,
+      p => p.parts[1].anchors[0] = 'wrong', p => p.links.at(-1).rise = -80,
+      p => p.parts.at(-1).reverse = false,
+    ]) {
+      const damaged = structuredClone(now);
+      mutate(damaged);
+      assert.throws(() => checkPickupChange(key, damaged, old, {origin, preserved: true}));
+    }
+    if (links.length === 2) {
+      const incomplete = structuredClone(now);
+      incomplete.links[1].reverse = false;
+      assert.throws(() => checkPickupChange(key, incomplete, old, {origin, preserved: true}));
+      assert.throws(() => checkPickupChange(key, {...now, links: now.links.toReversed()}, old, {origin, preserved: true}));
+    }
+    for (const mutate of [p => p.parts[1].anchors[0] = 'wrong', p => p.links[0].rise = -79.97,
+      p => p.links[0].kind = 'ladder', p => p.parts.at(-1).floor = 'other']) {
+      const pair = structuredClone([now, old]);
+      pair.forEach(mutate);
+      assert.throws(() => checkPickupChange(key, ...pair, {origin, preserved: true}));
+    }
+    assert.throws(() => checkPickupChange(key, now, old, {origin: 'other', preserved: true}));
+  }
+});
+
 test('the flower cave preserves each landing and disallows the unsurveyed reverse', () => {
   const pickup = {origin: 'grace_altus_plateau_main_perfumer_s_grotto', preserved: true, shortLedge: true};
   const parts = Array.from({length: 7}, () => ({floor: 'm31_18_00_00', reverse: true, anchors: ['a', 'b']}));
@@ -56,7 +99,7 @@ test('the well gate guards both directions between the waterway and the swamp', 
   await assert.rejects(check([[gate, 23, 24], [gate, 24, 23]]), /surveyed well roster/);
 });
 
-test('the cathedral door keeps the same approach anchors and never grants an exit', () => {
+test('the cathedral exit keeps both door anchors and changes only the direction permission', () => {
   const id = 'walk-16a4fa37bcd699';
   const pickup = {origin: 'grace_scadu_altus_main_cathedral_of_manus_metyr', preserved: true};
   const parts = ['1df6ae8d059393da09c23764', 'b563c10d27cda3d4223a10b4']
@@ -69,6 +112,18 @@ test('the cathedral door keeps the same approach anchors and never grants an exi
     assert.throws(() => checkPickupChange(id, bad, bad, pickup));
   }
   assert.throws(() => checkPickupChange(id, proof, proof, {...pickup, origin: 'other'}));
+  const current = {...proof, parts: [{...parts[0], anchors: [null, null, ...parts[0].anchors]}, parts[1]]};
+  const open = {...current, links: [{...entry, reverse: true}]};
+  assert(!pickup.cathedralExit);
+  checkPickupChange(id, open, current, pickup);
+  assert.equal(pickup.cathedralExit, true);
+  for (const bad of [{...open, canDepart: false}, {...open, links: [{...open.links[0], forward: false}]},
+    {...open, parts: [{...current.parts[0], anchors: [null, null, 'moved']}, parts[1]]},
+    {...open, parts: [current.parts[0], {...parts[1], floor: 'm60'}]}]) {
+    assert.throws(() => checkPickupChange(id, bad, current, pickup));
+  }
+  assert.throws(() => checkPickupChange(id, open, proof, pickup));
+  assert.throws(() => checkPickupChange(id, open, open, pickup));
 });
 
 test('the pickup review cannot be applied to an older release', () => {

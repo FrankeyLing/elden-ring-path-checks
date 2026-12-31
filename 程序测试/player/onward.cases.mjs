@@ -367,3 +367,30 @@ test('Use the selected encounter after a turn or on a shared landing / 岔路与
   assert.equal((await plan(end, neighbour)).reason, '两处地点共用同一个落脚点。低头。检查地面。');
   assert.deepEqual(guide, original);
 });
+
+test('Keep both portal scenes and prefer the one at the start / 同址优先显示起点所在场景', async () => {
+  const {listPlaces} = await import(program('player/platform/places.js'));
+  const position = {layer: 'M10', point: [4, 7]};
+  const make = (siteId, landing, origin = 'west') => ({
+    site: {siteId, position, sameSpot: 'spot', access: {level: 'local', routeId: siteId, origin, landing}},
+    source: {title: '鹿'}, target: {siteId}, recordId: siteId,
+  });
+  const a = make('one', 'lake'), b = make('two', 'shore');
+  const start = make('start', 'shore');
+  const catalog = {
+    itemsAt: () => ['pelt'], getBySite: () => start, grace: id => ({id}),
+    choicePage: () => ({total: 1, rows: [{...a, alternatives: [b]}]}),
+  };
+  const graph = {requirements: () => ({})}, item = {id: 'meat'};
+  const choices = fromSite => listPlaces(catalog, item, 0, {fromSite}, {}, graph, {form: 'raw'}).choices;
+  assert.deepEqual(choices()[0].target, a.target);
+  const result = choices('start');
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].target, b.target);
+  assert.deepEqual(result[0].alternatives.map(x => x.target), [a.target]);
+  const denied = await onward({network: graph, catalog}, {...a, item}, {fromSite: 'start'});
+  assert.equal(denied.state, 'interrupted');
+  assert.match(denied.reason, /相同的场景/);
+  start.site.access.origin = 'forest';
+  assert.deepEqual(choices('start')[0].target, a.target);
+});

@@ -341,12 +341,23 @@ function checkLeverAction(id, proof, previous, pickup) {
   assert.deepEqual(proof, {...previous, digest: proof.digest, parts}, id);
 }
 
+function cabinJourney(proof) {
+  if (proof.parts[0]?.floor !== 'm30_18_00_00') return;
+  const at = (i, start, end) => proof.parts[i]?.anchors.at(-1) === start && proof.parts[i + 1]?.anchors[0] === end;
+  if (at(0, '45093225dde45936c7ce20fb', 'd5841592ec8d9f174855f87d')) {
+    if (proof.links.length === 1) return [['paired_lift', -79.9814]];
+    if (at(1, 'a175eafb5fd4b9922bd8f5b6', 'aff2d02d7a7bc9989f63ca4f'))
+      return [['paired_lift', -79.9814], ['paired_lift', -25.2808]];
+  }
+  if (at(0, '9c351f43e1404e435c811e77', '47094996d576dd0cd72d70ea') &&
+      at(1, '30d47ffef121f6834423b320', '1c34093c6614cba7ffcbf303'))
+    return [['event_lift', -79.9534], ['event_lift', -79.9331]];
+}
+
 function platformSequence(proof) {
   if (bladePlatform(proof)) return proof.links.length === 5;
   if (proof.links.some(({kind}, i) => kind === 'native_transfer' && timedDrop(proof, i))) return true;
-  if (proof.parts[0].floor === 'm30_18_00_00' && proof.parts[0].anchors.at(-1) === '45093225dde45936c7ce20fb') {
-    return proof.parts[1]?.anchors[0] === 'd5841592ec8d9f174855f87d';
-  }
+  if (cabinJourney(proof)) return true;
   return proof.links.length >= 2 && platformLandings.has(proof.parts.at(-1).anchors[0]);
 }
 
@@ -425,8 +436,13 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     assert(proof.parts.every(p => p.reverse && p.floor === 'm61'), id);
     assert.equal(proof.parts[0].anchors.at(-1), '1df6ae8d059393da09c23764', id);
     assert.equal(proof.parts[1].anchors[0], 'b563c10d27cda3d4223a10b4', id);
-    assert.deepEqual(proof.links, [{kind: 'switch_door', rise: .007, meters: 0, forward: true, reverse: false}], id);
-    assert.deepEqual(proof, expected, id);
+    const entry = {kind: 'switch_door', rise: .007, meters: 0, forward: true, reverse: false};
+    assert.deepEqual(previous.links, [entry], id);
+    if (proof.links[0]?.reverse) {
+      assert.equal(previous.parts[0].anchors.length, 3, id);
+      assert.deepEqual(proof, {...expected, links: [{...entry, reverse: true}]}, id);
+      pickup.cathedralExit = true;
+    } else assert.deepEqual(proof, expected, id);
     return;
   }
   // For the first ascent, the raw mesh already exposed both directions. Bind those unchanged proofs too.
@@ -449,6 +465,19 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     return;
   }
   if (pickup?.preserved && bladePlatform(previous)) return checkLeverAction(id, proof, previous, pickup);
+  // Validate the complete sequence before admitting either cabin on the way back.
+  // 逐段核对完整行程，防止将一部轿厢的返程许可用到另一部轿厢。
+  const cabin = pickup?.preserved && cabinJourney(previous);
+  const crypt = 'grace_mountaintops_main_giants_mountaintop_catacombs';
+  if (pickup?.preserved && proof.links[0]?.reverse && (cabin || pickup.origin === crypt)) {
+    assert(cabin && pickup.origin === crypt && previous.parts.length === cabin.length + 1, id);
+    assert(previous.canDepart && previous.parts.every(p => p.reverse && p.floor === 'm30_18_00_00'), id);
+    const links = cabin.map(([kind, rise]) => ({kind, forward: true, reverse: false, meters: 0, rise}));
+    assert.deepEqual(previous.links, links, id);
+    assert.deepEqual(proof, {...expected, links: links.map(link => ({...link, reverse: true}))}, id);
+    pickup.returnRide = true;
+    return;
+  }
   if (pickup?.preserved && platformSequence(previous)) {
     assert.deepEqual(proof, expected, id);
     return;
@@ -548,7 +577,7 @@ function checkMovingExit(proof, restrictions, key, stop) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review, restrictions) {
   const evidence = new Map();
-  const platforms = [], sequences = new Map(), sidePaths = new Map(), wells = [], battles = [];
+  const platforms = [], sequences = new Map(), sidePaths = new Map(), wells = [], battles = [], latches = [];
   const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [], exits = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (pickups.get(key).shortLedge) {
@@ -566,7 +595,9 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     if (gateOnly || review.platformSequences && (pickups.get(key).stairDescent || preserved && platformSequence(proof))) {
       if (gateOnly) assert(preserved, key);
       const {parts, links} = proof;
-      assert(restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+      const rising = returnRide === true && !!cabinJourney(proof);
+      assert(restrictions.oneWay.includes(key) === !rising, key);
+      assert(!restrictions.returnVia?.[key] && !restrictions.returns[key], key);
       assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
       assert(parts.every(part => part.floor === parts[0].floor), key);
       const steps = links.map(({kind, rise, meters, forward, reverse}, i) => {
@@ -574,7 +605,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
         else if (kind === 'switch_door') {
           assert(bladePlatform(proof) && (i === 1 || i === 2) && parts[2].anchors[0] === null, key);
         } else assert(['stone_steps', 'event_lift', 'ladder', 'paired_lift'].includes(kind), key);
-        assert(meters === 0 && forward === true && reverse === false, key);
+        assert(meters === 0 && forward === true && reverse === rising, key);
         return [kind, rise, parts[i].anchors.at(-1), parts[i + 1].anchors[0]];
       });
       if (gateOnly) sidePaths.set(key, [origin, parts[3].anchors[0]]);
@@ -595,8 +626,11 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     if (returnRide) rides.push(key);
     if (pickups.get(key).returnLeap) leaps.push(key);
     if (cathedral.has(key)) {
-      assert(restrictions.oneWay.includes(key) && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
-      assert(!restrictions.gates[key] && !restrictions.thresholds[key] && !restrictions.terrain[key], key);
+      const exit = pickups.get(key).cathedralExit === true;
+      assert(restrictions.oneWay.includes(key) === !exit && !restrictions.returnVia?.[key] && !restrictions.returns[key], key);
+      assert(!restrictions.gates[key] && !restrictions.terrain[key], key);
+      assert.deepEqual(restrictions.thresholds[key], exit ? [['flag:2051458560', 3, 2]] : undefined, key);
+      if (exit) latches.push(key);
     }
     if (pickups.get(key).branch) {
       assert(restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
@@ -712,6 +746,19 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     assert.equal(await hash(group), '487ed988d08511b7fb9462c98c7029d630396c024b242e343a6f0f83a057aa97');
     for (const key of group.keys) checkReversible(key);
   }
+  if (review.rubbleReturns) {
+    const group = restrictions.sharedPaths.grace_nokron_eternal_city;
+    assert.equal(group.keys.length, 114);
+    assert.equal(await hash(group), '7458328e3a41fa178c5baf9a59bc28f556e3b4a2a0cf9f3fda2a7fe76d22cf4e');
+    // The old one-way exit through the Mimic Tear arena must keep its victory requirement.
+    // 通往仿身泪滴战场的旧出口保留单向限制和胜利条件。
+    const outlet = 'grace-3fcfa9d8593b75', approach = 'walk-e8e24b0de237a9';
+    assert(group.keys.includes(approach) && restrictions.oneWay.includes(approach));
+    assert.deepEqual(restrictions.returnVia[approach], [outlet]);
+    assert.deepEqual(restrictions.gates[outlet], ['flag:12020850']);
+    assert(!restrictions.terrain[outlet] && !restrictions.thresholds[outlet] && !restrictions.returns[outlet]);
+    for (const key of group.keys) if (key !== approach) checkReversible(key);
+  }
   if (review.roadReturns) {
     const group = restrictions.sharedPaths.grace_altus_plateau_mt_gelmir_road_of_iniquity;
     assert.equal(group.keys.length, 105);
@@ -724,6 +771,15 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     assert.equal(await hash(group), '50aa489576842443bc35032af0b4a55a41e5e8ab27564e282ce27a7f0b6a5ed8');
     for (const key of group.keys) checkReversible(key);
     for (const [key, pickup] of pickups) if (pickup.arcade) assert(group.keys.includes(key), key);
+  }
+  if (review.cabinReturns) {
+    const group = restrictions.sharedPaths.grace_mountaintops_main_giants_mountaintop_catacombs;
+    assert.equal(group.keys.length, 42);
+    assert.equal(await hash(group), 'bbf487ea3fed476a2089f66eb328aa1d9aae6bfdd7b4bf637a307f2f7e83b46d');
+    for (const key of group.keys) checkReversible(key);
+    const cabins = group.keys.filter(key => pickups.get(key)?.returnRide && cabinJourney(pickups.get(key).proof));
+    assert.equal(cabins.length, review.cabinReturns);
+    assert.equal(await hash(cabins.sort()), '926ff6858ca7a4533f715dc9bb374023a57f7b7afa3750f0ab3a38529b37ef46');
   }
   function checkReversible(key) {
     assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia[key] && !restrictions.returns[key], key);
@@ -740,6 +796,14 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     const policy = keys.map(k => [k, starts.has(k), restrictions.returnVia[k] ?? null]);
     assert.equal(await hash(policy),
       'c3559ed55be62f8beb50c5d9642173aff0c93284b770d8d6c9a2f64d74679b9c', 'ancestral woods outlets');
+  }
+  assert.equal(latches.length, review.cathedralExits ?? 0, 'cathedral exits');
+  if (latches.length) {
+    assert.deepEqual(latches.sort(), [...cathedral].sort());
+    const group = restrictions.sharedPaths.grace_scadu_altus_main_cathedral_of_manus_metyr;
+    assert.equal(group.keys.length, 160);
+    assert.equal(await hash(group), '8c1ddbbedd755aabb2549d22b6ef36a00789309e25cb3bc5ef87757a3686fd3f');
+    for (const key of group.keys) if (!cathedral.has(key)) checkReversible(key);
   }
   if (sidePaths.size) {
     await reconcile(sidePaths, 13, '89af5f6ebfed2bc0d88df072e5e68cff0751e2766fb98ffce0abc9f2f5c3f95e', 'hero gate paths');
@@ -791,6 +855,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       [312, '8486067fc74bac977cdef03a3d117094ae086e63d56f8fb28db443eaafb86fc5'],
       [333, '896bc2a16c8283409ed4d586850b9c9e3f02a4208720a75d890d13b56d282b36'],
       [357, '82c3002abc2701ead2aed031dad98466cf9242e0ef0dbdefb1b93c342eab0474'],
+      [392, '24f15c7551589217c57447c18832c8a1265bb34c4d245eeba6b4bb43261e1922'],
     ]).get(rides.length);
     assert.equal(await hash(rides.sort()), roster, 'surveyed lift return roster');
   }

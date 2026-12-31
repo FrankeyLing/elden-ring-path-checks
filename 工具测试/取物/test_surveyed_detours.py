@@ -263,6 +263,39 @@ class SharedApproaches(TestCase):
                 with patch.dict(row, change), self.assertRaises(ValueError):
                     build()
 
+    def test_nokron_guarded_outlet_checks_victory_before_accepting_the_exit(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths, _PICKUP_OUTLETS
+
+        origin, floor = "grace_nokron_eternal_city", "m12_07_00_00"
+        drop, outlet = "walk-e8e24b0de237a9", "grace-3fcfa9d8593b75"
+        keys, paths, gates = ["branch", drop], [[], [0]], ["flag:12020850"]
+        sites = [{"access": dict(level="walk", routeId=k, origin=origin),
+                  "position": dict(layer="M01")} for k in keys]
+        catalog = {"sources": [{"sites": sites}]}
+        rules = {"gates": {outlet: gates}, "terrain": {}, "oneWay": [drop], "returnVia": {drop: [outlet]}}
+        tail = dict(floor=floor, reverse=True, anchors=["ledge", "site"])
+        before = dict(floor=floor, reverse=True, anchors=["start", "rim"])
+        proofs = {"branch": dict(routeId="branch"), drop: dict(
+            routeId=drop, canDepart=True, parts=[before, tail], links=[{"reverse": False}])}
+        outlets = {origin: {(floor, "ledge"): {outlet}}}
+        receipts = [[k, proofs[k], None, k == drop, rules["returnVia"].get(k)] for k in keys]
+        bound = [[outlet, _PICKUP_OUTLETS[outlet], gates]]
+        record = dict(scope="guardedOutlet", paths=paths, evidence=content_digest([receipts, bound, paths]))
+        review = SimpleNamespace(pickups={}, shared_paths={origin: record})
+
+        def build():
+            return _shared_paths(review, catalog, rules, proofs=proofs, outlets=outlets)
+
+        self.assertEqual(build(), {origin: {"keys": keys, "paths": paths}})
+        for row, change in [(rules, {"gates": {}}), (rules, {"gates": {outlet: ["flag:12020851"]}}),
+                            (rules, {"thresholds": {outlet: []}}), (rules, {"terrain": {outlet: "crater"}}),
+                            (rules, {"returns": {outlet: True}}), (rules, {"returnVia": {drop: ["branch"]}}),
+                            (record, {"scope": "outlet"}), (tail, {"anchors": ["different", "site"]}),
+                            (outlets, {origin: {("other", "ledge"): {outlet}}})]:
+            with patch.dict(row, change), self.assertRaises(ValueError):
+                build()
+
     def test_full_group_keeps_isolated_and_unchanged_routes(self):
         from types import SimpleNamespace
         from scripts.walk_restrictions import _shared_paths

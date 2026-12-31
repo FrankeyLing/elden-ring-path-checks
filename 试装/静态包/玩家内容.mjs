@@ -1650,6 +1650,22 @@ const rootsSurvey = {
 };
 
 const surveys = {
+  '1.0.0-alpha.116': {
+    ...rootsSurvey, tool: '1.0.0-alpha.114', elevations: 2996,
+    directions: 212, approaches: 279, joins: 106,
+    notices: [190, '2269b264ae24a109bb5b447afebc42c670a6f19ab11e78aa37bab7475e9e74ab'],
+    complete: '5cc7cca8140cc330315d41a6b7b21054f5737ee3e45643be3f679bf0072c6879',
+    restrictions: '17d8001f4f459b6e5f882c171813ef43d69cfd1a4e1e7bc475dad4a62fc6647c',
+    pickups: {
+      ...rootsSurvey.pickups, preserved: 2659, detours: 1427, returnRides: 392,
+      rubbleReturns: 8, cabinReturns: 35, cathedralExits: 3,
+      bindings: '8a5e259a9896c5ca79e4d53b62e4d5dc65de1a4fcedb5fc8feb18760167817f1',
+      evidence: '1c33fa725858ec351d63363fc7fae3aff1ec9a2c78da58c53da786bdc45b7451',
+    },
+    verify(book) {
+      rootsSurvey.verify({...book, canopyReturn: true});
+    },
+  },
   '1.0.0-alpha.115': {
     ...rootsSurvey, tool: '1.0.0-alpha.113',
     restrictions: 'b8687458990fe2a520c37d137c0673929dbc9cafee495f945a2578715493c36d',
@@ -2355,7 +2371,12 @@ const galleryWalk = 'grace-f824452adc4a62';
 const galleryFrom = 'grace_shadow_keep_storehouse_fourth_floor';
 const galleryTo = 'grace_shadow_keep_storehouse_first_floor';
 const canopyWalk = 'grace-a9a48910250f71';
+const canopyReturn = 'grace-ed0a47a020c148';
 const movements = new Map([
+  [canopyReturn, {
+    floor: 'm12_03_00_00', verifyGuide: checkCanopyReturn,
+    steps: [['stone_steps', [-37720, -6465, -41190], /西南.*低约 0\.8 米.*4\.4 米.*站稳.*朝南.*1\.5 米.*南侧粗根/]],
+  }],
   [canopyWalk, {
     floor: 'm12_03_00_00', verifyGuide: checkCanopySteps,
     steps: [['stone_steps', [12152, -5158, 54773], /东北跳约 1\.7 米.*南侧两条粗根交叠处站稳.*正北.*4\.2 米.*北侧粗根/]],
@@ -3784,6 +3805,24 @@ export function checkViaductDirection({routes, pairs, notices, restrictions, way
   assert(!waypoints.directions.some(([a, b]) => a === tower && b === east));
   assert(!waypoints.edges.some(([a, b]) => a === tower && b === east));
   assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
+}
+
+export function checkCanopyReturn(walk) {
+  const {id, origin, parts, guide} = walk;
+  assert.equal(id, canopyReturn);
+  assert.equal(origin, 'grace_deeproot_depths_main_across_the_roots');
+  assert.equal(guide.relief, 58, id);
+  const [jump] = checkTransferSteps(walk, 304, 12, [3]);
+  assert.deepEqual(guide.labels.slice(3, 5), ['北侧粗根', '南侧粗根'], id);
+  assert.match(guide.steps[2][5], /石像鬼.*西南.*斜向下/, id);
+  assert.equal(jump[3], '从北侧粗根跳向西南的低处', id);
+  assert.match(jump[4], movements.get(id).steps[0][2], id);
+  assert.match(jump[5], /西南.*西北下坡.*石像鬼/, id);
+  assert.match(jump[6], /低处.*正南.*坠落/, id);
+  assert.doesNotMatch(jump.join(' '), /灵马|骑马|二段跳/, id);
+  assert.deepEqual(parts[0].points.at(-1), [-530.468, 128.497, -368.899], id);
+  assert.deepEqual(parts[1].points[0], [-534.24, 127.8505, -373.018], id);
+  checkRockStep(walk, 0, [-533.994, 127.6714, -371.565]);
 }
 
 export function checkCanopySteps(walk) {
@@ -5303,8 +5342,9 @@ export function checkMountedBearings(book) {
   const ride = ['要能召唤灵马托雷特，骑马跳过两条树根之间的缺口。'];
   const south = ['walk-826451d374546e', 0, 35], north = ['walk-23e0eec44f4176', 0, 11];
   const mounted = [ride, /灵马.*西南.*4 米.*南侧粗根.*西偏南.*3 米.*无名永恒之城/];
-  // The two jumps are directed. Only the southbound return keeps the horse condition.
-  // 两次跳跃都按方向核验，往南返回无名永恒之城时保留骑马要求。
+  // The return lands on a lower root to the southwest, away from the northbound takeoff.
+  // 返程要跳到西南侧较低的树根上，落点与去程起跳点不同。
+  if (book.canopyReturn) assert(book.rootCrossing);
   if (book.rootCrossing) {
     const {pairs, routes, notices, restrictions, waypoints} = book;
     assert.equal(pairs[city]?.[roots], canopyWalk);
@@ -5313,9 +5353,20 @@ export function checkMountedBearings(book) {
     assert(!waypoints.edges.some(([a, b]) => a === city && b === roots || a === roots && b === city));
     assert(!Object.hasOwn(restrictions.gates, canopyWalk));
     assert(!Object.hasOwn(restrictions.returns, canopyWalk));
-    assert.match(notices[canopyWalk], /东北跳约 1\.7 米.*交叠处.*正北.*4\.2 米.*喷火.*坠落.*返程.*骑马.*尚未实走/);
-    const back = checkBearing(book, roots, city, ...mounted, north, south);
-    assert.deepEqual([back.before.join, back.after.join], [undefined, true]);
+    if (book.canopyReturn) {
+      assert.equal(pairs[roots]?.[city], canopyReturn);
+      assert.deepEqual(routes[canopyReturn], [roots, city, 304, 58]);
+      assert(!waypoints.directions.some(([a, b]) => a === roots && b === city));
+      assert(!Object.hasOwn(restrictions.gates, canopyReturn));
+      assert(!Object.hasOwn(restrictions.returns, canopyReturn));
+      assert.match(notices[canopyWalk], /东北跳约 1\.7 米.*交叠处.*正北.*4\.2 米.*喷火.*坠落.*返程.*西南.*较低.*尚未实走/);
+      assert.match(notices[canopyReturn], /西南跳约 4\.4 米.*低约 0\.8 米.*朝南跳约 1\.5 米.*喷火.*坠落.*尚未实走/);
+      assert.doesNotMatch(notices[canopyWalk] + notices[canopyReturn], /灵马|骑马|二段跳/);
+    } else {
+      assert.match(notices[canopyWalk], /东北跳约 1\.7 米.*交叠处.*正北.*4\.2 米.*喷火.*坠落.*返程.*骑马.*尚未实走/);
+      const back = checkBearing(book, roots, city, ...mounted, north, south);
+      assert.deepEqual([back.before.join, back.after.join], [undefined, true]);
+    }
   } else {
     assert.deepEqual(crossing(city, roots, south, north,
       [ride, /南侧粗根.*东偏北.*3 米.*东北.*骑灵马.*4 米.*北侧树根.*下马/], mounted), [true, undefined]);
@@ -5883,7 +5934,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   if (grants) assert.deepEqual(sharedGrants, scenes
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
-  if (hasMixedRoutes(manifest.programVersion, 115)) current = await reviewLandings(edition, current);
+  if (hasMixedRoutes(manifest.programVersion, 115))
+    current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();
   const stationary = survey?.stationary;
   if (stationary) {

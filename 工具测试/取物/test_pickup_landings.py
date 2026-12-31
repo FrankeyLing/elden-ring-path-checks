@@ -61,3 +61,30 @@ class PickupLanding(TestCase):
                 with self.assertRaises(ValueError):
                     self.assemble()
                 row[key] = previous
+
+    def test_shared_origin_keeps_landing_indices_independent(self):
+        second = deepcopy(self.site)
+        second.update(siteId='other', claimId='other')
+        second['access']['routeId'] = 'other'
+        self.catalog['sources'][0]['sites'].append(second)
+        proof = self.proofs['other'] = deepcopy(self.proofs['walk-test'])
+        proof['routeId'] = 'other'
+        anchor = proof['parts'][-1]['anchors'][0] = 'c' * 24
+        local = dict(second, access=dict(second['access'], level='local', landing=anchor))
+        evidence = content_digest([[['pick', local]], [proof], [[]]])
+        extra = dict(self.record, keys=['other'], landing=anchor, evidence=evidence)
+        self.review.shared_paths = {'woods': [self.record, extra]}
+        index = self.assemble()['woods']
+        self.assertEqual(index, dict(keys=['walk-test', 'other'], paths=[[], []]))
+        with self.assertRaisesRegex(ValueError, 'Duplicate shared pickup group'):
+            self.review.shared_paths['woods'].append(extra)
+            self.assemble()
+        self.review.shared_paths['woods'].pop()
+        # A signed index cannot borrow a helper from the neighboring landing.
+        # 即使审核摘要一致，岔路编号也不能越过当前场景的范围。
+        extra.update(paths=[[1]], evidence=content_digest([[['pick', local]], [proof], [[1]]]))
+        with self.assertRaisesRegex(ValueError, 'Invalid pickup helper'):
+            self.assemble()
+        proof['parts'][-1]['anchors'][0] = self.landing
+        with self.assertRaisesRegex(ValueError, 'Unverified landing'):
+            self.assemble()

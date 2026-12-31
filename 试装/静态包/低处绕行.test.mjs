@@ -191,3 +191,24 @@ test('通柱坡中段的两级下落不能原路折返', () => {
   }
   assert.throws(() => checkDetourProof(routeId, next, prior, {returnStep: true}));
 });
+
+test('Nokron rubble changes both stances without reversing the old one-way leap', () => {
+  const routeId = 'walk-2ed85c0bd7f5dc', floor = 'm12_07_00_00';
+  const stone = {...link, kind: 'stone_steps', rise: -.2343};
+  const old = {...prior, routeId, parts: prior.parts.map(p => ({...p, floor})), links: [stone]};
+  const revised = {...old, parts: [part('A', '82a46003fbc2045eff5facac'), part('46a15103ea2f548d33bfb3e1', 'F')]
+    .map(p => ({...p, floor})), links: [{...stone, rise: -.348, reverse: true}]};
+  const check = (a, b) => checkDetourProof(routeId, a, b, {jumpReturn: true});
+  check(revised, old);
+  assert.throws(() => checkDetourProof(routeId, revised, old));
+  for (const change of [
+    (p, before) => before.links[0].reverse = true, (p, before) => before.links[0].kind = 'native_transfer',
+    (p, before) => before.links[0].rise = -.348, p => p.links[0].reverse = false,
+    p => p.parts[0].anchors[1] = 'B', p => p.parts[1].anchors[0] = 'E',
+    p => p.parts[0].floor = 'm12_02_00_00', p => p.parts[1].reverse = false,
+  ]) {
+    const pair = structuredClone([revised, old]);
+    change(...pair);
+    assert.throws(() => check(...pair));
+  }
+});

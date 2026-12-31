@@ -57,6 +57,16 @@ class LiftTests(unittest.TestCase):
                    distance=8, horizontal=0, landmarks=markers)
         return gap, LiftSurvey(self.maps, self.events, self.tile)
 
+    def test_a_cabin_signature_alone_cannot_authorize_an_ordinary_landing(self):
+        gap, _ = self.fixture()
+        for record in (
+            {"compositeStop": content_digest(gap)},
+            {"platformStep": "ea6d2cbd142981963467c467b97cf73b5255427e7c5becffb1793b6eb0eeb768"},
+        ):
+            for tile in (self.tile, "m30_18_00_00"):
+                with self.assertRaisesRegex(ValueError, "Unverified cabin stop"):
+                    return_ride(tile, gap, record)
+
     def test_landing_requires_the_exact_edge_and_all_original_seams(self):
         from scripts.surveyed_pickups import _lift_stop
         gap, _ = self.fixture()

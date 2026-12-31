@@ -317,6 +317,14 @@ const rootMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.116': {
+    ...rootMeasurements,
+    jumps: new Set([...rootMeasurements.jumps, 'grace-ed0a47a020c148']),
+    catalog: 'acc60ec8bb523a7cb45a086c7c61392b82b20f4db774412b093b8e4c782c7580',
+    registry: '8d62af11bea43056a3180a8b0c151f74403768824e29c53c9268fc3231e65218',
+    traces: [412, 'f13cbb76cf5ef7d4432ffe4f4375fe2cd461c42bddcb4d5c35d7004e073cc3de'],
+    passages: [412, '84d24fafd47f03ad5c5aa93970dd891937010b93d28716bcb9bd8a397f8e9776'],
+  },
   '1.0.0-alpha.115': {
     ...rootMeasurements,
     catalog: '74e449293135b17307a2cd0c0bb731b266f818ba1a98c87b9978f77565fbc05e',

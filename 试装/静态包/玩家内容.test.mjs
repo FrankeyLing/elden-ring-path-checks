@@ -699,6 +699,31 @@ test('树根、灵魂气流和巨龙翼面的两端须按行进方向接续，�
     waypoints: {directions: directions.filter(([a, b]) => a !== city || b !== roots), edges: []},
   };
   checkMountedBearings(walk);
+  const back = 'grace-ed0a47a020c148';
+  const both = structuredClone(walk);
+  both.canopyReturn = true;
+  both.pairs[roots] = {[city]: back};
+  both.routes[back] = [roots, city, 304, 58];
+  both.notices[id] = walk.notices[id].replace('返程骑马', '返程向西南跳至较低处');
+  both.notices[back] = '西南跳约 4.4 米，到低约 0.8 米的树根。朝南跳约 1.5 米。留意喷火和坠落。尚未实走。';
+  both.waypoints.directions = both.waypoints.directions.filter(([a]) => a !== roots);
+  checkMountedBearings(both);
+  for (const corrupt of [
+    b => b.pairs[roots][city] = id,
+    b => b.routes[back][2]++,
+    b => b.waypoints.directions.push(directions.find(([a]) => a === roots)),
+    b => b.waypoints.edges.push([roots, city]),
+    b => b.restrictions.gates[back] = ['flag:12030800'],
+    b => b.restrictions.returns[back] = true,
+    b => b.notices[id] = walk.notices[id],
+    b => b.notices[back] += '骑马跳回。',
+    b => b.rootCrossing = false,
+    b => b.canopyReturn = false,
+  ]) {
+    const bad = structuredClone(both);
+    corrupt(bad);
+    assert.throws(() => checkMountedBearings(bad), assert.AssertionError);
+  }
   const reverse = b => b.waypoints.directions.find(([a]) => a === roots);
   for (const corrupt of [
     b => b.pairs[roots] = {[city]: id},
@@ -3042,4 +3067,17 @@ test('Keep both northbound jumps on the roots / 两次跳跃都须向北侧粗�
   assert.throws(() => checkPassageStep(id, 0, link, move, end, start));
   assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, move, start, end));
   assert.throws(() => checkPassageStep(id, 0, link, move.replace('正北', '正南'), start, end));
+});
+
+test('Land west of the outward takeoff / 返程落在去程起跳点的西侧', () => {
+  const id = 'grace-ed0a47a020c148';
+  const start = [-530.468, 128.497, -368.899], end = [-534.24, 127.8505, -373.018];
+  const wrong = [-531.6832, 129.0128, -374.3763];
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: -0.6465};
+  const move = '转向西南，往低约 0.8 米的树根跳约 4.4 米。站稳后朝南跳约 1.5 米，落到南侧粗根的宽处。';
+  checkPassageStep(id, 0, link, move, start, end);
+  assert.throws(() => checkPassageStep(id, 0, link, move, start, wrong));
+  assert.throws(() => checkPassageStep(id, 0, link, move, end, start));
+  assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, move, start, end));
+  assert.throws(() => checkPassageStep(id, 0, link, move.replace('西南', '正南'), start, end));
 });

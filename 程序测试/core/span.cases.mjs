@@ -34,6 +34,36 @@ async function sample({crossing, canDepart = true, reverse = true} = {}) {
   return {edition, trace, track: await readTrack(edition, trace.id, trace.origin)};
 }
 
+test('the lower cabin stops at the middle ledge before the empty car can be sent down', async () => {
+  const trace = {id: 'cabins', origin: 'grace_mountaintops_main_giants_mountaintop_catacombs',
+    parts: [{points: [[0, 159.8865, 0], [1, 159.8865, 0]]}, {points: [[1, 79.9331, 0], [2, 79.9331, 0]]},
+      {points: [[2, 0, 0], [3, 0, 0]]}],
+    receipt: {gaps: [0, 1].map(() => ({reason: 'event_lift', detail: '下行。', mechanism: {kind: 'doubleLift'}}))},
+    guide: {levels: ['井口'], labels: ['出发', '乘梯', '换乘', '取物'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '乘梯', '下行。', '', '', '衔接'],
+      [1, 1, 0, '换乘', '下行。', '', '', '衔接'], [2, 1, 0, '取物', '', '', '']]}};
+  const links = [-79.9534, -79.9331].map(rise => ({kind: 'event_lift', forward: true, reverse: true, meters: 0, rise}));
+  const parts = [[null, '9c351f43e1404e435c811e77'], ['47094996d576dd0cd72d70ea', '30d47ffef121f6834423b320'],
+    ['1c34093c6614cba7ffcbf303', null]].map(anchors => ({floor: 'm30_18_00_00', reverse: true, anchors}));
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 5, 0);
+  assert.equal(back.guide.length, 3);
+  assert.deepEqual(back.links.map(link => link.rise), [79.9331, 79.9534]);
+  assert.match(back.receipt.gaps[0].detail, /井底.*拉杆.*中层/);
+  assert.match(back.receipt.gaps[1].detail, /中层.*退回石台.*空厢下行.*上层轿厢/);
+  assert.deepEqual(pickupSpan(track, 5, 2).receipt.gaps, back.receipt.gaps.slice(0, 1));
+  assert.deepEqual(pickupSpan(track, 3, 0).receipt.gaps, back.receipt.gaps.slice(1));
+  assert.equal(pickupSpan(track, 0, 5).guide, trace.guide);
+  for (const mutate of [t => t.evidence.parts[1].anchors.reverse(), t => t.evidence.links[0].reverse = false,
+    t => t.evidence.links[1].reverse = false, t => t.evidence.links[1].rise = -79.9534,
+    t => t.evidence.links[1].meters = 80, t => t.evidence.parts.forEach(p => p.floor = 'other')]) {
+    const damaged = structuredClone(track);
+    mutate(damaged);
+    assert.throws(() => pickupSpan(damaged, 5, 0));
+  }
+});
+
 test('whole spans share the original guide and return instructions without changing the track', async () => {
   const {edition, trace, track} = await sample();
   const before = structuredClone(trace);
@@ -376,4 +406,70 @@ test('Keep the gallery cue only across both ramps / 走完两侧坡道时才提�
   evidence.canDepart = true;
   evidence.parts[0].anchors[2] = 'fork';
   assert.doesNotMatch(JSON.stringify(pickupSpan(await book(), 1, 3).guide), /西偏北/);
+});
+
+test('Nokron rubble requires the new pair of stances and restores a single jump to the northeast', async () => {
+  const from = [832.0273, -583.234, 1216.6516], to = [830.9205, -583.582, 1214.1718];
+  const trace = {id: 'rubble', origin: 'grace_nokron_eternal_city',
+    parts: [{points: [[833, -583.2, 1217], from]}, {points: [to, [830, -583.582, 1213]]}],
+    receipt: {gaps: [{reason: 'stone_steps', detail: '从碎石堆跳到平地。', footholds: [to]}]},
+    guide: {levels: ['碎石堆'], labels: ['出发', '跳跃', '取物'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '跳下石沿', '', '', '', '衔接'],
+      [1, 1, 0, '取物', '', '', '']]}};
+  const link = {kind: 'stone_steps', forward: true, reverse: true, rise: -.348, meters: 0};
+  const parts = [[null, '82a46003fbc2045eff5facac'], ['46a15103ea2f548d33bfb3e1', null]]
+    .map(anchors => ({floor: 'm12_07_00_00', anchors, reverse: true}));
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 3, 0);
+  assert.match(back.receipt.gaps[0].detail, /北偏东.*2\.7 米.*碎石堆/);
+  assert.deepEqual(back.parts[1].points[0], from);
+  assert.equal(back.links[0].rise, .348);
+  for (const change of [
+    t => t.trace.receipt.gaps[0].footholds.pop(),
+    t => t.evidence.parts[0].anchors[1] = 'old',
+    t => t.evidence.parts[1].anchors[0] = 'old',
+    t => t.evidence.links[0].rise = -.2343,
+    t => t.evidence.links[0].reverse = false,
+    t => t.trace.parts[0].points[1] = [831.4551, -583.3477, 1217.0015],
+  ]) {
+    const damaged = structuredClone(track);
+    change(damaged);
+    assert.throws(() => pickupSpan(damaged, 3, 0));
+  }
+});
+
+test('the cathedral exit must match the same entrance, latch, floor and landing pair', async () => {
+  const trace = {id: 'door', origin: 'grace_scadu_altus_main_cathedral_of_manus_metyr',
+    parts: [{points: [[13099.194, 472.0551, 11696.941], [13099.9251, 472.066, 11694.733],
+      [13093.043, 472.0164, 11685.983]]},
+    {points: [[13092.824, 472.0234, 11683.834], [13097.0374, 472.0414, 11681.1222]]}],
+    receipt: {gaps: [{reason: 'switch_door', detail: '下马后推门。', mechanism: {kind: 'opening_side', flag: 2051458560}}]},
+    guide: {levels: ['教堂'], labels: ['出发', '推门', '取物'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 2, 0, '下马推门', '', '', '', '衔接'],
+      [1, 1, 0, '取物', '', '', '']]}};
+  const proof = {routeId: trace.id, canDepart: true, parts: [
+    {floor: 'm61', anchors: [null, null, '1df6ae8d059393da09c23764'], reverse: true},
+    {floor: 'm61', anchors: ['b563c10d27cda3d4223a10b4', null], reverse: true}],
+  links: [{kind: 'switch_door', forward: true, reverse: true, rise: .007, meters: 0}]};
+  const track = await readTrack({route: async () => trace, connection: async () => proof}, trace.id, trace.origin);
+  assert.deepEqual(pickupSpan(track, 0, 4).guide, trace.guide);
+  const back = pickupSpan(track, 4, 0);
+  assert.equal(back.links[0].rise, -.007);
+  assert.match(back.receipt.gaps[0].detail, /门内.*朝北.*正门/);
+  assert.doesNotMatch(JSON.stringify(back.guide), /推门|取物/);
+  assert.equal(pickupSpan(track, 4, 3).receipt.gaps.length, 0);
+  for (const change of [
+    t => t.trace.origin = 'other',
+    t => t.trace.receipt.gaps[0].mechanism.flag = 20018540,
+    t => t.evidence.parts[1].anchors[0] = 'moved',
+    t => t.evidence.parts[0].anchors[2] = 'moved',
+    t => t.evidence.parts[1].floor = 'm60',
+    t => t.evidence.links[0].reverse = false,
+    t => t.evidence.links[0].rise = -.007,
+  ]) {
+    const bad = structuredClone(track);
+    change(bad);
+    assert.throws(() => pickupSpan(bad, 4, 0));
+  }
 });
