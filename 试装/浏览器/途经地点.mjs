@@ -75,13 +75,31 @@ async function walkToCave(page, go) {
   return {outward, back, item};
 }
 
+// A profile may report measured stretches and elevation. A passage must never claim a total distance.
+// 高差图可以标出实线里程和高差，文字指引不能把实线里程写成全程距离。
+async function passageText(block) {
+  return block.evaluate(el => {
+    const copy = el.cloneNode(true);
+    for (const chart of copy.querySelectorAll('.profile-slot .elevation')) {
+      const reading = chart.querySelector('div > span').textContent;
+      if (!/^(?:(?:实线 )?\d+ 米 · )?(?:升高|下降|高差) \d+ 米$/.test(reading)) throw new Error(reading);
+      if (chart.querySelector('.profile-break') &&
+          (!chart.querySelector('.profile-note')?.textContent.includes('里程未知') || /^\d/.test(reading))) {
+        throw new Error('Missing distinction between measured and unknown distance');
+      }
+      chart.remove();
+    }
+    return copy.textContent;
+  });
+}
+
 async function preview(page, params, ref) {
   const panel = page.locator('#page');
   const block = panel.locator('.waypoints');
   await block.waitFor();
   const names = await block.locator('li .waypoint-name').allInnerTexts();
   assert.deepEqual(names, ref.names);
-  assert.doesNotMatch(await block.innerText(), /\d+ 米/);
+  assert.doesNotMatch(await passageText(block), /\d+ 米/);
   const locate = block.locator('[data-action="waypoint"][data-id="' + ref.via + '"]');
   const current = page.url();
   for (const pressed of [true, false]) {
@@ -127,7 +145,7 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
       return {names: trip.names, gates: ids, condition: '战场与城门'};
     }
     await block.waitFor();
-    const text = await block.innerText();
+    const text = await passageText(block);
     assert.match(text, /沿途走法.*不用传送/);
     const conditions = (await block.locator('.passage-condition').allInnerTexts()).join(' ');
     // Older guides estimated the approach. The new trail ends before the safe takeoff point.
