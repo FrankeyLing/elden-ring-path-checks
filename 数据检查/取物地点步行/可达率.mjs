@@ -4,7 +4,7 @@ import {longTrips, missing as reported} from '../赐福间步行/龙墓洞窟.mj
 import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
-import {coverage, lostConnections} from './闭包.mjs';
+import {coverage, lostConnections, walkingRates} from './闭包.mjs';
 import {checkpoint, garden, inspectDoor} from './检查站铁门.mjs';
 import {inspectPassages} from './战场与客房.mjs';
 import {checkApproachChanges} from './接续岔路.mjs';
@@ -113,7 +113,7 @@ async function inspect(layer) {
   const places = new Map(sites.filter(s => s.position.layer === layer).map(s => [s.siteId, s]));
   const net = await openFootpaths(edition, layer, world);
   const {roads, counts} = checkRoads(net, graces, places, book, world);
-  const {graph, totals, surveys, componentsWithEndpoints} = coverage(net, graces, places, fulfilled);
+  const {graph, totals, surveys, summary, componentsWithEndpoints} = coverage(net, graces, places, fulfilled);
   const check = replay(edition, roads, places, fulfilled);
   const results = [];
   for (const sample of samples(layer, net, graph, graces, places, surveys)) {
@@ -152,15 +152,17 @@ async function inspect(layer) {
     }
   }
   return {graces: graces.size, sites: places.size, recorded: excluded, terrain, ...counts, comparison, correction,
-    components: graph.components, componentsWithEndpoints, surveys, totals, samples: results};
+    components: graph.components, componentsWithEndpoints, surveys, totals, summary, rates: walkingRates([summary]), samples: results};
 }
 
 const report = {version: edition.version, terrain: world ?? 'default', fulfilled: [...fulfilled].sort(), sites: sites.length,
   mappedGraces: mapped.length, unlocatedGraces: catalog.graces.filter(g => !g.position).map(g => g.id), layers: {}};
 for (const layer of planes) {
   report.layers[layer] = await inspect(layer);
-  console.log(layer, report.layers[layer].endpoints, report.layers[layer].samples.length);
+  console.log(layer, report.layers[layer].rates);
 }
+report.rates = walkingRates(planes.map(layer => report.layers[layer].summary));
+console.log(report.rates);
 if (previous) report.previous = previous.version;
 await writeFile(output, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
 if (previous) for (const [layer, {comparison, correction}] of Object.entries(report.layers)) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createPlanner} from '@elden-ring-path/program/journey';
-import {closure, coverage, lostConnections} from './闭包.mjs';
+import {closure, coverage, lostConnections, walkingRates} from './闭包.mjs';
 import {checkpoint, compareDoor} from './检查站铁门.mjs';
 
 function network(points, roads) {
@@ -75,6 +75,23 @@ test('closed gates, one-way drops and places outside the graph remain in the den
   const {totals} = coverage(net, new Set(['grace']), sites);
   assert.deepEqual(totals.map(r => [r.reachable, r.total]), [[0, 0], [2, 4], [1, 4], [1, 12]]);
   assert.equal(totals[0].percent, null);
+});
+
+test('count a through route only once and keep pickup islands apart from graces', () => {
+  const sites = new Set(['b', 'c', 'd', 'e', 'f', 'g', 'h', 'unmapped']);
+  const roads = ['ab', 'ba', 'cd', 'dc', 'ef', 'fg', 'gh', 'hg'].map(([from, to]) => ({from, to}));
+  const {summary} = coverage(network([...'abcdefgh'], roads), new Set(['a']), sites);
+  assert.deepEqual(summary, {
+    locations: 9, isolated: 1, arrivalOnly: 0, departureOnly: 1, throughOnly: 1,
+    withGrace: 2, localOnly: 4, largest: 2, possible: 72, reachable: 11, reciprocal: 6,
+  });
+  const other = coverage(network(['x', 'y'], [{from: 'x', to: 'y'}]), new Set(['x', 'y']), new Set());
+  assert.equal(other.summary.arrivalOnly, 1);
+  assert.deepEqual(walkingRates([summary, other.summary]), {
+    locations: 11, isolated: 1, withGrace: 2, reachablePercent: 16.216216, reciprocalPercent: 8.108108,
+  });
+  const single = coverage(network([], []), new Set(), new Set(['island']));
+  assert.equal(walkingRates([single.summary]).reciprocalPercent, null);
 });
 
 test('fixed gate confirmations apply to both graphs and to the cut replay', () => {

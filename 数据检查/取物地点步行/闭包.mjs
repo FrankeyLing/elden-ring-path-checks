@@ -204,5 +204,36 @@ export function coverage(net, graces, sites, fulfilled = new Set()) {
   const surveys = Array.from(groups, ([component, {members}]) =>
     graph.survey(component, members, endpoints, graces));
   surveys.sort((a, b) => b.both - a.both || a.references[0].localeCompare(b.references[0]));
-  return {graph, totals, surveys, componentsWithEndpoints: groups.size};
+  const summary = {
+    locations: count, isolated: count - endpoints.size, arrivalOnly: 0, departureOnly: 0,
+    throughOnly: 0, withGrace: 0, localOnly: 0, largest: surveys[0]?.both ?? 0,
+    possible: count * (count - 1), reachable: 0, reciprocal: 0,
+  };
+  // A return to a nearby pickup need not reach a grace. Count both classes separately.
+  // 取物点之间能往返时，玩家有时走不回赐福。两类地点分开计数。
+  for (const {references, both, outwardOnly, inwardOnly} of surveys) {
+    summary.reachable += both * (both - 1 + outwardOnly);
+    summary.reciprocal += both * (both - 1);
+    if (both > 1) {
+      if (graces.has(references[0])) summary.withGrace += both;
+      else summary.localOnly += both;
+    } else if (outwardOnly && inwardOnly) summary.throughOnly++;
+    else if (outwardOnly) summary.departureOnly++;
+    else if (inwardOnly) summary.arrivalOnly++;
+    else summary.isolated++;
+  }
+  assert.equal(summary.reachable, totals.reduce((n, row) => n + row.reachable, 0));
+  assert.equal(summary.isolated + summary.arrivalOnly + summary.departureOnly +
+    summary.throughOnly + summary.withGrace + summary.localOnly, count);
+  return {graph, totals, surveys, summary, componentsWithEndpoints: groups.size};
+}
+
+// Pool the denominators within each plane. A cross-plane trip is never in scope.
+// 汇总时只累加各个位面的分母，避免把跨位面行程计入总数。
+export function walkingRates(summaries) {
+  const sum = key => summaries.reduce((n, row) => n + row[key], 0);
+  const possible = sum('possible');
+  const percent = key => possible ? Number((100 * sum(key) / possible).toFixed(6)) : null;
+  return {locations: sum('locations'), isolated: sum('isolated'), withGrace: sum('withGrace'),
+    reachablePercent: percent('reachable'), reciprocalPercent: percent('reciprocal')};
 }
