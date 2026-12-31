@@ -80,3 +80,24 @@ test('水车出口拒绝数量正确却未经核准的取物路线', () => {
     routes: {[wheel]: [from, to, 402, 84]}, pairs: {[from]: {[to]: wheel}}, restrictions: rules,
   }), /grace-9c80130937db58/);
 });
+
+test('艾拉克河洞窟的两处岔口须分别落在对应石台的第一步', () => {
+  const id = 'grace-68fe3e44c9ad4f';
+  const parts = [0, 0, 0, 29, 72].map(n => ({anchors: Array(n).fill(null)}));
+  const proof = {parts: structuredClone(parts)};
+  proof.parts[3].anchors[0] = 'e6f60134af8d0901a205dd6c';
+  proof.parts[4].anchors[0] = '82fa5c664b56405814834cd3';
+  const crossings = new Map();
+  const recorded = structuredClone(parts);
+  checkOutletAnchors(id, proof, recorded, crossings);
+  assert.deepEqual(recorded, proof.parts);
+  assert.equal(crossings.get(id), proof);
+  const previous = structuredClone(parts);
+  checkOutletAnchors(id, proof, previous);
+  assert.deepEqual(previous, parts);
+  const bad = structuredClone(proof);
+  const [a, b] = bad.parts.slice(3);
+  [a.anchors[0], b.anchors[0]] = [b.anchors[0], a.anchors[0]];
+  assert.throws(() => checkOutletAnchors(id, bad, parts, crossings), /grace-68fe3e44c9ad4f/);
+  assert.equal(crossings.get(id), proof);
+});

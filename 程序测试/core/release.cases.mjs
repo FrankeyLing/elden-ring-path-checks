@@ -185,3 +185,56 @@ test('a bulk walk keeps matching packs together across index buckets and honours
   controller.abort();
   await assert.rejects(cursor.next(), {name: 'AbortError'});
 });
+
+async function withAdjacent(mutate = () => {}) {
+  const peer = {...sample, id: 'walk-peer'};
+  const body = Buffer.concat([json({}), json(sample)]);
+  const proof = {routeId: peer.id, digest: await digest(json(peer)), canDepart: false};
+  const ref = [body.length, json(peer).length, proof];
+  const data = {paths: {[id]: [peer.id]}, records: {[peer.id]: ref}};
+  mutate(data, peer, ref);
+  const extra = json(peer), index = json(data);
+  const changeIndex = {adjacent: [extra.length + index.length, index.length]};
+  const changePack = gzipSync(Buffer.concat([body, extra, index]));
+  const f = await fixture({changeIndex, changePack});
+  return {pack: await openEdition(f.source, f.reference), calls: f.calls};
+}
+
+test('a verified branch shares the original request and never changes the primary route', async () => {
+  const {pack, calls} = await withAdjacent();
+  const adjacent = [];
+  assert.deepEqual(await pack.route(id, origin, undefined, adjacent), sample);
+  assert.equal(calls.length, 3);
+  assert.equal(adjacent.length, 1);
+  assert.equal(adjacent[0].trace.id, 'walk-peer');
+  assert.equal(adjacent[0].proof.canDepart, false);
+  adjacent[0].proof.canDepart = true;
+  assert.deepEqual(await pack.route(id, origin), sample);
+  const again = [];
+  await pack.route(id, origin, undefined, again);
+  assert.equal(again[0].proof.canDepart, false);
+  assert.equal(calls.length, 3);
+});
+
+test('corrupt sibling evidence cannot authorize a route or add an extra endpoint', async () => {
+  for (const change of [
+    data => data.paths[id].push('walk-peer'),
+    data => data.paths[id].push(id),
+    data => data.paths[id].push('walk-absent'),
+    (_, peer) => { peer.origin = 'grace-wrong'; },
+    (_, peer, row) => { row[0]--; },
+    (_, peer, row) => { row[1]++; },
+    (_, peer, row) => { row[2].routeId = 'walk-other'; },
+    (_, peer, row) => { row[2].digest = '0'.repeat(64); },
+  ]) {
+    const {pack} = await withAdjacent(change);
+    const nearby = [];
+    await assert.rejects(pack.route(id, origin, undefined, nearby), {code: 'damaged'});
+    assert.equal(nearby.length, 0);
+  }
+  for (const adjacent of [null, [], [0, 0], [1, 2], [5.5, 1], [2 ** 23, 1]]) {
+    const f = await fixture({changeIndex: {adjacent}});
+    const pack = await openEdition(f.source, f.reference);
+    await assert.rejects(pack.route(id, origin), {code: 'damaged'});
+  }
+});

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {
   checkPickupOutlets, checkOutletAnchors, checkWheelLanding, checkWheelPickups, checkWheelReturns,
+  checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
@@ -1461,7 +1462,21 @@ const wheelSurvey = {
   },
 };
 
+const prefixSurvey = {
+  ...wheelSurvey, tool: '1.0.0-alpha.101', prefixes: true,
+  restrictions: '8a6b10b9efcd416164c490439b92d24fa7b956cab08427a3887267ff9534b403',
+  pickups: {
+    ...wheelSurvey.pickups, sites: 4472, routes: 4377, preserved: 2372, shadow: 1488, underground: 128,
+    bindings: 'e50baa3254db328402ad8b1e8fdd28e55fda9ef6da9ddcb9ad6543b0510b41d3',
+    evidence: '12c0b2da40c8bd5e10b5e45689de4da363bb31e163e53abe2ed16d58afd6c112',
+  },
+  verify(book) {
+    wheelSurvey.verify({...book, restrictions: checkPrefixReturns(book)});
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.103': prefixSurvey,
   '1.0.0-alpha.102': wheelSurvey,
   '1.0.0-alpha.101': pipeSurvey,
   '1.0.0-alpha.100': ellacSurvey,
@@ -5327,6 +5342,12 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   assert.equal(manifest.projection, 'player');
   assert.equal(baseline.manifest.projection, undefined);
   const changed = ['resources', 'statistics', 'programVersion', 'toolVersion', 'projection'];
+  // Published shortcuts are verified against their original tracks in adjacentReview.
+  // 取物支路检查会逐条对照原轨迹，核实清单中公布的赐福近路。
+  if (hasMixedRoutes(manifest.programVersion, 103)) {
+    assert(Array.isArray(manifest.transit) && manifest.transit.length);
+    changed.push('transit');
+  }
   const same = Object.keys(baseline.manifest).filter(key => !changed.includes(key));
   assert.equal(baseline.manifest.audience, 'internal');
   fields(manifest, {...baseline.manifest, audience: edition.audience}, same, 'manifest', changed);
@@ -5461,6 +5482,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
 export async function checkConnections(candidate, baseline, variants) {
   const survey = surveys[candidate.manifest.programVersion];
   const review = survey?.pickups;
+  const crossings = survey?.prefixes ? new Map() : undefined;
   const covered = new Set();
   for (const key of Object.keys(candidate.manifest.resources)) {
     if (!key.startsWith('connections/')) continue;
@@ -5485,7 +5507,7 @@ export async function checkConnections(candidate, baseline, variants) {
           floor: approval.floors?.[index] ?? (/^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile),
           reverse: false, anchors: Array(count).fill(null),
         }));
-        if (survey?.outlets) checkOutletAnchors(id, proof, parts);
+        if (survey?.outlets) checkOutletAnchors(id, proof, parts, crossings);
         if (survey?.wheel) checkWheelLanding(id, proof, parts);
         if (id === ellac) {
           const anchors = proof.parts[1].anchors;
@@ -5513,6 +5535,7 @@ export async function checkConnections(candidate, baseline, variants) {
       ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
     await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
     if (survey?.wheel) checkWheelPickups(candidate.pickups, rules);
+    if (crossings) checkPrefixPickups(candidate.pickups, rules, crossings);
   }
   survey?.verifyReturns?.(candidate.pickups);
   return covered.size;

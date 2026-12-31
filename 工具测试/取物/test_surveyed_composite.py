@@ -52,5 +52,30 @@ class ConsecutiveJumps(TestCase):
         self.assertNotIn('forwardOnly', self.route['receipt']['gaps'][1])
 
 
+    def test_passage_prefix(self):
+        self.route['origin'] = 'grace_hill'
+        self.proof['parts'][-1].update(floor=self.tile, anchors=['a' * 24, 'b' * 24])
+        row = dict(passagePrefix='grace-downhill', guide=self.route['guide'])
+        actions = [{k: v for k, v in gap.items() if k not in ('detail', 'directions', 'cue', 'forwardOnly')}
+                   for gap in self.route['receipt']['gaps']]
+        stamp = content_digest([row['passagePrefix'], 'grace_hill', self.route['parts'][:-1], actions,
+                                self.proof['links'], [self.file, 5], [7, 4, 0], self.tile, 'a' * 24])
+        with self.assertRaisesRegex(ValueError, 'Changed pickup junction'):
+            pickups._rebuild(self.route, row, self.proof)
+        with patch.object(pickups, '_PASSAGE_PREFIXES', {stamp}):
+            self.assertIs(pickups._rebuild(self.route, row, self.proof), self.proof)
+            wrong = deepcopy(self.proof)
+            wrong['parts'][-1]['anchors'].reverse()
+            with self.assertRaisesRegex(ValueError, 'Changed pickup junction'):
+                pickups._rebuild(self.route, row, wrong)
+            wrong = deepcopy(self.proof)
+            wrong['links'][0]['reverse'] = not wrong['links'][0]['reverse']
+            with self.assertRaises(ValueError):
+                pickups._rebuild(self.route, row, wrong)
+            self.route['parts'][-1]['faces'][0][1] += 1
+            with self.assertRaisesRegex(ValueError, 'Changed pickup junction'):
+                pickups._rebuild(self.route, row, self.proof)
+
+
 if __name__ == '__main__':
     main()

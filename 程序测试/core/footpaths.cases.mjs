@@ -333,3 +333,42 @@ test('reject an outlet whose position, floor, origin or permitted direction chan
     await assert.rejects(openFootpaths(edition, 'M00'));
   }
 });
+
+test('a closed capital outlet leaves its pickup available without accepting an invented direction', async () => {
+  const {book, place, edition, routes} = sample();
+  place('shield', 'tower', [[0, 0, 0], [1, 0, 0], [1, 0, 1]]);
+  const {graces, sources: [{sites}]} = await edition.registry('catalog');
+  graces.push({id: 'royal', position}, {id: 'ashen', position});
+  const outlet = 'grace-exit';
+  book.routes = {[outlet]: ['tower', 'bridge', 15, 2]};
+  book.pairs = {tower: {bridge: outlet}};
+  book.restrictions = {gates: {[outlet]: ['flag:1045520500']}, terrain: {},
+    oneWay: ['walk-witness'], returnVia: {'walk-witness': [outlet]}};
+  book.waypoints = {nodes: {}, edges: [], ash: {before: ['royal'], after: ['ashen'], arrivals: [],
+    directions: [['tower', 'ashen', '沿城外前进', ['flag:13000800', 'flag:11000600']]]}};
+  const base = graceNetwork(book, version, graces.map(g => g.id), null);
+  const royal = base.forCycle(['flag:1045520500']);
+  const ashen = base.forCycle(['flag:1045520500', 'flag:13000800']);
+  function branch(id, origin = 'tower', canDepart = false) {
+    const points = [[0, 0, 0], [1, 0, 0], [2, 0, 0]];
+    return {trace: {id, origin, parts: [{points}]}, proof: {routeId: id, canDepart, links: [],
+      parts: [{floor: 'valley', anchors: points.map(([x]) => 'mark-' + x), reverse: true}]}};
+  }
+  function choose(graph, peer) {
+    const fixture = {...edition, route(id, origin, signal, nearby) {
+      nearby.push(branch('walk-witness'), peer);
+      return routes.get(id).trace;
+    }};
+    return selectedFootpaths(fixture, graph, {layer: 'M00', graces, sites, nearby: new Set(['route-shield'])});
+  }
+  const active = await choose(royal, branch(outlet));
+  assert(active.tracks.has(outlet));
+  const filtered = await choose(ashen, branch(outlet));
+  assert(!filtered.tracks.has(outlet));
+  assert.equal(filtered.walk('tower', 'shield', none).state, 'available');
+  assert.notEqual(filtered.walk('tower', 'bridge', new Set(['flag:1045520500'])).state, 'available');
+  for (const graph of [royal, ashen]) {
+    for (const bad of [branch('grace-absent'), branch(outlet, 'bridge'), branch(outlet, 'tower', true)])
+      await assert.rejects(choose(graph, bad), /invalid outlet/);
+  }
+});

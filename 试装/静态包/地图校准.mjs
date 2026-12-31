@@ -258,14 +258,20 @@ const ellacMeasurements = {
   passages: [403, '0c3b51cfb7876f3d47b9cd4c3187a802e504d84f8618daea10d67ef9fd7f1b87'],
 };
 
+const wheelMeasurements = {
+  ...ellacMeasurements,
+  catalog: '9c1af5116db999f7ae8d0ad8fc9113da5f39cf0af6e9fc9bcfb895b3ea9d3206',
+  registry: '32f7ffb688891681763aa2325ce2bd646b4092f32d6c2a2a369e98c404e37eff',
+  traces: [404, '4e8559c567f894723b411d79ff5bbd6a75735a828c0808e7f864f56b423139f4'],
+  passages: [404, '5bc20bee1825e2c6fc8a5b19f1b27cedae5a08f1d6784004cc2312c2fa6f26ba'],
+};
 const measurements = {
-  '1.0.0-alpha.102': {
-    ...ellacMeasurements,
-    catalog: '9c1af5116db999f7ae8d0ad8fc9113da5f39cf0af6e9fc9bcfb895b3ea9d3206',
-    registry: '32f7ffb688891681763aa2325ce2bd646b4092f32d6c2a2a369e98c404e37eff',
-    traces: [404, '4e8559c567f894723b411d79ff5bbd6a75735a828c0808e7f864f56b423139f4'],
-    passages: [404, '5bc20bee1825e2c6fc8a5b19f1b27cedae5a08f1d6784004cc2312c2fa6f26ba'],
+  '1.0.0-alpha.103': {
+    ...wheelMeasurements,
+    catalog: '59a53e922abdfb28023eb79fe3b27e87213c223eb1f379d5715631e3f8040e82',
+    registry: '145a6a8b9173f8108218c3547afb652eb6d57f61297ed9042373850349ec61ad',
   },
+  '1.0.0-alpha.102': wheelMeasurements,
   '1.0.0-alpha.101': {...ellacMeasurements, registry: '5dc5aaef479b1fad6e63caa848c29e7471cb03e96c509447d41c0c5f88ecfc62'},
   '1.0.0-alpha.100': ellacMeasurements,
   '1.0.0-alpha.99': {

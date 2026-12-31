@@ -58,8 +58,9 @@ export function checkPickupOutlets({routes, pairs, restrictions}) {
   return {...restrictions, returnVia: remaining};
 }
 
-export function checkOutletAnchors(id, proof, parts) {
-  const entry = approved.get(id);
+export function checkOutletAnchors(id, proof, parts, crossings) {
+  const prefix = crossings && prefixes.get(id);
+  const entry = prefix ?? approved.get(id);
   if (!entry) return;
   const spans = [];
   for (const [part, {anchors}] of proof.parts.entries()) {
@@ -67,6 +68,7 @@ export function checkOutletAnchors(id, proof, parts) {
     if (anchors.some(Boolean)) spans.push({anchors, part});
   }
   assert.equal(signature(spans), entry[1], id);
+  if (prefix) crossings.set(id, proof);
   for (const {part, anchors} of spans) parts[part].anchors = anchors;
 }
 
@@ -118,5 +120,87 @@ export function checkWheelPickups(pickups, rules) {
     assert.deepEqual(proof.links, [
       {kind: 'event_lift', forward: true, reverse: false, meters: 0, rise: -79.8688},
     ], id);
+  }
+}
+
+// Keep the prior roof and cave junctions under their own checks.
+// 教区屋顶和龙洞原有的岔口须沿用各自的核验清单。
+const earlier = new Set([
+  'walk-1531c7e72f6967', 'walk-1e46dd0bfc6f6b', 'walk-628bec27f4475b',
+  'walk-716e2e9088ccb0', 'walk-8a8aaa094f1f0a', 'walk-a8c71d5e7a3a68',
+  'walk-c0e9b73a7224b8', 'walk-ddcc3b1cd170df', 'walk-ddeef486758c87',
+  'walk-deb03bfa44d366', 'walk-e075b29682adee', 'walk-e52278c7c8bbb0',
+  'walk-e53b9878eb7d92',
+]);
+const prefixes = new Map([
+  ['grace-31c2820694c092', ['grace_shadow_keep_church_district_entrance',
+    '1d3ba5969a7ed58ce42c0826e4c83fc7d393e5dabb2a81595dcd755e12f3bee7',
+    '326b95746aaab307145907c4260116d75b9c0769b7b0842cf3640612a6fd5436']],
+  ['grace-42bd89eb900728', ['grace_gravesite_plain_main_dragon_s_pit',
+    '40885240cc75ea66c4171769a8cb3913b6b88b6395321eeb75e72cd893f36e62',
+    'fe3f4d11a317afa630db924c3311beb4b857fcd0bfab93f53d8e51c8525279d5']],
+  ['grace-494730aab532fa', ['grace_deeproot_depths_main_root_facing_cliffs',
+    '2a7fccb783bc9d0ef8644de896fb4865cf1cc746ef19e24be719da6d244aecb4',
+    '17bee499ced3504350732b688ad5adfbe62e83407252aa6f8ad6110dfdb64397']],
+  ['grace-68fe3e44c9ad4f', ['grace_gravesite_plain_main_ellac_river_cave',
+    '8c89d9788e43c9c1fcd68685d8814d380605620e8d0bb2ebc7eec43927103a23',
+    '67414e8eaecfa679d891c3cba20cf72efb1b4c652afcd2fa952cc2ebd6423b53']],
+  ['grace-a05bf539342577', ['grace_volcano_manor_main_subterranean_inquisition_chamber',
+    'cfc8331577de760e172878b2e1d0d07082cc9076711cb3c4d188d8ecce7052af',
+    '4b3ab7931a0a40348ab850979f763775eebca215ef6434a02c4af69a7baf2b04']],
+  ['grace-bf0fcc058bf38e', ['grace_elphael_drainage_channel',
+    '7eb09c9b02423ba047c61f88f423b66cc563b3d666031aab5a782e67282f749f',
+    '1d90e6c457c52eb918e213dbe5da708e0828a5df337146c5d9ca9a2864e298cd']],
+]);
+
+function prefixRoutes({returnVia}) {
+  const selected = Object.entries(returnVia).filter(([key, refs]) =>
+    !earlier.has(key) && refs.some(id => prefixes.has(id)));
+  const groups = Map.groupBy(selected, ([, refs]) => refs[0]);
+  assert.equal(groups.size, prefixes.size, 'shared approaches');
+  for (const [id, [, , digest]] of prefixes) {
+    const keys = groups.get(id)?.map(([key, refs]) => {
+      assert.deepEqual(refs, [id], key);
+      return key;
+    });
+    assert(keys && signature(keys.sort()) === digest, id);
+  }
+  return selected;
+}
+
+export function checkPrefixReturns({routes, pairs, restrictions}) {
+  const returnVia = {...restrictions.returnVia};
+  const keys = new Set();
+  for (const [key] of prefixRoutes(restrictions)) {
+    keys.add(key);
+    delete returnVia[key];
+  }
+  for (const [id, [origin]] of prefixes) {
+    assert.equal(routes[id][0], origin, id);
+    assert.equal(pairs[origin]?.[routes[id][1]], id, id);
+  }
+  const battles = new Map([
+    ['grace-a05bf539342577', ['flag:16000860']],
+    ['grace-42bd89eb900728', ['flag:43010800']],
+  ]);
+  for (const id of [...keys, ...prefixes.keys()]) {
+    assert.deepEqual(restrictions.gates[id], battles.get(id), id);
+    assert(!restrictions.terrain[id] && !restrictions.thresholds[id], id);
+  }
+  assert.deepEqual(restrictions.oneWay.filter(key => keys.has(key)).sort(), [...keys].sort());
+  const oneWay = restrictions.oneWay.filter(key => !keys.has(key));
+  return {...restrictions, oneWay, returnVia};
+}
+
+export function checkPrefixPickups(pickups, rules, crossings) {
+  for (const [key, [id]] of prefixRoutes(rules)) {
+    const {origin, preserved, proof} = pickups.get(key);
+    const ref = crossings.get(id);
+    assert(ref && preserved && origin === prefixes.get(id)[0], key);
+    const n = proof.links.length, landing = ref.parts[n];
+    assert(landing?.anchors[0] && proof.links.some(link => !link.reverse), key);
+    assert.deepEqual(proof.links, ref.links.slice(0, n), key);
+    assert.equal(proof.parts[n].floor, landing.floor, key);
+    assert.equal(proof.parts[n].anchors[0], landing.anchors[0], key);
   }
 }

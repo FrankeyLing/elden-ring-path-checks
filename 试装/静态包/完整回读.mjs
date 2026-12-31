@@ -1,3 +1,4 @@
+import {adjacentReview} from './取物支路.mjs';
 import {hasMixedRoutes, hasRestoredGraces} from '../版本.mjs';
 import assert from 'node:assert/strict';
 import {readFile, readdir, realpath, lstat} from 'node:fs/promises';
@@ -155,6 +156,7 @@ const walks = baseline && hasMixedRoutes(edition.version.programVersion, 80)
   ? await edition.registry('grace-walks') : undefined;
 const junctions = walks && walkJunctions(walks);
 const elevations = walks && hasMixedRoutes(edition.version.programVersion, 84) ? reliefReview(walks, edition.version.programVersion) : undefined;
+const verifyAdjacent = await adjacentReview(candidate, walks);
 const packs = new Map();
 for (const entry of candidate.entries.values()) {
   const key = entry.pack.sha256;
@@ -175,6 +177,7 @@ for (const field of ['ladders', 'descents', 'preserved', 'detours', 'groundAppro
 }
 for (const [key, rows] of packs) {
   const bytes = await compare('objects/' + key + '.bin');
+  verifyAdjacent(rows, bytes);
   const {origin, unpacked} = rows[0];
   if (unpacked > statistics.target) {
     assert.equal(rows.length, 1, key);
