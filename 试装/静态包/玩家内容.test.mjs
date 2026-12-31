@@ -6,7 +6,7 @@ import {
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
   checkAcademyAndSewerReturns, checkAcademyReturnSteps, checkSewerReturnSteps,
-  checkHaligtreeLift, checkHaligtreeLiftSteps,
+  checkHaligtreeLift, checkHaligtreeLiftSteps, checkPrayerRoomPassages, checkPrayerRoomSteps, checkPromenadeLadders,
   checkAcademyAscent, checkAcademySteps, checkSewerDescent, checkSewerSteps, checkJaggedAscent,
   checkAltusEncounters, checkArenaDescents, checkCastlePassages, checkDescentBearings, checkDivineBridgePassages, checkRedmanePassages, checkStorehouseSwitch, checkTunnelStops,
   checkMerchantReturn, checkMountedBearings, checkMountainBearings, checkRiverBearings, checkPickupDirections, revisedStorehouseGuide,
@@ -2365,6 +2365,93 @@ test('Ride up from the lower landing / 从下层乘捷径升降机上行，步�
     const copy = structuredClone(walk);
     change(copy.guide);
     assert.throws(() => checkHaligtreeLiftSteps(copy), assert.AssertionError);
+  }
+});
+
+test('Guard both doors on the climb back / 取物后从两座梯子返回都须核对战场进度', () => {
+  const stage = 'grace_haligtree_promenade', room = 'grace_elphael_prayer_room';
+  const down = 'grace-1f9814d6a947cf', up = 'grace-5c990878357744', flag = 'flag:15000850';
+  const gates = {[down]: [flag], [up]: [flag]}, thresholds = {}, pickups = new Map();
+  const book = {
+    pairs: {[stage]: {[room]: down}, [room]: {[stage]: up}},
+    routes: {[down]: [stage, room, 221, 185], [up]: [room, stage, 220, 185]},
+    restrictions: {gates, thresholds, returns: {}, oneWay: []},
+    waypoints: {edges: [], directions: []},
+    notices: {
+      [down]: '击败罗蕾塔后，从北侧沿长梯爬下高塔，乘升降机下楼后过桥。若有雾墙，请等入侵结束。尚未实走。',
+      [up]: '击败罗蕾塔后，过桥进塔，乘升降机上楼，沿长梯爬到塔顶。若有雾墙，请等入侵结束。尚未实走。',
+    },
+  };
+  const north = ['walk-1d15334f6330ef', 'walk-bb6b4c456f1e8b'];
+  const south = [
+    'walk-000d0faa9bff2b', 'walk-1bc79031bc9f16', 'walk-50a3cdbc637d9c', 'walk-53608ac3514962',
+    'walk-6741c7d5917bfc', 'walk-6b9ea67f15e54d', 'walk-7eb768360b46bd', 'walk-d076c684b68e5a',
+    'walk-e3badb173da58d', 'walk-e9a5133d468013', 'walk-fe3305fdd8a134', 'walk-ff598494416d1e',
+  ];
+  for (const id of [...north, ...south]) {
+    gates[id] = [flag];
+    thresholds[id] = north.includes(id) ? [[flag, 2, 3], [flag, 3, 2]] : [[flag, 15, 16], [flag, 16, 15]];
+    const links = [{kind: 'ladder', rise: north.includes(id) ? -49.4481 : 8.2776, meters: 0, forward: true, reverse: true}];
+    const parts = [{floor: 'm15_00_00_00'}, {floor: 'm15_00_00_00'}];
+    pickups.set(id, {origin: stage, returnClimb: true, proof: {canDepart: true, links, parts}});
+  }
+  checkPrayerRoomPassages(book);
+  checkPromenadeLadders(pickups);
+  for (const id of [down, up]) {
+    const copy = structuredClone(book);
+    delete copy.restrictions.gates[id];
+    assert.throws(() => checkPrayerRoomPassages(copy), assert.AssertionError);
+  }
+  for (const id of pickups.keys()) {
+    const copy = structuredClone(book);
+    copy.restrictions.thresholds[id].pop();
+    assert.throws(() => checkPrayerRoomPassages(copy), assert.AssertionError);
+    const modified = structuredClone(pickups);
+    modified.get(id).proof.links[0].reverse = false;
+    assert.throws(() => checkPromenadeLadders(modified), assert.AssertionError);
+  }
+});
+
+test('Use the correct landing and lever / 祈祷室往返按方向核对长梯、站台和召梯拉杆', () => {
+  const top = [162.3699, 410.0115, 357.3423], foot = [161.6489, 360.5634, 358.0353];
+  const upper = [152.0389, 360.4763, 362.1247], lower = [147.314, 249.991, 373.1046];
+  const down = returnWalk('grace-1f9814d6a947cf', 221, 13, [
+    [5, 'ladder', -49.4481, top, foot, '在梯顶等攀爬提示，向下约 49.45 米。'],
+    [8, 'event_lift', -110.4853, upper, lower, '升降机离这里约 6 米。平台不在本层时拉动旁边的拉杆。'],
+  ]);
+  const up = returnWalk('grace-5c990878357744', 220, 13, [
+    [3, 'event_lift', 110.4853, lower, upper, '升降机离这里约 7 米。平台不在本层时拉动旁边的拉杆。'],
+    [6, 'ladder', 49.4481, foot, top, '在梯底等攀爬提示，向上约 49.45 米。'],
+  ]);
+  for (const walk of [down, up]) {
+    walk.guide.relief = 185;
+    const isDown = walk === down, steps = walk.guide.steps;
+    const anchors = isDown ? [[0, 2, 8, 10, 11, 16], [0, 1, 4], [0, 6, 11, 15]]
+      : [[0, 3, 8, 14], [0, 2, 4], [0, 5, 7, 9, 14, 16]];
+    let at = 0;
+    for (const [part, points] of anchors.entries()) {
+      for (const point of points) steps[at++].splice(0, 2, part, point);
+    }
+    const ladder = isDown ? 5 : 6, lift = isDown ? 8 : 3;
+    steps[ladder][4] = isDown ? '按攀爬提示下行约 49 米。' : '沿长梯往上爬约 49 米。';
+    steps[ladder][5] = isDown ? '到梯脚后往西南走。' : '到塔顶后往东上坡。';
+    steps[ladder][6] = isDown ? '未出现攀爬提示时请退回塔顶。' : '未出现攀爬提示时请退回梯脚。';
+    steps[lift][4] = isDown ? '平台停稳后从南侧登梯，踩中央踏板下降约 110 米。' : '用拉杆召回，停稳后往南登梯，踩中央踏板上行约 110 米。';
+    steps[lift][6] = isDown ? '在井口东南侧找拉杆。' : '在井口西北侧找拉杆，停稳再登梯。';
+    for (const i of isDown ? [1, 9] : [2, 10]) steps[i][5] = '若有联机雾墙，请等入侵结束。';
+    steps.at(-1)[3] = isDown ? '抵达「祈祷室」' : '抵达「圣树城大舞台」';
+    checkPrayerRoomSteps(walk);
+    for (const change of [
+      g => { g.length += 110; },
+      g => { g.steps[ladder][1]--; },
+      g => { g.steps[ladder][4] = '原路返回'; },
+      g => { g.steps[lift][6] = '在井口正北侧找拉杆。'; },
+      g => { g.steps[isDown ? 1 : 10][5] = '直接穿过联机雾墙。'; },
+    ]) {
+      const copy = structuredClone(walk);
+      change(copy.guide);
+      assert.throws(() => checkPrayerRoomSteps(copy), assert.AssertionError);
+    }
   }
 });
 

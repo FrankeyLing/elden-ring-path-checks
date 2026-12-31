@@ -445,6 +445,23 @@ test('升降机返程必须逐段核对原件，且名单和摘要必须一致',
   assert.throws(() => checkPickupChange(key, wrong, mixed, pickup));
 });
 
+test('摩恩城的两架梯子与升降机须按去程顺序逐段复核', () => {
+  const start = 'grace_limgrave_weeping_peninsula_castle_morne_lift';
+  const lift = {kind: 'paired_lift', rise: 10, meters: 0, forward: true, reverse: false};
+  const ladder = {...lift, kind: 'ladder', rise: -6};
+  const parts = [0, 1, 2, 3].map(() => ({floor: 'm60', anchors: ['kept'], reverse: true}));
+  const before = {routeId: key, digest: 'old', parts, links: [lift, ladder, ladder], canDepart: true};
+  const proof = {...before, links: before.links.map(link => ({...link, reverse: true}))};
+  const pickup = {origin: start, proof, preserved: true};
+  checkPickupChange(key, proof, before, pickup);
+  assert.throws(() => checkPickupChange(key, proof, before, {...pickup, origin}));
+  for (const i of [0, 1, 2]) {
+    const interrupted = structuredClone(proof);
+    interrupted.links[i].reverse = false;
+    assert.throws(() => checkPickupChange(key, interrupted, before, pickup));
+  }
+});
+
 test('梯子与升降机共用一条路径时须分别核对动作及返程名单', async () => {
   const first = {kind: 'ladder', rise: 8, meters: 0, forward: true, reverse: false};
   const second = {...first, kind: 'event_lift', rise: -9};

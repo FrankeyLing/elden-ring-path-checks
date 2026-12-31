@@ -241,6 +241,19 @@ class Restrictions(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "[Ee]ncounter"):
                 setup().collect(route)
 
+    def test_encounter_overlapping_an_exit_covers_both_directions_once(self):
+        data = fixture()
+        data["seals"][COURT][0]["lockedFrom"] = 1
+        data["returns"]["floors"] = {}
+        route = {"id": "walk-arena", "receipt": {}, "parts": [north()]}
+        data["encounters"] = {route["id"]: {"digest": content_digest(route), "spans": [[1, 0, 0, 1]]}}
+        check = collector()
+        check.review = read_review(data)
+        check.collect(route)
+        result = check.export()
+        self.assertEqual(result["gates"], {"walk-arena": ["flag:1"]})
+        self.assertEqual(result["thresholds"], {"walk-arena": [["flag:1", 0, 1], ["flag:1", 1, 0]]})
+
     def test_one_sided_gate_tracks_directed_steps_across_parts(self):
         data = fixture()
         data["seals"][COURT][0]["lockedFrom"] = 1

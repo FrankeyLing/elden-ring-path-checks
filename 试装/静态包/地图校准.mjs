@@ -248,6 +248,13 @@ const churchMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.95': {
+    ...churchMeasurements,
+    catalog: 'e0fd7374c47a50f15d905e9f95f738f1228df6cc5630709d13f4c2c7855e18bc',
+    registry: '6167a225d37a8093113348f2ce7b63f14b007acdab415a3e1b035bb2620b2766',
+    traces: [394, '5ed1775aeefb7712164b96dd539c1c0e990cd087eb7aba89ad7d2373921a45ca'],
+    passages: [394, '7683221b2d7e8d4086d619cd33ef8a3a438f97de7bf1d924bf66b055fd103f71'],
+  },
   '1.0.0-alpha.94': {
     ...churchMeasurements,
     catalog: 'a8f2751c4761db4b8c5e0b2fdefedf5713cc571ec6d22a9b5a034124651da3ee',

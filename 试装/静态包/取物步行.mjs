@@ -109,7 +109,15 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
     assert.deepEqual(proof, {...expected, links}, id);
     if (rides.some(link => link.kind === 'ladder')) {
       const kinds = previous.links.map(link => link.kind);
-      if (!kinds.every(kind => kind === 'ladder')) assert.deepEqual(kinds, ['ladder', 'event_lift'], id);
+      if (kinds[0] === 'paired_lift') {
+        const morne = pickup.origin === 'grace_limgrave_weeping_peninsula_castle_morne_lift';
+        assert(morne || pickup.origin === 'grace_altus_plateau_main_wyndham_catacombs'
+          || pickup.origin === 'grace_liurnia_of_the_lakes_ruin_strewn_precipice_ruin_strewn_precipice', id);
+        assert(kinds.length === 2 || (morne && kinds.length === 3), id);
+        assert(kinds.slice(1).every(kind => kind === 'ladder'), id);
+      } else if (!kinds.every(kind => kind === 'ladder')) {
+        assert.deepEqual(kinds, ['ladder', 'event_lift'], id);
+      }
     } else pickup.returnRide = true;
     return;
   }
@@ -156,8 +164,14 @@ export async function verifyPickupProofs(pickups, originals, review) {
   }
   assert.equal(climbs.length, review.returnClimbs ?? 0, 'ladder returns');
   if (climbs.length) {
-    assert.equal(await hash(climbs.sort()), 'f148b3b620fde7342708f3362f68e9d869b1658af95ed65ce3ee5fc5cb292e7f',
-      'surveyed ladder return roster');
+    // Compare each edition with its own exact roster, including the earlier shadow-only survey.
+    // 逐版核对完整名单，保留早期只复核幽影之地梯子的名单。
+    const roster = new Map([
+      [60, 'f148b3b620fde7342708f3362f68e9d869b1658af95ed65ce3ee5fc5cb292e7f'],
+      [330, '83f8362ea6fee3177b950e2ba6bca6e61e43de9b5dc24ca7d9e8086c98e95df5'],
+      [344, '3060f6a6e42d805364244ea171804981dc2c6c2af01421469284d90c7dc40f53'],
+    ]).get(climbs.length);
+    assert.equal(await hash(climbs.sort()), roster, 'surveyed ladder return roster');
     for (const id of climbs) pickups.get(id).returnClimb = true;
   }
   assert.equal(rides.length, review.returnRides ?? 0, 'lift returns');

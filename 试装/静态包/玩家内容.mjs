@@ -1233,7 +1233,15 @@ const arenaExitSurvey = {
   verify(book) {
     liftAndLedgeSurvey.verify(book);
     const {gates, thresholds, returnVia} = book.restrictions;
-    assert.deepEqual(returnVia, {'walk-d2ba0562eed4c7': ['walk-dfc0b72abb3c9d']});
+    // Two Haligtree pickups use a separately verified ladder to bypass their one-way drops.
+    // 圣树镇的两处取物点经已核准的梯子绕开单向落差。
+    assert.deepEqual(returnVia, {
+      'walk-d2ba0562eed4c7': ['walk-dfc0b72abb3c9d'],
+      ...(book.ladderReturns && {
+        'walk-275231314793f7': ['walk-3959d4cc5125dc'],
+        'walk-0c8414947e0bd9': ['walk-3959d4cc5125dc'],
+      }),
+    });
     for (const [id, flag, end] of [
       ['walk-02db5a258ea989', 'flag:14000850', 1],
       ['walk-01810e825cd807', 'flag:2049480800', 4],
@@ -1253,7 +1261,7 @@ const arenaExitSurvey = {
 const hillsideSurvey = {
   ...arenaExitSurvey, tool: '1.0.0-alpha.91',
   terrain: '868765f9a01931ee8f6f3836ce9a6878b46f4261b9924c39be48816b3bca308d',
-  directions: 225, approaches: 305,
+  directions: 225, approaches: 305, turns: 82,
   complete: '76a649c138b0ba3f239b15c0727a1811a7a2a18a2efab1c4b72af9ac3ad35c54',
   restrictions: 'e4b4973ac992f9164b0e4464b16af0d2fbe1f294e44d0706cf2d50f5c013a2af',
   pickups: {
@@ -1286,7 +1294,27 @@ const liftReturnSurvey = {
   },
 };
 
+const prayerRoomSurvey = {
+  ...liftReturnSurvey, tool: '1.0.0-alpha.93', elevations: 2978,
+  verifyReturns: checkPromenadeLadders,
+  restrictions: '079ef0f28aeb25d5b3df08e9d2027f5a71ad7203af6a44e199b4ca332c7a8b99',
+  notices: [172, '38f7d6503067c32b4245ded8605a60484e98f87705ad808c2b5353397e6d3bed'],
+  pickups: {
+    ...liftReturnSurvey.pickups,
+    sites: 3343, routes: 3283, shadow: 948, underground: 99, preserved: 2124,
+    detours: 610, rerouted: 12, aligned: 96, caves: 205, outbound: 175,
+    returnRides: 312, returnClimbs: 344,
+    bindings: '65e324057a0fdfbd3b478f7e53c5387c1e6bc0977f0569c0bb075240cf6ed335',
+    evidence: '1198fc1eceb8672a04db51e4cb2dd6e8f3e75f7df225006f74f500e9e49dc59b',
+  },
+  verify(book) {
+    liftReturnSurvey.verify({...book, ladderReturns: true});
+    checkPrayerRoomPassages(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.95': prayerRoomSurvey,
   '1.0.0-alpha.94': liftReturnSurvey,
   '1.0.0-alpha.93': hillsideSurvey,
   '1.0.0-alpha.92': arenaExitSurvey,
@@ -1882,7 +1910,25 @@ const sewerDescent = 'grace-969c9339276453';
 const academyReturn = 'grace-9c80130937db58';
 const sewerReturn = 'grace-fc2ff4404555e1';
 const haligtreeLift = 'grace-4b67dd93f95474';
+const toPrayerRoom = 'grace-1f9814d6a947cf';
+const toPromenade = 'grace-5c990878357744';
 const movements = new Map([
+  [toPrayerRoom, {
+    floor: 'm15_00_00_00', verifyGuide: checkPrayerRoomSteps,
+    lifts: {1: ['乘升降机下行', /下层.*往北走出升降机/]},
+    steps: [
+      ['ladder', [-7210, -494481, 6930], /梯顶.*攀爬提示.*向下约 49\.45 米/],
+      ['event_lift', [-47249, -1104853, 109799], /升降机离这里约 6 米.*平台不在本层.*拉动旁边的拉杆/],
+    ],
+  }],
+  [toPromenade, {
+    floor: 'm15_00_00_00', verifyGuide: checkPrayerRoomSteps,
+    lifts: {0: ['乘升降机上行', /上层.*南侧离开升降机/]},
+    steps: [
+      ['event_lift', [47249, 1104853, -109799], /升降机离这里约 7 米.*平台不在本层.*拉动旁边的拉杆/],
+      ['ladder', [7210, 494481, -6930], /梯底.*攀爬提示.*向上约 49\.45 米/],
+    ],
+  }],
   ['grace-bf0fcc058bf38e', {
     floor: 'm15_00_00_00', reversible: [0, 4], singleLanding: true,
     lifts: {9: ['乘升降机下行', /停稳后从西偏南一侧离开.*往西走/, /教堂地面往西南走.*升降机上站/]},
@@ -2842,6 +2888,28 @@ export function checkHaligtreeLiftSteps(walk) {
   assert.equal(guide.relief, 72, id);
   assert.match(guide.steps[2][5], /入侵结束.*雾墙消失/, id);
   assert.match(guide.steps[6][4], /先往北.*再向西.*转向西北/, id);
+}
+
+// The recorded gaps locate the mechanisms. Each guide gives the approach and exit for its direction.
+// 接缝记录标出机关位置。两份指引分别说明从哪侧登梯和离开。
+export function checkPrayerRoomSteps({id, guide}) {
+  const down = id === toPrayerRoom;
+  assert(down || id === toPromenade, id);
+  const {steps} = guide;
+  assert.deepEqual([guide.length, guide.relief, steps.length], [down ? 221 : 220, 185, 13], id);
+  assert.deepEqual(steps.map(step => step.slice(0, 2)), down
+    ? [[0, 0], [0, 2], [0, 8], [0, 10], [0, 11], [0, 16], [1, 0], [1, 1], [1, 4], [2, 0], [2, 6], [2, 11], [2, 15]]
+    : [[0, 0], [0, 3], [0, 8], [0, 14], [1, 0], [1, 2], [1, 4], [2, 0], [2, 5], [2, 7], [2, 9], [2, 14], [2, 16]], id);
+  const transfers = steps.flatMap((row, i) => row.at(-1) === '衔接' ? [i] : []);
+  assert.deepEqual(transfers, down ? [5, 8] : [3, 6], id);
+  const ladder = steps[down ? 5 : 6], lift = steps[down ? 8 : 3];
+  assert.match(ladder[4], down ? /攀爬提示.*下行约 49 米/ : /长梯往上爬约 49 米/, id);
+  assert.match(ladder[5], down ? /梯脚.*西南/ : /塔顶.*往东上坡/, id);
+  assert.match(ladder[6], down ? /未出现攀爬提示.*塔顶/ : /未出现攀爬提示.*梯脚/, id);
+  assert.match(lift[4], down ? /停稳.*南侧登梯.*中央踏板下降约 110 米/ : /拉杆召回.*停稳.*往南登梯.*中央踏板上行约 110 米/, id);
+  assert.match(lift[6], down ? /井口东南侧找拉杆/ : /井口西北侧找拉杆.*停稳再登梯/, id);
+  for (const index of down ? [1, 9] : [2, 10]) assert.match(steps[index][5], /联机雾墙.*入侵结束/, id);
+  assert.equal(steps.at(-1)[3], down ? '抵达「祈祷室」' : '抵达「圣树城大舞台」', id);
 }
 
 export function checkAcademySteps(walk) {
@@ -3872,6 +3940,53 @@ export function checkHaligtreeLift(book) {
   assert(!book.pairs[town]?.[stage], haligtreeLift);
 }
 
+// The two exits lead to different ladders. Keep each gate crossing with the signed climb that follows it.
+// 战场的两个出口各有一座梯子。每组取物路线都要核对门口和梯子的实际高度、方向。
+const promenadeLadders = [
+  {edge: 2, rise: -49.4481, routes: ['walk-1d15334f6330ef', 'walk-bb6b4c456f1e8b']},
+  {edge: 15, rise: 8.2776, routes: [
+    'walk-000d0faa9bff2b', 'walk-1bc79031bc9f16', 'walk-50a3cdbc637d9c', 'walk-53608ac3514962',
+    'walk-6741c7d5917bfc', 'walk-6b9ea67f15e54d', 'walk-7eb768360b46bd', 'walk-d076c684b68e5a',
+    'walk-e3badb173da58d', 'walk-e9a5133d468013', 'walk-fe3305fdd8a134', 'walk-ff598494416d1e',
+  ]},
+];
+
+export function checkPromenadeLadders(pickups) {
+  for (const {rise, routes} of promenadeLadders) {
+    for (const id of routes) {
+      const pickup = pickups.get(id);
+      assert.equal(pickup?.origin, 'grace_haligtree_promenade', id);
+      assert(pickup.returnClimb && pickup.proof.canDepart, id);
+      assert.deepEqual(pickup.proof.parts.map(part => part.floor), ['m15_00_00_00', 'm15_00_00_00'], id);
+      assert.deepEqual(pickup.proof.links, [{kind: 'ladder', forward: true, reverse: true, rise, meters: 0}], id);
+    }
+  }
+}
+
+export function checkPrayerRoomPassages(book) {
+  const stage = 'grace_haligtree_promenade', room = 'grace_elphael_prayer_room';
+  const flag = 'flag:15000850';
+  const {gates, thresholds} = book.restrictions;
+  for (const [from, to, id, length, warning] of [
+    [stage, room, toPrayerRoom, 221, /击败.*罗蕾塔.*北侧.*长梯爬下.*乘升降机下楼后过桥.*雾墙.*入侵结束.*尚未实走/],
+    [room, stage, toPromenade, 220, /击败.*罗蕾塔.*过桥进塔.*乘升降机上楼.*长梯爬到塔顶.*雾墙.*入侵结束.*尚未实走/],
+  ]) {
+    checkGuardedPassage(book, from, to, id, [flag], warning);
+    assert.deepEqual(book.routes[id], [from, to, length, 185], id);
+    assert.equal(thresholds[id], undefined, id);
+  }
+
+  // A return crosses the same door in reverse and requires the same victory.
+  // 取物后从同一道门返回时，路线也须核对罗蕾塔的战斗进度。
+  for (const {edge, routes} of promenadeLadders) {
+    for (const id of routes) {
+      assert(!book.restrictions.oneWay.includes(id), id);
+      assert.deepEqual(gates[id], [flag], id);
+      assert.deepEqual(thresholds[id], [[flag, edge, edge + 1], [flag, edge + 1, edge]], id);
+    }
+  }
+}
+
 // The festival blocks the same doorway independently of the two bosses.
 // 即使已经击败两位首领，祭典开场也会单独封住这道门。
 export function checkRedmanePassages(book) {
@@ -4665,7 +4780,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
 }
 
 export async function checkConnections(candidate, baseline, variants) {
-  const review = surveys[candidate.manifest.programVersion]?.pickups;
+  const survey = surveys[candidate.manifest.programVersion];
+  const review = survey?.pickups;
   const covered = new Set();
   for (const key of Object.keys(candidate.manifest.resources)) {
     if (!key.startsWith('connections/')) continue;
@@ -4703,5 +4819,6 @@ export async function checkConnections(candidate, baseline, variants) {
   }
   checkUniqueKeys([...covered, ...variants], candidate.entries.keys(), 'connection');
   if (review) await verifyPickupProofs(candidate.pickups, baseline.entries, review);
+  survey?.verifyReturns?.(candidate.pickups);
   return covered.size;
 }

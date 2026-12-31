@@ -200,6 +200,26 @@ class LiftTests(unittest.TestCase):
         with patch.dict(gap["ladder"], shadedExit=True), self.assertRaises(ValueError):
             return_climb(self.tile, gap, survey)
 
+    def test_ladder_belongs_to_the_tile_touching_both_stances(self):
+        from scripts.connection_proofs import ladder_tile, return_climb
+
+        tile = "m60_38_49_00"
+        face = ["n60_38_49_00_384900.hkx", 1]
+        trace = dict(receipt=dict(map="m60_38_48_00"), parts=[dict(faces=[face]), dict(faces=[face])])
+        self.assertEqual(ladder_tile(trace, 0), tile)
+        actor = dict(scene="m60_19_24_01", part=tile + "-steps_01", entity=192,
+                     model="steps", registration=[42, 3, 41, 43], up=True)
+        gap = dict(reason="ladder", end=[0, 0, 0], start=[1, 8, 0], ladder=actor)
+        survey = dict(scene="a"*64, model="b"*64, event="c"*64, call=2,
+                      points=[[0, 0, 0], [1, 8, 0], [0, 0, 0], [1, 8, 0]])
+        self.assertEqual(len(return_climb(tile, gap, survey)), 64)
+        for change in (dict(scene="m60_18_24_01"), dict(part="m60_38_48_00-steps_01"), dict(part="steps_01")):
+            with patch.dict(actor, change), self.assertRaises(ValueError):
+                return_climb(tile, gap, survey)
+        trace["parts"][1]["faces"] = [["n60_38_48_00_384800.hkx", 2]]
+        with self.assertRaises(ValueError):
+            ladder_tile(trace, 0)
+
     def test_unlocked(self):
         gap, survey = self.fixture()
         record = survey.review(gap)

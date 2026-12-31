@@ -65,6 +65,34 @@ class CrossingDetour(TestCase):
                 obj[name] = old
 
 
+    def test_adjoining_tile_must_be_signed_and_crossed(self):
+        tile = 'm60_36_54_00.json.gz'
+        original = self.route['sources'][tile]
+        prior = self.route['receipt']['gaps']
+        steps = self.detour['steps']
+
+        def verify(reseal=True):
+            if not reseal:
+                return pickup_detours._verified_sources(self.route, self.row, prior, steps)
+            with patch.object(pickup_detours, '_ADJOINING_CROSSINGS', self.seals()):
+                return pickup_detours._verified_sources(self.route, self.row, prior, steps)
+
+        self.detour['adjoining'] = {}
+        self.assertEqual(verify(), {tile: original})
+        self.detour['adjoining'] = {tile: 'b' * 64}
+        with self.assertRaises(ValueError):
+            verify()
+        for name in ('m61_36_55_00', 'm60_36_55_10', 'm60_36_57_00', 'm60_36_55_00'):
+            self.detour['adjoining'] = {name + '.json.gz': 'b' * 64}
+            with self.subTest(tile=name), self.assertRaises(ValueError):
+                verify()
+        self.detour['parts'][0]['faces'].append(['n60_36_55_00_365500.hkx', 5])
+        self.assertEqual(verify(), {tile: original, 'm60_36_55_00.json.gz': 'b' * 64})
+        with patch.object(pickup_detours, '_ADJOINING_CROSSINGS', self.seals()):
+            self.detour['adjoining']['m60_36_55_00.json.gz'] = 'c' * 64
+            with self.assertRaises(ValueError):
+                verify(reseal=False)
+
     def test_directed_drop_does_not_enable_a_return(self):
         step = self.detour['steps'][0]
         edge = step['transition']
