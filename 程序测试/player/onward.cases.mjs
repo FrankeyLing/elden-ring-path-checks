@@ -7,6 +7,49 @@ const {terrainChoices} = await import(program('player/views/comparison.js'));
 
 const [door, seal] = gateIds();
 
+test('Leave a shared landing toward another grace / 取物后从下层岩台转向另一处赐福', async () => {
+  const version = {snapshotId: 'f'.repeat(64), rulesVersion: 'test'};
+  const position = {layer: 'M10', point: [8, 3]};
+  const high = {id: 'tower', name: '城前', position}, low = {id: 'bank', name: '河岸', position};
+  const graces = [high, low], loads = [];
+  const source = {siteId: 'coin', name: '卢恩', position,
+    access: {level: 'walk', routeId: 'loot', origin: high.id}};
+  const catalog = {itemsAt: () => ['coin'], getBySite: () => ({site: source}), grace: id => graces.find(g => g.id === id)};
+  const directory = {approaches: () => [source]};
+  const guide = {steps: [[0, 0, 0, '起点'], [0, 1, 0, '上层'], [1, 0, 0, '岔口'], [1, 1, 0, '终点']],
+    levels: ['石台'], labels: ['起点', '上层', '岔口', '终点']};
+  async function plan({exit = true, anchor = 'ledge', floor = 'field', x = 2, permitted = true} = {}) {
+    loads.length = 0;
+    const routes = {crossing: [high.id, low.id, 10, 5]};
+    const restrictions = {terrain: {}, gates: {}, oneWay: ['loot'], ...(exit ? {returnVia: {loot: ['crossing']}} : {})};
+    const network = graceNetwork({schema: 1, ...version, routes, restrictions, crater: {},
+      pairs: {tower: {bank: 'crossing'}}}, version, ['tower', 'bank'], null);
+    const edition = {version, routeOrder: ids => [...ids], route: async id => {
+      loads.push(id);
+      return {id, origin: high.id, guide, receipt: {gaps: [{reason: 'native_transfer'}]},
+        parts: [{points: [[0, 5, 0], [1, 5, 0]]}, {points: id === 'loot'
+          ? [[2, 0, 0], [5, 0, 0]] : [[x, 0, 0], [2, 0, 8]]}]};
+    }, connection: async id => {
+      const pickup = id === 'loot';
+      return {routeId: id, canDepart: pickup && permitted,
+        parts: [{floor: 'field', reverse: pickup, anchors: [null, null]},
+          {floor: pickup ? 'field' : floor, reverse: pickup, anchors: [pickup ? 'ledge' : anchor, null]}],
+        links: [{kind: 'native_transfer', forward: true, reverse: false, rise: -5, meters: 0}]};
+    }};
+    return onward({network, edition, graces, catalog, directory}, {item: low}, {fromSite: source.siteId, opened: []});
+  }
+  const route = await plan();
+  assert.equal(route.state, 'march');
+  assert.deepEqual(loads, ['loot', 'crossing']);
+  assert.equal(route.meters, 11);
+  assert.equal(route.legs.at(-1).part.arrival.id, low.id);
+  assert.deepEqual(route.legs.map(leg => leg.part.trace.parts[0].points),
+    [[[5, 0, 0], [2, 0, 0]], [[2, 0, 0], [2, 0, 8]]]);
+  for (const changed of [{anchor: 'other'}, {floor: 'roof'}, {x: 2.001}, {permitted: false}, {exit: false}])
+    assert.equal((await plan(changed)).state, 'interrupted');
+  assert.deepEqual(loads, ['loot']);
+});
+
 // Two short pickup walks meet separate graces. Their only connection is a written crossing.
 // 两段取物路线各自通往一处赐福，两处赐福之间只有一段文字走法。
 function trip({terrain = {}, gates = {}, thresholds, reverse = true, measured = false, fork = false} = {}) {

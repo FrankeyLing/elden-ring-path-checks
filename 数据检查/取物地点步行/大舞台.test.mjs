@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkPromenadeEncounter, loretta} from '../../试装/静态包/大舞台.mjs';
-import {checkPromenadeLosses, correctedPromenade} from './大舞台.mjs';
+import {checkArenaLosses, correctedArena, promenade} from './大舞台.mjs';
 
 const groups = [
   ['6ad46c095831d6', '764f03fdeae3ed', 'b7e33dabfc551b', 'ba6b90b6a54bb7'],
@@ -29,13 +29,13 @@ function sample(returning) {
 test('大舞台的旧版对照只补返程，保留进场挑战和其他路线原有的条件', () => {
   const original = sample(false), current = sample(true);
   current.restrictions.gates.other = ['flag:1'];
-  const {ids, revision} = correctedPromenade(original, current);
+  const {ids, revision} = correctedArena(original, current, promenade);
   assert.equal(ids.length, 13);
   assert.deepEqual(revision, sample(true));
   assert.deepEqual(original, sample(false));
-  assert.throws(() => correctedPromenade(current, current));
+  assert.throws(() => correctedArena(current, current, promenade));
   original.restrictions.thresholds[entry][0][1]++;
-  assert.throws(() => correctedPromenade(original, current));
+  assert.throws(() => correctedArena(original, current, promenade));
 });
 
 test('十三条取物路逐条拒绝漏检、错位、单行和改动挑战入口', () => {
@@ -68,7 +68,7 @@ test('只有原来的二十五处通过同一道门返回舞台才符合修正�
   const before = {roads: () => [{id: 'segment', segment}]};
   const loss = {origins, ends: [stage], count: 25, cut: {road: 'segment'}};
   const change = {removed: [], pairs: 25, losses: [loss]};
-  const check = () => checkPromenadeLosses(before, change, sample(true).restrictions.thresholds, [entry]);
+  const check = () => checkArenaLosses(before, change, sample(true).restrictions.thresholds, [entry], promenade);
   await check();
   segment.last = 16;
   await assert.rejects(check);

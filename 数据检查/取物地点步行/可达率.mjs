@@ -6,8 +6,7 @@ import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
 import {coverage, lostConnections, walkingRates} from './闭包.mjs';
 import {divinity} from '../../试装/静态包/神之门.mjs';
-import {loretta} from '../../试装/静态包/大舞台.mjs';
-import {inspectPromenade} from './大舞台.mjs';
+import {blade, inspectArena, promenade} from './大舞台.mjs';
 import {checkpoint, garden, inspectDoor} from './检查站铁门.mjs';
 import {inspectPassages} from './战场与客房.mjs';
 import {checkApproachChanges} from './接续岔路.mjs';
@@ -30,13 +29,16 @@ const catalog = await edition.registry('catalog');
 const book = await edition.registry('grace-walks');
 const known = new Set(Object.values(book.restrictions.gates).flat());
 for (const key of fulfilled) assert(known.has(key), 'Unknown gate: ' + key);
-const correctionFlag = previous && [
+const selector = previous && [
   ['1.0.0-alpha.41', '1.0.0-alpha.42', checkpoint],
   ['1.0.0-alpha.49', '1.0.0-alpha.50', garden],
   ['1.0.0-alpha.97', '1.0.0-alpha.98', divinity],
-  ['1.0.0-alpha.98', '1.0.0-alpha.99', loretta],
+  ['1.0.0-alpha.98', '1.0.0-alpha.99', promenade],
+  ['1.0.0-alpha.99', '1.0.0-alpha.100', blade],
 ].find(([a, b]) => previous.version.programVersion === a && edition.version.programVersion === b)?.[2];
-const closedArena = [divinity, loretta].includes(correctionFlag) && !fulfilled.has(correctionFlag);
+const arena = selector?.gate ? selector : undefined;
+const correctionFlag = arena?.gate ?? selector;
+const closedArena = (arena || correctionFlag === divinity) && !fulfilled.has(correctionFlag);
 if (previous && !closedArena && hasMixedRoutes(edition.version.programVersion, 62)) {
   await checkApproachChanges(previous, edition, world, fulfilled);
 }
@@ -149,13 +151,13 @@ async function inspect(layer) {
       const {sameRule, ...controls} = await inspectPassages(previous, edition, net, graph, fulfilled, book, places, world);
       comparison = sameRule;
       correction = controls;
-    } else if (layer === 'M00' && correctionFlag === loretta && closedArena) {
-      const {sameRule, ...controls} = await inspectPromenade({
+    } else if (layer === 'M00' && arena && closedArena) {
+      const {sameRule, ...controls} = await inspectArena({
         previous, edition, net, graph, fulfilled, book, places, world,
-      });
+      }, arena);
       comparison = sameRule;
       correction = controls;
-    } else if (layer === 'M10' && correctionFlag && correctionFlag !== loretta && !fulfilled.has(correctionFlag)) {
+    } else if (layer === 'M10' && correctionFlag && !arena && !fulfilled.has(correctionFlag)) {
       const {sameRule, ...controls} = await inspectDoor({
         previous, edition, net, graph, fulfilled, book, places, world, flag: correctionFlag,
       });

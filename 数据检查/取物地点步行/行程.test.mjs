@@ -25,9 +25,9 @@ function fixture() {
   return roads.map(road => ({...road, risk: 0}));
 }
 
-function verify(roads) {
+function verify(roads, registry = book) {
   const net = {endpoints: () => [...graces, ...sites.keys()].values(), roads: () => roads.values()};
-  return checkRoads(net, graces, sites, book);
+  return checkRoads(net, graces, sites, registry);
 }
 
 test('同一扇门的两个方向各有距离，任一方向漏检都会被发现', () => {
@@ -78,4 +78,18 @@ test('岔口须同层，单向落差不计步行米数，也不能反向攀回',
     segment: {...drop.segment, first: 2, last: 1}}], 0), assert.AssertionError);
   drop.segment.routeId = 'other';
   await assert.rejects(run(edges, 3), /edge/);
+});
+
+test('取物路线只能沿登记出口顺坡走到指定赐福', () => {
+  const segment = {routeId: 'bridge', origin: 'east', first: 4, last: 7, exit: 'west'};
+  const road = {id: 'bridge/4/7', cost: 5, risk: 0, conditions: ['door'], from: 'turn-east', to: 'west', segment};
+  const outlets = {...book, restrictions: {...book.restrictions, returnVia: {'walk-east': ['bridge']}}};
+  const inspect = patch => verify([...fixture(), {...road, ...patch}], outlets);
+  assert.equal(inspect({}).counts.closed, 3);
+  assert.throws(() => verify([...fixture(), road]), /bridge/);
+  for (const patch of [{first: 0}, {first: 9}, {exit: 'east'}, {exit: undefined}])
+    assert.throws(() => inspect({segment: {...segment, ...patch}}), /bridge/);
+  assert.throws(() => inspect({to: 'east', segment: {...segment, exit: 'east'}}), /bridge/);
+  assert.throws(() => inspect({conditions: []}), /bridge/);
+  assert.throws(() => inspect({from: 'turn-west'}), /turn-west/);
 });

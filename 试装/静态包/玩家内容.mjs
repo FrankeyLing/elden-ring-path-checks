@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -12,6 +13,7 @@ import {checkTerrain} from './地形轮廓.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange} from './取物步行.mjs';
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
+import {checkMalikethEncounter} from './黑剑.mjs';
 import {checkCharoReturns, checkDetour} from './低处绕行.mjs';
 import {checkGroundTrace} from './共用山坡.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
@@ -1415,7 +1417,22 @@ const moorthSurvey = {
   },
 };
 
+const ellacSurvey = {
+  ...moorthSurvey, tool: '1.0.0-alpha.98', elevations: 2987,
+  edges: 102, directions: 219, approaches: 293, joins: 112, turns: 73,
+  fragments: moorthSurvey.fragments.filter(([id]) => !['walk-7b91f3a70a3232', 'walk-106fd14292b1a9'].includes(id)),
+  references: '6e015705faad28a5175f8398af7f3fa0f16e363b9b78ba37b926d51ac45a8e23',
+  complete: 'df43a1d4039bd313f26f9c9b7ff216efe12de71cc26c4ab9f4a66718f10daa32',
+  restrictions: 'aebdcc0b4bfcf63518465ea213025ddaf3e2ec3c654511d3402e3a1ca0711dc1',
+  notices: [181, '8791af5d6cbbe6990ddbe185c6b130975239d4838d05687c572b803396256e41'],
+  verify(book) {
+    moorthSurvey.verify({...book, restrictions: checkEllacOutlet(book)});
+    checkShadedDirection(book);
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.100': ellacSurvey,
   '1.0.0-alpha.99': moorthSurvey,
   '1.0.0-alpha.98': bowerSurvey,
   '1.0.0-alpha.97': wyndhamSurvey,
@@ -2028,7 +2045,67 @@ const moorthStations = [
   [12687.2438, 384.6295, 11148.9143], [12689.3, 385.2705, 11153], [12689.3, 386.47719, 11160.25],
   [12689.3, 386.94046, 11163.45], [12689.3, 388.91744, 11176], [12685.1246, 390.7974, 11182.3806],
 ];
+// The lower bank shares junctions with pickup paths. No junction can reverse the initial drop.
+// 取物路线在下层河岸与前往洞窟的路线交汇。任何岔口都不能逆向跳回上层。
+const ellac = 'grace-9383645e57b2ff';
+const ellacStart = 'grace_castle_front', ellacEnd = 'grace_gravesite_plain_main_ellac_river_cave';
+
+export function checkEllacOutlet({routes, pairs, notices, waypoints, restrictions}) {
+  assert.deepEqual(routes[ellac], [ellacStart, ellacEnd, 1174, 137]);
+  assert.equal(pairs[ellacStart]?.[ellacEnd], ellac);
+  assert.equal(pairs[ellacEnd]?.[ellacStart], undefined);
+  for (const list of [waypoints.edges, waypoints.directions])
+    assert(!list.some(([a, b]) => a === ellacStart && b === ellacEnd || a === ellacEnd && b === ellacStart));
+  assert.match(notices[ellac], /跳下约 11 米.*无法原路跳回.*八次跳跃.*尚未实走/);
+  for (const group of ['returns', 'gates', 'terrain', 'thresholds']) assert(!restrictions[group]?.[ellac]);
+  const remaining = {...restrictions.returnVia}, ids = [];
+  for (const [id, paths] of Object.entries(remaining)) {
+    if (!paths.includes(ellac)) continue;
+    assert.deepEqual(paths, [ellac], id);
+    assert(restrictions.oneWay.includes(id), id);
+    ids.push(id);
+    delete remaining[id];
+  }
+  assert.equal(ids.length, 82);
+  assert.equal(createHash('sha256').update(JSON.stringify(ids.sort())).digest('hex'),
+    '2baa4e075a9a717c5895b12dad6fd74bc9f9b6296542f04310c680909f396a13', ellac);
+  return {...restrictions, returnVia: remaining};
+}
+
+export function checkEllacSteps(walk) {
+  const {id, guide, receipt, parts} = walk;
+  assert.equal(id, ellac);
+  const steps = checkTransferSteps(walk, 1174, 51, [22, 38, 40, 42, 44]);
+  assert.equal(guide.relief, 137);
+  assert.deepEqual(parts[0].points.at(-1), [12479.1455, 220.6565, 11120.3723]);
+  assert.deepEqual(parts[1].points[0], [12481.302, 209.6599, 11120.283]);
+  assert.match(steps[0][6], /无法原路跳回/);
+  for (const [i, step] of steps.entries()) assert.match(step[4], movements.get(ellac).steps[i][2]);
+  assert.deepEqual(receipt.gaps.slice(1).map(g => g.footholds), [
+    [[12317.4296, 173.8081, 11160.578], [12315.7189, 174.3614, 11163.3036]],
+    [[12308.985, 177.4614, 11155.6]],
+    [[12304.4723, 178.3219, 11145.597], [12299.8683, 176.8413, 11145.357], [12294.212, 173.9816, 11144.475]],
+    [[12294.8394, 172.0309, 11143.2772], [12291.5141, 169.874, 11142.1833]],
+  ]);
+  assert.equal(guide.steps.at(-1)[3], '抵达「艾拉克河洞窟」');
+}
+
+const shadedReturn = 'grace-e1230084145947';
 const movements = new Map([
+  [shadedReturn, {
+    floor: 'm60', continuousRelief: true, singleLanding: true, verifyGuide: checkShadedSteps,
+    steps: [
+      ['stone_steps', [35959, -46464, -17012], /东南.*4 米.*低约 4\.6 米.*岩面/],
+      ['stone_steps', [-8605, 12198, -12798], /西南.*1\.5 米.*高约 1\.2 米.*石坎/],
+    ],
+  }],
+  [ellac, {floor: 'm61', continuousRelief: true, verifyGuide: checkEllacSteps, steps: [
+    ['native_transfer', [21565, -109966, -893], /岩沿面向东.*11 米.*退两米助跑.*东跳出约 2 米/],
+    ['stone_steps', [-30601, 18442, 10746], /毒花.*西南.*助跑.*2\.1 米.*西北.*3\.2 米/],
+    ['stone_steps', [-4972, 9831, -12340], /南方.*助跑.*1\.3 米.*高约 1\.0 米/],
+    ['stone_steps', [-114847, -51922, -34680], /西南.*助跑.*2\.6 米.*向西.*4\.6 米.*向西.*5\.7 米/],
+    ['stone_steps', [-29019, -41402, -21757], /南方.*助跑.*1\.2 米.*向西.*3\.5 米/],
+  ]}],
   [moorthNorth, {
     floor: 'm61', continuousRelief: true, verifyGuide: checkMoorthSteps,
     steps: [['stone_steps', [-21192, 61679, 334663], /南口.*东北.*5 米.*东侧向北走约 7 米.*向北跳约 3\.2 米/]],
@@ -3265,6 +3342,47 @@ export function checkCliffroadSteps(walk) {
   assert.equal(guide.steps.at(-1)[3], '抵达「墓地平原」', id);
 }
 
+// The wall drop is one-way. Keep both measured ends on the written inbound approach.
+// 城墙缺口只允许向外跳落。入城方向沿用两端实线和中间的文字提示。
+export function checkShadedDirection({routes, pairs, notices, waypoints}) {
+  const wall = 'grace_altus_plateau_main_shaded_castle_ramparts';
+  const hill = 'grace_altus_plateau_main_erdtree_gazing_hill';
+  assert.deepEqual(routes[shadedReturn], [wall, hill, 989, 43]);
+  assert.equal(pairs[wall]?.[hill], shadedReturn);
+  assert.equal(pairs[hill]?.[wall], undefined);
+  assert.match(notices[shadedReturn], /下马.*毒沼.*中毒.*召唤战.*原世界.*原路跳回.*尚未实走/);
+  assert(!waypoints.directions.some(([a, b]) => a === wall && b === hill));
+  const incoming = waypoints.directions.filter(([a, b]) => a === hill && b === wall);
+  assert.equal(incoming.length, 1);
+  const [, , , , {before, after}] = incoming[0];
+  assert.equal(before.routeId, 'walk-1f5d0300827a22');
+  assert.equal(after.routeId, 'walk-309d00ecf60f7b');
+}
+
+export function checkShadedSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, shadedReturn);
+  const steps = checkTransferSteps(walk, 989, 43, [2, 11]);
+  assert.equal(guide.relief, 43, id);
+  assert.deepEqual(guide.steps.map(row => row.slice(0, 2)), [
+    [0, 0], [0, 5], [0, 11], [1, 0], [1, 17], [1, 27], [1, 33], [1, 38], [1, 44],
+    [1, 54], [1, 63], [1, 70], [2, 0], [2, 13], [2, 16], [2, 22], [2, 31],
+    [2, 40], [2, 53], [2, 61], [2, 75], [2, 85], [2, 93], [2, 100], [2, 102],
+    [2, 126], [2, 141], [2, 150], [2, 158], [2, 166], [2, 180], [2, 183], [2, 190],
+    [2, 197], [2, 206], [2, 212], [2, 226], [2, 237], [2, 247], [2, 256],
+    [2, 258], [2, 265], [2, 267],
+  ], id);
+  for (const [i, row] of steps.entries()) {
+    assert.equal(receipt.gaps[i].reason, 'stone_steps', id);
+    assert.deepEqual(receipt.gaps[i].footholds, [parts[i + 1].points[0]], id);
+    assert.match(row[4], movements.get(id).steps[i][2], id);
+  }
+  assert.match(guide.steps[1][5], /下马/, id);
+  assert.match(guide.steps[3][4], /毒沼.*中毒/, id);
+  assert.match(guide.steps[17][5], /召唤战.*原世界/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「近黄金树的山丘」', id);
+}
+
 export function checkCeruleanSteps(walk) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(id, ceruleanWest);
@@ -4224,6 +4342,10 @@ export function checkShadowPassages({pairs, restrictions, waypoints}) {
       /东南跳.*坑底/, /只能逐层向下跳/],
   ];
   for (const [from, to, cue, requirement] of directions) {
+    if (from === ellacStart && to === ellacEnd && pairs[from]?.[to] === ellac) {
+      assert(!waypoints.directions.some(([a, b]) => a === from && b === to));
+      continue;
+    }
     const row = waypoints.directions.find(([a, b]) => a === from && b === to);
     assert(row?.[4]?.before && row[4].after, to);
     assert.match(row[2], cue, to);
@@ -4988,6 +5110,7 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
     if (hasMixedRoutes(edition.version.programVersion, 59)) checkAltusEncounters(book);
     if (hasMixedRoutes(edition.version.programVersion, 98)) checkDivinityEncounter(book);
     if (hasMixedRoutes(edition.version.programVersion, 99)) checkPromenadeEncounter(book);
+    if (hasMixedRoutes(edition.version.programVersion, 100)) checkMalikethEncounter(book);
     if (hasMixedRoutes(edition.version.programVersion, 76)) checkDivineBridgePassages(book);
   }
   if (survey?.notices) expected.notices = await checkNotices(walks.notices, expected.notices, passages, survey.notices);
@@ -5272,6 +5395,13 @@ export async function checkConnections(candidate, baseline, variants) {
           floor: approval.floors?.[index] ?? (/^m6[01](?:_|$)/.test(tile) ? tile.slice(0, 3) : tile),
           reverse: false, anchors: Array(count).fill(null),
         }));
+        if (id === ellac) {
+          const anchors = proof.parts[1].anchors;
+          assert.equal(anchors.length, parts[1].anchors.length);
+          assert.equal(await digest(Buffer.from(JSON.stringify(anchors))),
+            '593306f6545d98d3aaf7ef60f986048a8340d5a35b5b7022c3c0cf7a6aad9675', id);
+          parts[1].anchors = anchors;
+        }
         assert.deepEqual(proof, {routeId: id, digest: approval.sha256, canDepart: false, parts, links: approval.links}, id);
       } else {
         assert(Object.hasOwn(old, id), id);

@@ -40,6 +40,19 @@ export function checkRoads(net, graces, sites, book, world) {
     else if (world === 'crater') passages.set(alternate[0], [from, to, alternate[1]]);
   }
 
+  // Only a registered detour may use the downhill suffix of a grace passage.
+  // 取物后只能沿已登记的岔路接入赐福通道的下坡段。
+  const outlets = new Map();
+  for (const [id, via] of Object.entries(book.restrictions.returnVia ?? {})) {
+    if (!walks.has(id)) continue;
+    for (const key of via) {
+      const passage = passages.get(key);
+      if (!passage) continue;
+      assert.equal(passage[0], walks.get(id), key);
+      outlets.set(key, passage);
+    }
+  }
+
   // An internal node cannot join two different graces, even at the same coordinates.
   // 同一岔口只能属于一个出发赐福，坐标一致的其他赐福必须经过登记通道。
   const owners = new Map(), roads = new Map();
@@ -58,11 +71,18 @@ export function checkRoads(net, graces, sites, book, world) {
     if (conditions.length) closed++;
     if (segment) {
       const {routeId, origin, first, last} = segment;
-      assert.equal(walks.get(routeId), origin, id);
+      const outlet = outlets.get(routeId);
+      if (outlet) {
+        assert.equal(origin, outlet[0], id);
+        assert(first > 0 && first < last && !graces.has(from), id);
+        if (graces.has(to)) assert.equal(to, outlet[1], id);
+      } else assert.equal(walks.get(routeId), origin, id);
+      const terminal = outlet && to === outlet[1];
+      assert.equal(segment.exit, terminal ? to : undefined, id);
       assert([first, last].every(i => Number.isInteger(i) && i >= 0) && first !== last, id);
       assert.deepEqual(conditions, expectedGates(routeId, first, last), id);
       bind(from, origin);
-      bind(to, origin);
+      if (!terminal) bind(to, origin);
     } else if (graces.has(from) && graces.has(to)) {
       const key = reverseOf ?? id;
       assert(passages.has(key), id);
@@ -151,7 +171,10 @@ export function replay(edition, roads, sites, fulfilled = new Set()) {
         const track = await pickup(routeId, origin);
         equalMeters(edge.cost, measure(track, first, last), id);
         join(edge.from, origin, track, first);
-        join(edge.to, origin, track, last);
+        if (segment.exit) {
+          assert.equal(last, track.stops.length - 1, id);
+          assert.equal(edge.to, segment.exit, id);
+        } else join(edge.to, origin, track, last);
         if (first > last) reversed++;
       } else if (sites.has(edge.from) || sites.has(edge.to)) {
         const leave = sites.has(edge.from);

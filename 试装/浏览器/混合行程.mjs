@@ -173,6 +173,8 @@ function overviewTrips(version) {
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
+    if (hasMixedRoutes(version, 100) && trip.to === dense[1].to)
+      return {...trip, outward: [21, 2], drawing: {spans: 88, points: 2978, rows: [3, 17]}};
     if (hasMixedRoutes(version, 99) && trip.to === dense[1].to)
       return {...trip, outward: [21, 2], drawing: {spans: 97, points: 3014, rows: [3, 17]}};
     // Bonny Gaol now connects directly to the village. Only three written legs remain.
@@ -683,9 +685,12 @@ export async function checkOverviews(open, url, version, webDigest) {
             assert.equal(await lift.getAttribute('data-to'), 'grace_scadu_altus_highroad_cross');
             assert.equal(await block.locator('.passage-condition').filter({hasText: /正门已打开.*升降机已启用/}).count(), 1);
             if (hasMixedRoutes(version, 99)) {
-              // Check the whole detour, including the entrance and exit of Rivermouth Cave.
-              // 核对整段绕行，尤其是进出河尾洞窟的方向。
-              const corridor = ['grace_scadu_altus_highroad_cross', 'grace_scadu_altus_moorth_ruins',
+              // Check every changed leg. The bearings on either side keep their indices.
+              // 核对进出恩希斯城和沿岩坡下行的每段走法。两侧的文字路标沿用原编号。
+              const corridor = hasMixedRoutes(version, 100) ?
+                ['grace_scadu_altus_highroad_cross', 'grace_ensis_moongazing_grounds', 'grace_castle_lord_chamber',
+                  'grace_castle_ensis_checkpoint', 'grace_castle_front', 'grace_gravesite_plain_main_ellac_river_cave'] :
+                ['grace_scadu_altus_highroad_cross', 'grace_scadu_altus_moorth_ruins',
                 'grace_rauh_ancient_ruins_base', 'grace_land_of_the_tower_rauh_base_temple_town_ruins',
                 'grace_shadow_realm_rivermouth_cave', 'grace_gravesite_plain_main_ellac_river_cave'];
               for (const [offset, from] of corridor.slice(0, -1).entries()) {

@@ -18,7 +18,46 @@ import {
   checkCliffroadDirection,
   checkRivermouthDirection,
   checkMoorthDirections, checkMoorthSteps,
+  checkShadedDirection,
 } from './玩家内容.mjs';
+
+test('Keep both Shaded Castle jumps directed / 日荫城出城的两处跳跃必须保留方向与落点', () => {
+  const id = 'grace-e1230084145947';
+  const jumps = [
+    [[10135.0702, 722.2507, 13885.4972], [10138.6661, 717.6043, 13883.796], -4.6464, '朝东南跳约 4 米，落到低约 4.6 米的岩面上。'],
+    [[10049.9315, 725.6778, 13815.2648], [10049.071, 726.8976, 13813.985], 1.2198, '向西南跳约 1.5 米，落在高约 1.2 米的石坎上。'],
+  ];
+  for (const [i, [a, b, rise, detail]] of jumps.entries()) {
+    const link = {kind: 'stone_steps', forward: true, reverse: false, rise, meters: 0};
+    checkPassageStep(id, i, link, detail, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, detail, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, detail, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, detail, a, [b[0] + .2, b[1], b[2]]));
+    assert.throws(() => checkPassageStep(id, i, link, jumps[(i + 1) % jumps.length][3], a, b));
+  }
+});
+
+test('Preserve poison and encounter warnings on the Shaded Castle return / 日荫城返程须提示中毒和召唤战', () => {
+  const wall = 'grace_altus_plateau_main_shaded_castle_ramparts';
+  const hill = 'grace_altus_plateau_main_erdtree_gazing_hill';
+  const id = 'grace-e1230084145947';
+  const trails = {before: {routeId: 'walk-1f5d0300827a22'}, after: {routeId: 'walk-309d00ecf60f7b'}};
+  const book = {
+    routes: {[id]: [wall, hill, 989, 43]}, pairs: {[wall]: {[hill]: id}, [hill]: {}},
+    notices: {[id]: '下马通过毒沼会累积中毒量。召唤战结束回到原世界。无法原路跳回。尚未实走。'},
+    waypoints: {directions: [[hill, wall, '入城', [], trails]]},
+  };
+  checkShadedDirection(book);
+  for (const change of [
+    b => b.pairs[hill][wall] = id, b => b.routes[id][2]++, b => b.waypoints.directions.pop(),
+    b => b.waypoints.directions.push([wall, hill]), b => b.waypoints.directions[0][4].after.routeId = 'unbound',
+    b => b.notices[id] = b.notices[id].replace('召唤战', ''), b => b.notices[id] = b.notices[id].replace('中毒', ''),
+  ]) {
+    const copy = structuredClone(book);
+    change(copy);
+    assert.throws(() => checkShadedDirection(copy));
+  }
+});
 
 test('Keep Moorth tunnel directions separate / 穆斯大道隧道往返分别核对', () => {
   const south = 'grace_scadu_altus_main_moorth_highway_south', ruins = 'grace_scadu_altus_moorth_ruins';
