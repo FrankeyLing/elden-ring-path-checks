@@ -100,3 +100,83 @@ async function reviewGroup(edition, restrictions, {group, bindings, routes}) {
   }
   assert.equal(await hash(keys.map(key => proofs.get(key))), group.proofs, 'local pickup traces');
 }
+
+// The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
+// 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
+export async function reviewApproaches(edition, catalog) {
+  const {restrictions: rules} = await edition.registry('grace-walks');
+  const bindings = new Map(), spots = new Set(), indices = [];
+  const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
+    const {siteId, claimId, position, access} = site;
+    if (access.approach === undefined) return site;
+    const {level, approach, landing, routeId, origin, meters, ...rest} = access;
+    assert(level === 'local' && approach === 'unverified' && landing && !bindings.has(routeId), siteId);
+    assert(!rules.oneWay.includes(routeId) && !Object.hasOwn(rules.returnVia, routeId) && !Object.hasOwn(rules.returns, routeId) &&
+      !rules.gates[routeId] && !rules.terrain[routeId] && !rules.thresholds[routeId], routeId);
+    bindings.set(routeId, [source.sourceId, siteId, claimId, site.sameSpot, position.layer, position.point, origin, meters, landing]);
+    spots.add(site.sameSpot ?? siteId);
+    return {...site, access: {...rest, level: 'recorded', routeId, origin, meters}};
+  })}));
+  assert.equal(bindings.size, 1626);
+  assert.equal(spots.size, 1525);
+  const scopes = new Map(), floorKeys = new Set();
+  for (const origin of Object.keys(rules.sharedPaths).sort()) {
+    const {keys, paths, floors} = rules.sharedPaths[origin];
+    if (floors === undefined) continue;
+    let end = 0;
+    for (const [start, count, landing] of floors) {
+      assert(start === end && Number.isSafeInteger(count) && count >= 2 && start + count <= keys.length, origin);
+      end += count;
+      const scope = {stops: new Set()};
+      assert(!floorKeys.has(landing), landing);
+      floorKeys.add(landing);
+      for (let i = start; i < end; i++) {
+        const id = keys[i], binding = bindings.get(id);
+        assert(binding && binding[6] === origin && binding[8] === landing && !scopes.has(id), id);
+        assert(paths[i].every((n, j) => Number.isSafeInteger(n) && n !== i && start <= n && n < end &&
+          (!j || n > paths[i][j - 1])), id);
+        scopes.set(id, scope);
+      }
+    }
+    assert.equal(end, keys.length, origin);
+    assert.equal(paths.length, end, origin);
+    indices.push([origin, keys, paths, floors]);
+  }
+  assert.equal(scopes.size, bindings.size);
+  assert.equal(floorKeys.size, 264);
+  assert.equal(indices.length, 113);
+  const traces = new Map();
+  const ids = [...bindings.keys()].sort();
+  for await (const id of edition.routeOrder(ids)) {
+    const binding = bindings.get(id), scope = scopes.get(id);
+    const origin = binding[6];
+    const track = await readTrack(edition, id, origin);
+    const {trace, evidence, stops} = track;
+    const floor = evidence.parts.at(-1), gaps = trace.receipt.gaps;
+    assert.equal(trace.origin, origin, id);
+    assert(!trace.receipt.approachOnly && !trace.outlet && !trace.receipt.walls && evidence.canDepart, id);
+    assert(gaps.length && gaps.length === evidence.links.length && evidence.links.every((link, i) =>
+      link.forward && link.kind === gaps[i].reason && ['native_transfer', 'stone_steps'].includes(link.kind)), id);
+    assert(floor.reverse && floor.anchors[0] === binding[8] && floor.anchors.at(-1), id);
+    const first = stops.findIndex(stop => stop.part === evidence.parts.length - 1), last = stops.length - 1;
+    assert(first > 0 && first < last, id);
+    const start = [binding[4], floor.floor, stops[first].position];
+    scope.start ??= start;
+    assert.deepEqual(start, scope.start, id);
+    const stance = JSON.stringify(stops[last].position);
+    assert(!scope.stops.has(stance), id);
+    scope.stops.add(stance);
+    for (const [a, b] of [[first, last], [last, first]]) {
+      const span = pickupSpan(track, a, b);
+      assert.equal(span.links.length, 0, id);
+      assert.equal(span.parts.length, 1, id);
+      assert.deepEqual(span.parts[0].points[0], stops[a].position, id);
+      assert.deepEqual(span.parts[0].points.at(-1), stops[b].position, id);
+    }
+    traces.set(id, [id, binding, evidence.digest, evidence.parts, evidence.links]);
+  }
+  assert.equal(traces.size, bindings.size);
+  assert.equal(await hash([indices, ids.map(key => traces.get(key))]),
+    '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5', 'verified local floors');
+  return {...catalog, sources};
+}

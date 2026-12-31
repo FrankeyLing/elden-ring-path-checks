@@ -137,6 +137,27 @@ test('entrance confirmations describe the actual obstacle / 逐处提示开门�
   }
 });
 
+test('confirmation keeps the original condition / 确认和撤销都保留通行条件原文', () => {
+  for (const [id, hint] of [
+    ['flag:2051458560', /大教堂.*正门.*赐福/],
+    ['flag:124', /教区.*排空/],
+    ['flag:330', /烧毁封印树/],
+    ['flag:22000800', /击败融泥骑士/],
+    ['flag:12020850', /战场封锁.*仿身泪滴/],
+    ['flag:1044368540', /宝物室门.*战场/],
+  ]) {
+    const [gate] = gateStatus([id], new Set());
+    assert.match(gate.label, hint);
+    const pending = passagePrompt(gate), accepted = passagePrompt({...gate, open: true});
+    assert.equal(pending.text, '请核对本周目进度 · ' + gate.label);
+    assert.equal(accepted.text, '本周目已确认 · ' + gate.label);
+    assert.equal(pending.reminder, pending.text);
+    assert.equal(accepted.reminder, pending.text);
+    assert.equal(pending.action, '确认已满足条件');
+    assert.equal(accepted.action, '撤销确认');
+  }
+});
+
 test('a descent warning follows its leg through confirmation / 跳落风险在确认前后都跟随对应路段', () => {
   const id = 'session:solo-play';
   const path = [{id: 'before'}, {id: 'down', conditions: [id]}];

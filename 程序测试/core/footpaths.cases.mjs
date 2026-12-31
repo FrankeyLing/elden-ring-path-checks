@@ -418,3 +418,51 @@ test('a shared one-way portal grants walks only beyond its landing', async () =>
   delete book.restrictions.sharedPaths;
   await assert.rejects(openFootpaths(edition, 'M00'), /invalid local outlet/);
 });
+
+test('a verified floor cannot borrow a grace approach or an adjacent pack / 独立步道不借用赐福来路和同包支路', async () => {
+  const {place, book, routes, edition} = sample();
+  const {sources, graces} = await edition.registry('catalog');
+  const sites = sources[0].sites, landing = 'a'.repeat(24);
+  const keys = ['left', 'right'].map((name, i) => {
+    place(name, 'tower', [[0, 0, 0], [4, 0, 0]]);
+    const {access} = sites.at(-1);
+    Object.assign(access, {level: 'local', landing, approach: 'unverified'});
+    const {trace, evidence} = routes.get(access.routeId);
+    const kind = i ? 'native_transfer' : 'stone_steps';
+    trace.origin = 'tower';
+    trace.receipt = {gaps: [{reason: kind}]};
+    trace.parts.push({points: [[5, 1, 0], [6 + i, 1, 0]]});
+    evidence.parts.push({floor: 'ledge', anchors: [landing, name], reverse: true});
+    evidence.links.push({kind, forward: true, reverse: true, meters: 0, rise: 1});
+    return access.routeId;
+  });
+  const group = {keys, paths: [[], []], floors: [[0, 2, landing]]};
+  book.restrictions.sharedPaths = {tower: group};
+  const net = await openFootpaths(edition, 'M00');
+  assert.equal(net.walk('left', 'right', none).meters, 3);
+  assert.equal(net.walk('right', 'left', none).meters, 3);
+  assert.equal(net.walk('tower', 'left', none).state, 'blocked');
+  assert.equal(net.walk('right', 'tower', none).state, 'blocked');
+  const {trace, evidence} = routes.get(keys[0]);
+  for (const [item, key, value] of [
+    [evidence, 'canDepart', false], [evidence.parts.at(-1), 'reverse', false],
+    [evidence.links[0], 'kind', 'portal'], [trace.receipt.gaps[0], 'reason', 'ladder'],
+    [sites[0].access, 'landing', 'b'.repeat(24)], [group, 'floors', []], [group.floors[0], 1, 1],
+    [sites[0], 'access', {level: 'walk', meters: 30, routeId: keys[0], origin: 'tower'}],
+  ]) {
+    const prior = item[key];
+    item[key] = value;
+    await assert.rejects(openFootpaths(edition, 'M00'));
+    item[key] = prior;
+  }
+  place('well', 'tower', [[0, 0, 0], [4, 0, 0]]);
+  const network = graceNetwork(book, version, graces.map(g => g.id), null);
+  const view = {...edition, route(id, origin, signal, siblings) {
+    siblings.push({trace, proof: evidence});
+    return routes.get(id).trace;
+  }};
+  const chosen = await selectedFootpaths(view, network, {
+    layer: 'M00', graces, sites: [sites.at(-1)], nearby: new Set(['route-well']),
+  });
+  assert(!chosen.tracks.has(keys[0]));
+});

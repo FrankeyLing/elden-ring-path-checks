@@ -245,7 +245,32 @@ async function ledgeReturns() {
   assert.equal(obstruction.detour, undefined);
 }
 
+
+// A reversible jump in the source guide does not authorize a distance comparison through the grace.
+// 即使原攻略的跨步记为可逆，也不能借未经核实的前段估算绕回赐福的路程。
+async function localFloor() {
+  const siteId = 'site-cc139d84476239f5c440', other = 'site-9ef798d19f4a28b67867';
+  const start = pickups.get(siteId), end = pickups.get(other);
+  if (start?.approach !== 'unverified') return;
+  assert.equal(end.approach, 'unverified');
+  assert.equal(start.landing, end.landing);
+  const itemId = catalog.itemsAt(other)[0];
+  const {target} = catalog.getBySite(itemId, other);
+  const result = await connections(edition)({siteId, only: target});
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.obstruction, undefined);
+  const [row] = result.rows;
+  assert.equal(row.siteId, other);
+  assert.equal(row.saved, undefined);
+  assert(row.parts.length >= 2);
+  for (const part of row.parts) {
+    const track = await readTrack(edition, part.routeId, start.origin);
+    assert.equal(part.part, track.trace.parts.length - 1);
+  }
+}
+
 await inventory();
+await localFloor();
 await ledgeReturns();
 await stages();
 await village();

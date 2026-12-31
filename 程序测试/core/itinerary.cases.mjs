@@ -183,3 +183,26 @@ test('an original portal guide survives sharing but cannot be replayed as a grac
   assert.equal(payload.refs[0].routeId, 'cellar');
   assert.throws(() => restoreShare(JSON.stringify({...payload, mode: 'walk'}), lookup, () => null), /waygate/);
 });
+
+test('an unknown approach stays in the guide and share preview / 前段未核实的路线只供查看攻略和分享预览', async () => {
+  const {openShare} = await import(program('player/platform/sharing.js'));
+  const local = {...places, getBySite(...args) {
+    const row = places.getBySite(...args);
+    const access = {...row.site.access, level: 'local', landing: 'f'.repeat(24), approach: 'unverified'};
+    return {...row, site: {...row.site, access}};
+  }};
+  const choice = planPickup(query, edition, local, graph, {facts, budget: 500});
+  assert.equal(choice.answers.walk.state, 'incomplete');
+  assert.equal(choice.answers.walk.reason, 'missing-approach');
+  const guide = planPickup({...query, origin: null}, edition, local, graph, {facts, budget: 500});
+  assert.equal(guide.answers.local.reachable, null);
+  assert.equal(guide.answers.local.claimable, null);
+  const lookup = journeyCatalog(edition, local, graph);
+  const text = encodeShare(guide, 'local', lookup);
+  const restored = openShare(text, lookup, graph, facts);
+  assert.equal(restored.state, 'preview');
+  assert.equal(restored.assessment.reachable, null);
+  assert(restored.assessment.reasons.some(reason => reason.includes('尚未核实')));
+  const payload = {...JSON.parse(text), mode: 'walk'};
+  assert.throws(() => restoreShare(JSON.stringify(payload), lookup, () => null), /missing-approach/);
+});

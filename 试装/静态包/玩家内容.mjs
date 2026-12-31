@@ -4,7 +4,7 @@ import {
   checkPickupOutlets, checkOutletAnchors, checkWheelLanding, checkWheelPickups, checkWheelReturns,
   checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
-import {reviewLandings} from './中层步行.mjs';
+import {reviewApproaches, reviewLandings} from './中层步行.mjs';
 import {checkTurnReturns, checkTurnPickups} from './分支接续.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
@@ -1649,23 +1649,29 @@ const rootsSurvey = {
   },
 };
 
-const surveys = {
-  '1.0.0-alpha.116': {
-    ...rootsSurvey, tool: '1.0.0-alpha.114', elevations: 2996,
-    directions: 212, approaches: 279, joins: 106,
-    notices: [190, '2269b264ae24a109bb5b447afebc42c670a6f19ab11e78aa37bab7475e9e74ab'],
-    complete: '5cc7cca8140cc330315d41a6b7b21054f5737ee3e45643be3f679bf0072c6879',
-    restrictions: '17d8001f4f459b6e5f882c171813ef43d69cfd1a4e1e7bc475dad4a62fc6647c',
-    pickups: {
-      ...rootsSurvey.pickups, preserved: 2659, detours: 1427, returnRides: 392,
-      rubbleReturns: 8, cabinReturns: 35, cathedralExits: 3,
-      bindings: '8a5e259a9896c5ca79e4d53b62e4d5dc65de1a4fcedb5fc8feb18760167817f1',
-      evidence: '1c33fa725858ec351d63363fc7fae3aff1ec9a2c78da58c53da786bdc45b7451',
-    },
-    verify(book) {
-      rootsSurvey.verify({...book, canopyReturn: true});
-    },
+const canopySurvey = {
+  ...rootsSurvey, tool: '1.0.0-alpha.114', elevations: 2996,
+  directions: 212, approaches: 279, joins: 106,
+  notices: [190, '2269b264ae24a109bb5b447afebc42c670a6f19ab11e78aa37bab7475e9e74ab'],
+  complete: '5cc7cca8140cc330315d41a6b7b21054f5737ee3e45643be3f679bf0072c6879',
+  restrictions: '17d8001f4f459b6e5f882c171813ef43d69cfd1a4e1e7bc475dad4a62fc6647c',
+  pickups: {
+    ...rootsSurvey.pickups, preserved: 2659, detours: 1427, returnRides: 392,
+    rubbleReturns: 8, cabinReturns: 35, cathedralExits: 3,
+    bindings: '8a5e259a9896c5ca79e4d53b62e4d5dc65de1a4fcedb5fc8feb18760167817f1',
+    evidence: '1c33fa725858ec351d63363fc7fae3aff1ec9a2c78da58c53da786bdc45b7451',
   },
+  verify(book) {
+    rootsSurvey.verify({...book, canopyReturn: true});
+  },
+};
+
+const surveys = {
+  '1.0.0-alpha.117': {
+    ...canopySurvey, tool: '1.0.0-alpha.115',
+    restrictions: '4d52fe65d0e12f8e8741b82bd46c5999939ed94549e133b5033b931614d30bda',
+  },
+  '1.0.0-alpha.116': canopySurvey,
   '1.0.0-alpha.115': {
     ...rootsSurvey, tool: '1.0.0-alpha.113',
     restrictions: 'b8687458990fe2a520c37d137c0673929dbc9cafee495f945a2578715493c36d',
@@ -5934,6 +5940,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   if (grants) assert.deepEqual(sharedGrants, scenes
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
+  if (hasMixedRoutes(manifest.programVersion, 117))
+    current = await reviewApproaches(edition, current);
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();

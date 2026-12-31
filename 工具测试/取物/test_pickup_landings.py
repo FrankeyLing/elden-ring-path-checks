@@ -88,3 +88,30 @@ class PickupLanding(TestCase):
         proof['parts'][-1]['anchors'][0] = self.landing
         with self.assertRaisesRegex(ValueError, 'Unverified landing'):
             self.assemble()
+
+    def test_unverified_approaches_cannot_grant_a_walk_from_the_grace(self):
+        second = deepcopy(self.site)
+        second.update(siteId='two', claimId='second')
+        second['access']['routeId'] = 'walk-two'
+        self.catalog['sources'][0]['sites'].append(second)
+        self.proofs['walk-test']['links'][0]['kind'] = 'native_transfer'
+        other = self.proofs['walk-two'] = deepcopy(self.proofs['walk-test'])
+        other['routeId'] = 'walk-two'
+        other['links'][0].update(kind='stone_steps', reverse=True)
+        other['parts'][-1]['anchors'][-1] = 'd' * 24
+        self.record.update(approach='unverified', paths=[[], []], keys=['walk-test', 'walk-two'])
+        bindings = []
+        for site in [self.site, second]:
+            access = dict(site['access'], level='local', landing=self.landing, approach='unverified')
+            bindings.append(['pick', dict(site, access=access)])
+        self.record['evidence'] = content_digest([bindings, list(self.proofs.values()), self.record['paths']])
+        self.assertEqual(self.assemble()['woods']['floors'], [[0, 2, self.landing]])
+        for entry, key, value in [(other['links'][0], 'kind', 'portal'), (other['links'][0], 'forward', False),
+                                  (other['parts'][-1], 'reverse', False), (self.rules, 'oneWay', ['walk-test']),
+                                  (self.rules, 'gates', {'walk-two': ['flag']}), (self.record, 'approach', 'walk')]:
+            with self.subTest(key=key):
+                old = entry[key]
+                entry[key] = value
+                with self.assertRaises(ValueError):
+                    self.assemble()
+                entry[key] = old
