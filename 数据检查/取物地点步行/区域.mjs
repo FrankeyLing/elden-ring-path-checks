@@ -283,3 +283,41 @@ export function pickupReturns(net, sites, terrainByRoute, terrain, baseline, con
   const routes = [...pending.values()].sort((a, b) => b.sites.length - a.sites.length || a.routeId.localeCompare(b.routeId));
   return {counts, routes};
 }
+
+// Walk backwards through the original survey. Two nearby doors may lead to different floors.
+// 逆序读取去程凭据，按两端的地面和锚点区分相邻的门。
+function barriers({parts, links, canDepart}) {
+  const steps = [];
+  const last = parts.at(-1);
+  if (!canDepart) steps.push({kind: 'departure', floor: last.floor, at: last.anchors.at(-1)});
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const {floor, anchors} = parts[i];
+    if (!parts[i].reverse) steps.push({kind: 'floor', floor, from: anchors.at(-1), to: anchors[0]});
+    if (i && !links[i - 1].reverse) {
+      const {kind, rise} = links[i - 1];
+      const landing = parts[i - 1];
+      steps.push({kind, floor, from: anchors[0], to: landing.anchors.at(-1), targetFloor: landing.floor, rise: -rise});
+    }
+  }
+  return steps;
+}
+
+export async function groupBarriers(edition, {counts, routes}, terrainByRoute) {
+  const pending = new Map(routes.filter(r => r.reason === 'noExit').map(row => [row.routeId, row]));
+  const groups = new Map();
+  for await (const id of edition.routeOrder(pending.keys())) {
+    const {origin, sites} = pending.get(id);
+    const steps = barriers(await edition.connection(id, origin));
+    const terrain = terrainByRoute[id] ?? null;
+    // Without a directional barrier, retain the route for individual network diagnosis.
+    // 找不到单向动作时，单独保留该路线以排查它与路网的接点。
+    const key = steps.length ? JSON.stringify([origin, terrain, steps]) : id;
+    if (!groups.has(key)) groups.set(key, {origin, terrain, steps, routes: [], sites: 0});
+    const group = groups.get(key);
+    group.routes.push(id);
+    group.sites += sites.length;
+  }
+  const result = [...groups.values()];
+  assert.equal(result.reduce((sum, row) => sum + row.sites, 0), counts.noExit);
+  return result.sort((a, b) => b.sites - a.sites || a.routes[0].localeCompare(b.routes[0]));
+}

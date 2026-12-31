@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {corridors, pickupReturns, regions} from './区域.mjs';
+import {corridors, groupBarriers, pickupReturns, regions} from './区域.mjs';
 
 const site = origin => ({access: {origin}});
 const network = (points, roads) => ({endpoints: () => points, roads: () => roads});
@@ -167,4 +167,28 @@ test('a terrain choice separates absent pickups from one-way landings and locked
     assert.deepEqual(routes[0], {origin: 'a', routeId: 'lower', reason: 'noExit', sites: ['lower', 'pit']});
     assert.throws(() => pickupReturns(graph, places, {}, world, actual, opened), /old|new/);
   }
+});
+
+test('return groups keep both landings, terrain, direction and the original grace', async () => {
+  const routes = ['a', 'b', 'c', 'd', 'e'].map(routeId => ({
+    routeId, origin: routeId === 'e' ? 'other' : 'start', reason: 'noExit', sites: [routeId],
+  }));
+  const edition = {
+    routeOrder: ids => ids,
+    connection: id => ({
+      canDepart: true,
+      parts: [
+        {floor: 'low', anchors: ['foot'], reverse: true},
+        {floor: 'high', anchors: [id === 'd' ? 'edge' : 'top', 'end'], reverse: false},
+      ],
+      links: [{kind: 'ladder', rise: 5, reverse: false}],
+    }),
+  };
+  const groups = await groupBarriers(edition, {counts: {noExit: 5}, routes}, {c: 'crater'});
+  assert.equal(groups.length, 4);
+  assert.deepEqual(groups[0].routes, ['a', 'b']);
+  assert.deepEqual(groups[0].steps, [
+    {kind: 'floor', floor: 'high', from: 'end', to: 'top'},
+    {kind: 'ladder', floor: 'high', from: 'top', to: 'foot', targetFloor: 'low', rise: -5},
+  ]);
 });

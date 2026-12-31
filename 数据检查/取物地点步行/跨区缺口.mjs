@@ -3,7 +3,7 @@ import {parseArgs} from 'node:util';
 import {writeFile} from 'node:fs/promises';
 import {openFootpaths} from '@elden-ring-path/program/journey';
 import {openTrial} from '../../辅助/试装.mjs';
-import {corridors, pickupReturns, regions} from './区域.mjs';
+import {corridors, groupBarriers, pickupReturns, regions} from './区域.mjs';
 import {inspectFrontiers} from './相邻轨迹.mjs';
 
 const {positionals, values: {terrain}} = parseArgs({
@@ -45,6 +45,7 @@ for (const layer of ['M00', 'M01', 'M10']) {
   assert(covered >= 0 && remaining >= 0);
   const {boundaries, components, pickupAccess} = control.observed;
   const returns = pickupReturns(net, places, book.restrictions.terrain, world, baseline, control);
+  returns.barriers = await groupBarriers(edition, returns, book.restrictions.terrain);
   const diagnosis = {returns, conditions: [...flags].sort(), conditional, ...control.missing,
     boundaries, components, pickupAccess, corridors: {covered, remaining, plan: alternate.plan}};
   if (radius !== undefined) {
