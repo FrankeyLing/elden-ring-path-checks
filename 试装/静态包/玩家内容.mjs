@@ -1533,7 +1533,7 @@ const fissureSurvey = {
 };
 
 const viaductSurvey = {
-  ...fissureSurvey, tool: '1.0.0-alpha.105',
+  ...fissureSurvey, tool: '1.0.0-alpha.105', elevations: 2991,
   edges: 98, directions: 215, approaches: 285,
   references: '624078012f252ed41342875dc605b34a65dc57286ba3026c6512a73e791a254f',
   notices: [185, 'c8ccfd679621fe46158ceaeb2146e62f10eed0f457d29eaa2fa88749f5b7d4f8'],
