@@ -7,6 +7,7 @@ import {alignedLandings, reviewedLandings} from './取物步行基线.mjs';
 import {bindArcades, checkArcadeProof} from './关卡拱廊.mjs';
 import {bindMeasuredFloors, checkFloorProof} from './实测站位.mjs';
 import {bindBranches, checkBranchProof} from './城墙取物.mjs';
+import {tunnel, moatChange, checkMoatRoster, checkMoatProof} from './护城河步道.mjs';
 import {groundChange, checkGroundRoster, checkGroundProof} from './共用山坡.mjs';
 import {bindIntermediateReturns, bindRunways, bindDetours, bindReturnSteps, checkDetourProof, checkStepLanding, verifyWestJunctions} from './低处绕行.mjs';
 
@@ -37,7 +38,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
       if (replacement) rerouted++;
       const {routeId} = before;
       const {meters, origin} = site.access;
-      const change = origin === before.origin ? {} : groundChange(before, site);
+      const change = origin === before.origin ? {} : origin === tunnel ? moatChange(before, site) : groundChange(before, site);
       assert.match(routeId, /^walk-/);
       if (site.position.layer === 'M10') shadow++;
       else if (site.position.layer === 'M01') underground++;
@@ -427,6 +428,7 @@ export function checkPickupChange(id, proof, previous, pickup, caves) {
   if (pickup?.stairDescent) return checkStairProof(id, proof, previous, pickup);
   if (pickup?.liftStop) return checkStopProof(id, proof, previous, pickup);
   if (pickup?.branch) return checkBranchProof(id, proof, previous);
+  if (pickup?.moat) return checkMoatProof(id, proof, previous);
   if (pickup?.priorOrigin) return checkGroundProof(id, proof, previous);
   if (pickup?.detour) return checkDetourProof(id, proof, previous, pickup);
   const expected = {...previous, digest: proof.digest};
@@ -887,6 +889,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     assert.equal(await hash(caves.sort()), rosters[caves.length], 'surveyed cave roster');
   }
   checkGroundRoster(pickups, originals, review, restrictions);
+  checkMoatRoster(pickups, originals, review, restrictions);
   await reconcile(evidence, review.routes, review.evidence, 'pickup evidence');
 }
 

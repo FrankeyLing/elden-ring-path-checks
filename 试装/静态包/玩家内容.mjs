@@ -24,6 +24,7 @@ import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
 import {checkMalikethEncounter} from './黑剑.mjs';
 import {checkCharoReturns, checkDetour, checkSluiceReturns, checkWestReturns} from './低处绕行.mjs';
+import {checkMoatTrace} from './护城河步道.mjs';
 import {checkGroundTrace} from './共用山坡.mjs';
 import {checkGraceNotes, checkRewardNames} from './赐福与装备.mjs';
 import {graceSchema, groupsScenes, hasFootholds, hasMixedRoutes, hasPassages, hasWaypoints, hasWyndhamSeal, hasRestoredGraces} from '../版本.mjs';
@@ -1684,27 +1685,38 @@ const chamberSurvey = {
   },
 };
 
+const scaduviewSurvey = {
+  ...chamberSurvey, tool: '1.0.0-alpha.118',
+  directions: 211, approaches: 277, joins: 105, turns: 68, elevations: 2998,
+  notices: [192, 'ba696041910756014a81762729c5b65bdf89f1c1cba36bb1239ba3e943d4cdc9'],
+  complete: '7bb70dcd5e277ac144d6516ae6bf9911fc6c7585327ec997e954fc06e43b2107',
+  fragments: [...chamberSurvey.fragments, ['walk-e3a0e83036018c', {
+    from: 'grace_avenue_balcony',
+    sha256: 'b791f6a7389aaf65bd0a1396830c295cea73e3a8a2f4904d9011fbcc1e520664',
+    proof: '9d2f06e02dd5d76cb36d1d910575bdca2a8d86203f28ca4d4e3bcca0d879d7c6',
+  }]],
+  verify(book) {
+    chamberSurvey.verify({...book, ridgeWalk: true});
+  },
+  restrictions: '1ea1612620f06a5fbb182a0b23ccde8b1bbc3f6be074610e8d88e5c3e69fb861',
+  pickups: {
+    ...chamberSurvey.pickups, sites: 5262, routes: 5084, shadow: 1792, preserved: 2674,
+    bindings: '22e1aef6992359f77c1c051c17665747b2c5eaa9356d3f3dd7946f83310a9d69',
+    evidence: '136da4f1a64daa303529cdc6b0bafe850aa65cf9b0eb74153f8bdd4821fa968a',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.120': {
-    ...chamberSurvey, tool: '1.0.0-alpha.118',
-    directions: 211, approaches: 277, joins: 105, turns: 68, elevations: 2998,
-    notices: [192, 'ba696041910756014a81762729c5b65bdf89f1c1cba36bb1239ba3e943d4cdc9'],
-    complete: '7bb70dcd5e277ac144d6516ae6bf9911fc6c7585327ec997e954fc06e43b2107',
-    fragments: [...chamberSurvey.fragments, ['walk-e3a0e83036018c', {
-      from: 'grace_avenue_balcony',
-      sha256: 'b791f6a7389aaf65bd0a1396830c295cea73e3a8a2f4904d9011fbcc1e520664',
-      proof: '9d2f06e02dd5d76cb36d1d910575bdca2a8d86203f28ca4d4e3bcca0d879d7c6',
-    }]],
-    verify(book) {
-      chamberSurvey.verify({...book, ridgeWalk: true});
-    },
-    restrictions: '1ea1612620f06a5fbb182a0b23ccde8b1bbc3f6be074610e8d88e5c3e69fb861',
+  '1.0.0-alpha.121': {
+    ...scaduviewSurvey, tool: '1.0.0-alpha.119',
+    restrictions: 'd8833f3924a48edb85807e062d2119e41c1cb8cc1ae5b33a59b026ef575e820d',
     pickups: {
-      ...chamberSurvey.pickups, sites: 5262, routes: 5084, shadow: 1792, preserved: 2674,
-      bindings: '22e1aef6992359f77c1c051c17665747b2c5eaa9356d3f3dd7946f83310a9d69',
-      evidence: '136da4f1a64daa303529cdc6b0bafe850aa65cf9b0eb74153f8bdd4821fa968a',
+      ...scaduviewSurvey.pickups, sites: 5306, routes: 5128, shadow: 1792, preserved: 2680, moatBranches: 38,
+      bindings: '985b7851e5a572b076c3b4529aa2b471e09290a56fc0b1b17f54bf64788ff73b',
+      evidence: 'b9ec47fc0e008044ca8cd0ac1584b5ed70c2724769740365eb4cd7ff0f0ce4b8',
     },
   },
+  '1.0.0-alpha.120': scaduviewSurvey,
   '1.0.0-alpha.119': chamberSurvey,
   '1.0.0-alpha.118': {
     ...canopySurvey, tool: '1.0.0-alpha.116',
@@ -4726,6 +4738,11 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
     checkSpans(value, checkMeasuredFloor(value, source, pickup), frames);
     return {measuredFloors: 1};
   }
+  if (pickup?.moat) {
+    fields(value, source, ['schema', 'version', 'id'], key, ['origin', 'parts', 'guide', 'receipt']);
+    checkSpans(value, checkMoatTrace(value, source, pickup), frames, undefined, true);
+    return {moatBranches: 1};
+  }
   if (pickup?.priorOrigin) {
     // A single uninterrupted walk replaces the old sequence of drops.
     // 原先连续落下的分段路线改为一段连续地面，按对应的两种格式分别核对。
@@ -6218,7 +6235,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   if (hasMixedRoutes(manifest.programVersion, 117))
     current = await reviewApproaches(edition, current,
-      hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120));
+      hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120),
+      hasMixedRoutes(manifest.programVersion, 121));
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();
@@ -6240,6 +6258,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
       ...(pickups.arcades && {arcades: pickups.arcades}),
       ...(pickups.measuredFloors && {measuredFloors: pickups.measuredFloors}),
       ...(pickups.groundApproaches && {groundApproaches: pickups.groundApproaches}),
+      ...(pickups.moatBranches && {moatBranches: pickups.moatBranches}),
       ...(pickups.preserved && {preserved: pickups.preserved})};
   }
   if (edition.audience === 'public') {

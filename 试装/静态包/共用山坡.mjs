@@ -20,7 +20,7 @@ export function checkGroundRoster(pickups, originals, review, restrictions) {
   const rows = {};
   for (const id of [...pickups.keys()].sort()) {
     const {priorOrigin, priorMeters, origin, meters, proof} = pickups.get(id);
-    if (!priorOrigin) continue;
+    if (!priorOrigin || pickups.get(id).moat) continue;
     assert(!restrictions.oneWay.includes(id) && !restrictions.gates[id] && !restrictions.returnVia?.[id], id);
     rows[id] = [priorOrigin, priorMeters, origin, meters, originals.get(id).sha256,
       proof.digest, fingerprint(proof)];

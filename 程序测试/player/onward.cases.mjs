@@ -394,3 +394,63 @@ test('Keep both portal scenes and prefer the one at the start / 同址优先显�
   start.site.access.origin = 'forest';
   assert.deepEqual(choices('start')[0].target, a.target);
 });
+
+test('Use packed branches within one origin / 同赐福查路复用两端分包内的支路', async () => {
+  const version = {snapshotId: 'a'.repeat(64), rulesVersion: 'test'};
+  const position = {layer: 'M00', point: [1, 1]};
+  const grace = {id: 'hall', name: '大厅', position};
+  const pick = siteId => ({siteId, name: siteId, position,
+    access: {level: 'walk', routeId: siteId, origin: grace.id}});
+  const sites = ['coin', 'fruit', 'quick'].map(pick);
+  const directory = {approaches: () => sites};
+  const catalog = {itemsAt: id => [id], getBySite: (_, id) => ({site: sites.find(s => s.siteId === id)}),
+    grace: () => grace};
+  const route = (id, points, anchors, reverse = true) => ({
+    trace: {id, origin: grace.id, retrace: {steps: [[0, 0, 0, id], [0, points.length - 1, 0, '大厅']],
+      labels: [id, '大厅']}, receipt: {gaps: []}, parts: [{points}], guide: {levels: ['底层'],
+      labels: ['出发', id], steps: [[0, 0, 0, '出发'], [0, points.length - 1, 0, id, '查看地面。', '取走物品。', '返回。']]}},
+    proof: {routeId: id, canDepart: true, parts: [{floor: 'hall', anchors, reverse}], links: []},
+  });
+  const home = [0, 0, 0], turn = [3, 0, 0];
+  const coin = route('coin', [home, [0, 0, 1]], ['hall', 'coin']);
+  const fruit = route('fruit', [home, [0, 0, 4], turn, [4, 0, 0]], ['hall', 'corner', 'turn', 'fruit']);
+  const original = structuredClone(fruit);
+  async function plan({opened = [door], reverse = false, branch = 'turn', world, oneWay = false,
+    sharedPaths, legacy = false} = {}) {
+    const network = graceNetwork({schema: 1, ...version, pairs: {}, routes: {}, crater: {},
+      restrictions: {gates: {quick: [door]}, terrain: {quick: 'intact'}, oneWay: oneWay ? ['quick'] : [],
+        ...(sharedPaths && {sharedPaths})}}, version, [grace.id], null);
+    const shortcut = route('quick', [home, turn, [3, 0, 2]], ['hall', branch, 'other'], !oneWay);
+    const loads = [];
+    const edition = {version, routeOrder: ids => [...ids], route: async (id, origin, signal, nearby) => {
+      loads.push(id);
+      if (nearby && id === 'fruit' && !legacy) nearby.push(shortcut);
+      return {coin, fruit}[id].trace;
+    }, connection: async id => ({coin, fruit})[id].proof};
+    const [from, site] = reverse ? [sites[1], sites[0]] : sites;
+    const target = {siteId: site.siteId, claimId: 'one'};
+    const result = await onward({edition, network, catalog, graces: [grace], directory},
+      {site, item: {id: site.siteId}, target}, {fromSite: from.siteId, opened, world});
+    assert.deepEqual(loads.sort(), ['coin', 'fruit']);
+    assert.equal(result.state, 'march');
+    assert.equal(result.fromSite, from.siteId);
+    assert.equal(result.destination, site.siteId);
+    assert.deepEqual(result.continuation, target);
+    assert.equal(result.legs.at(-1).part.trace.guide.labels.at(-1), site.siteId);
+    return result;
+  }
+  for (const reverse of [true, false]) {
+    const trip = await plan({world: 'intact', reverse});
+    assert.equal(trip.meters, 5);
+    assert.deepEqual(trip.gates.map(g => g.id), [door]);
+    assert.equal(trip.legs[1].part.trace.id, 'quick');
+  }
+  const sharedPaths = {hall: {keys: ['coin', 'fruit'], paths: [[], []]}};
+  for (const option of [{opened: []}, {branch: 'other-turn'}, {world: 'crater'}, {legacy: true},
+    {sharedPaths}, {oneWay: true, reverse: true}]) {
+    const trip = await plan({world: 'intact', ...option});
+    assert.equal(trip.meters, 11);
+    assert.deepEqual(trip.gates, []);
+  }
+  assert.deepEqual(fruit, original);
+});

@@ -143,9 +143,51 @@ export async function checkBeluratStairs(edition, rules) {
   assert.equal(await hash(curves), 'eb9eea96e96d7c3b7a94223486bc76e74638fccf4da03a7f7188cc9d83a28892');
 }
 
+// Keep the one-way jump separate from the returnable landing, even when another trail ends nearby.
+// 落地后可在同层折返。附近有其他步道时，也不能从石台原路跳回崖顶。
+export async function checkLimgraveTerraces(edition, catalog, rules) {
+  const origins = new Map([
+    ['grace_limgrave_main_agheel_lake_north', ['3a4ac4cd615f962dd78cefda', -14.1721]],
+    ['grace_limgrave_stormhill_warmasters_shack', ['67fa7bf8783b21b894defb2b', -11.5603]],
+  ]);
+  const oneWay = new Set(rules.oneWay);
+  const arrivals = [];
+  for (const source of catalog.sources) for (const {access} of source.sites) {
+    const {origin, routeId: id} = access;
+    if (!origins.has(origin) || !oneWay.has(id)) continue;
+    const [landing, rise] = origins.get(origin);
+    const track = await readTrack(edition, id, origin);
+    const {trace, evidence, stops} = track;
+    if (evidence.parts[1]?.anchors[0] !== landing) continue;
+    assert.equal(access.level, 'walk', id);
+    assert.equal(access.meters, trace.guide.length, id);
+    assert(!rules.sharedPaths[origin]?.keys.includes(id) && !rules.gates[id] &&
+      !rules.thresholds[id] && !rules.returnVia[id] && !rules.returns[id] && !rules.terrain[id], id);
+    assert(evidence.canDepart && evidence.parts.length === 2 && evidence.parts.every(p => p.reverse), id);
+    assert.deepEqual(evidence.links, [{kind: 'stone_steps', rise, meters: 0, forward: true, reverse: false}], id);
+    const first = stops.findIndex(stop => stop.part === 1), last = stops.length - 1;
+    assert(first > 0 && first < last, id);
+    assert.equal(pickupSpan(track, 0, last).links.length, 1, id);
+    assert.throws(() => pickupSpan(track, last, 0), id);
+    for (const [a, b] of [[first, last], [last, first]]) {
+      const span = pickupSpan(track, a, b);
+      assert.equal(span.links.length, 0, id);
+      assert.deepEqual(span.parts[0].points[0], stops[a].position, id);
+      assert.deepEqual(span.parts.at(-1).points.at(-1), stops[b].position, id);
+    }
+    const [upper, lower] = evidence.parts;
+    const cue = trace.guide.steps.find(step => step.at(-1) === '衔接');
+    arrivals.push([id, trace.receipt.gaps[0], cue, trace.parts[0].points.at(-1), trace.parts[1].points[0],
+      upper.anchors.at(-1), lower.anchors[0]]);
+  }
+  assert.equal(arrivals.length, 6);
+  arrivals.sort(([a], [b]) => a.localeCompare(b));
+  assert.equal(await hash(arrivals), '832038b9ad2e8f672e6a9cf163c88b0183dd6961e816c1c5d5d20d34f4dcbbc2');
+}
+
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
-export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false) {
+export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false) {
   const {restrictions: rules} = await edition.registry('grace-walks');
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
@@ -160,8 +202,14 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     return {...site, access: {...rest, level: 'recorded', routeId, origin, meters}};
   })}));
   if (gaol) await checkBeluratStairs(edition, rules);
-  assert.equal(bindings.size, gaol ? 1600 : chamberReturn ? 1615 : 1626);
-  assert.equal(spots.size, gaol ? 1499 : chamberReturn ? 1514 : 1525);
+  if (terraces) await checkLimgraveTerraces(edition, catalog, rules);
+  const [sites, distinct, floors, origins, digest] = terraces
+    ? [1556, 1455, 259, 110, '3fa91e1cdac8f5a3133d82815b50247eec74bdfe8b5950b02855ed3dc04dda69']
+    : gaol ? [1600, 1499, 262, 112, 'c5c0159430deaaed38e2b6947d6bc083d71645e993c2609d0a8fa3692b9c15b7']
+    : chamberReturn ? [1615, 1514, 263, 112, '61b7db8bcb4dd01e966987ac693d44612d39386dca0d7a4d9be6ad459f618354']
+    : [1626, 1525, 264, 113, '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5'];
+  assert.equal(bindings.size, sites);
+  assert.equal(spots.size, distinct);
   const scopes = new Map(), floorKeys = new Set();
   for (const origin of Object.keys(rules.sharedPaths).sort()) {
     const {keys, paths, floors} = rules.sharedPaths[origin];
@@ -186,8 +234,8 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     indices.push([origin, keys, paths, floors]);
   }
   assert.equal(scopes.size, bindings.size);
-  assert.equal(floorKeys.size, gaol ? 262 : chamberReturn ? 263 : 264);
-  assert.equal(indices.length, chamberReturn ? 112 : 113);
+  assert.equal(floorKeys.size, floors);
+  assert.equal(indices.length, origins);
   const traces = new Map();
   const ids = [...bindings.keys()].sort();
   for await (const id of edition.routeOrder(ids)) {
@@ -219,9 +267,6 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     traces.set(id, [id, binding, evidence.digest, evidence.parts, evidence.links]);
   }
   assert.equal(traces.size, bindings.size);
-  assert.equal(await hash([indices, ids.map(key => traces.get(key))]),
-    gaol ? 'c5c0159430deaaed38e2b6947d6bc083d71645e993c2609d0a8fa3692b9c15b7' :
-    chamberReturn ? '61b7db8bcb4dd01e966987ac693d44612d39386dca0d7a4d9be6ad459f618354' :
-      '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5', 'verified local floors');
+  assert.equal(await hash([indices, ids.map(key => traces.get(key))]), digest, 'verified local floors');
   return {...catalog, sources};
 }

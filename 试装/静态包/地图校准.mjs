@@ -325,15 +325,22 @@ const canopyMeasurements = {
   passages: [412, '84d24fafd47f03ad5c5aa93970dd891937010b93d28716bcb9bd8a397f8e9776'],
 };
 
+const scaduviewMeasurements = {
+  ...canopyMeasurements,
+  jumps: new Set([...canopyMeasurements.jumps, 'grace-17343cfb80591c', 'grace-4f1686ef0381bf']),
+  catalog: 'b7c71e5ee0914d03b722b2106dc249285abbbf2c91e2d81a6e742e1d58b67cbd',
+  registry: '3560495a6f6c778cd3b96c51699a8fb7eac9c4a3f460aeba0cc84fe96a6669bc',
+  traces: [414, '30383484bbb51a99a3f688070a81ff2b82cb63afddf5cfad233488d7f81630b2'],
+  passages: [414, '5a3194838b4e472a40fc71de7165bee851298d63524e2fa245d2d00d50b9635e'],
+};
+
 const measurements = {
-  '1.0.0-alpha.120': {
-    ...canopyMeasurements,
-    jumps: new Set([...canopyMeasurements.jumps, 'grace-17343cfb80591c', 'grace-4f1686ef0381bf']),
-    catalog: 'b7c71e5ee0914d03b722b2106dc249285abbbf2c91e2d81a6e742e1d58b67cbd',
-    registry: '3560495a6f6c778cd3b96c51699a8fb7eac9c4a3f460aeba0cc84fe96a6669bc',
-    traces: [414, '30383484bbb51a99a3f688070a81ff2b82cb63afddf5cfad233488d7f81630b2'],
-    passages: [414, '5a3194838b4e472a40fc71de7165bee851298d63524e2fa245d2d00d50b9635e'],
+  '1.0.0-alpha.121': {
+    ...scaduviewMeasurements,
+    catalog: 'bab42891811eaede542423bb44533ed92f420965c191638bab6d2bf24da0c3bd',
+    registry: '8c4b69899a9025586798e2c9d19d64bff2e94e300d6784278b4080b97fba5492',
   },
+  '1.0.0-alpha.120': scaduviewMeasurements,
   '1.0.0-alpha.119': {
     ...canopyMeasurements,
     jumps: new Set([...canopyMeasurements.jumps, 'grace-17343cfb80591c']),
