@@ -675,7 +675,8 @@ async function checkCanopy(open, url, both) {
 async function checkProfiles(open, url, version) {
   // Check the profile against the landmarks measured in each edition.
   // 各版按已核验的地标检查实线长度与高差。
-  const [total, approach, descent] = hasMixedRoutes(version, 119) ? [1063, 112, 31] :
+  const [total, approach, descent] = hasMixedRoutes(version, 120) ? [1063, 112, 24] :
+    hasMixedRoutes(version, 119) ? [1063, 112, 31] :
     hasMixedRoutes(version, 118) ? [1029, 78, 31] : [1020, 69, 41];
   const page = await open({width: 390, height: 844});
   const from = 'grace_avenue_balcony';

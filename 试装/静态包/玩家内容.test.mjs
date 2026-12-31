@@ -969,6 +969,28 @@ test('五段取物交点各自保留出发侧轨迹，并在指引结束后接�
     point: 14, anchor: 'ecd0307344a2cc31756bece0', landmark: '罗德尔骑士附近的矮墙前', join: true,
   });
   checkPickupDirections(street, true);
+  const rim = structuredClone(street);
+  rim[3][2] = '避开罗德尔骑士，往西北跳到矮墙前的平地，再往西北偏西跳上墙边的凸起。转向西，跳过矮墙，落到低约 2.6 米的屋顶。往西稍偏北跳约 5 米，落到龙翼下方的水井东南侧。在空地上先向西短跳，再往西北跳到井的西南侧。往井边挪半步，朝东北跳上井沿。' + descent[2].slice(descent[2].indexOf('顺第一架梯子'));
+  rim[3][4].before = {
+    routeId: 'walk-e3a0e83036018c', part: 1, point: 1, anchor: '63cdf4b54653e094808af1c8',
+    landmark: '龙翼下方的井沿', join: true, prefix: {
+      routeId: 'walk-76fdb3a40aa94c', part: 0, point: 14, anchor: 'ecd0307344a2cc31756bece0',
+      landmark: '罗德尔骑士附近的矮墙前',
+    },
+  };
+  checkPickupDirections(rim, true, true);
+  assert.throws(() => checkPickupDirections(street, true, true), assert.AssertionError);
+  assert.throws(() => checkPickupDirections(rim, true), assert.AssertionError);
+  for (const change of [
+    x => { x[4].before.prefix.point--; },
+    x => { x[4].before.anchor = x[4].before.prefix.anchor; },
+    x => { x[2] = x[2].replace('东北跳上井沿', '东北跳下井沿'); },
+    x => { x[2] = x[2].replace('井底的铁门', '已经开的门'); },
+  ]) {
+    const broken = structuredClone(rim);
+    change(broken[3]);
+    assert.throws(() => checkPickupDirections(broken, true, true), assert.AssertionError);
+  }
   assert.throws(() => checkPickupDirections(well, true), assert.AssertionError);
   assert.throws(() => checkPickupDirections(street), assert.AssertionError);
   for (const change of [
@@ -3155,6 +3177,38 @@ test('排水通道到城墙内部的下跳保持单向，进出罗蕾塔战场�
   const link = {forward: true, reverse: false, meters: 0, kind: 'stone_steps', rise: -6.2446};
   const inspect = part => checkPassageStep(id, 1, part, '正西，从树根跳约 4.2 米，低约 6.2 米。',
     [55.335, 195.4429, 512.845], [51.168, 189.1983, 512.933]);
+  inspect(link);
+  assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
+});
+
+test('往穆斯废墟只准沿东崖逐级跳下，上山仍须骑马并解封', () => {
+  const id = 'grace-4f1686ef0381bf', a = 'grace_scadu_altus_main_scaduview_cross', b = 'grace_scadu_altus_moorth_ruins';
+  const x = 'grace_shadow_keep_scadutree_base', y = 'grace_shadow_keep_tree_worship_sanctum';
+  const f = 'grace-ca49b071e8892d', r = 'grace-25f5074b715623';
+  const book = {
+    ridgeWalk: true, pairs: {[a]: {[b]: id}, [x]: {[y]: f}, [y]: {[x]: r}}, routes: {[id]: [a, b, 667, 111]},
+    notices: {[id]: '在东侧山脊下马，沿两根石柱分三次跳下。跳偏可能摔死。尚未实走。回程用灵魂气流。'},
+    restrictions: {gates: {[f]: ['flag:2050480800'], [r]: ['flag:2050480800']}, returns: {}, terrain: {}, thresholds: {}},
+    waypoints: {edges: [], directions: [[b, a, '向东绕上岩台，往南打破石堆。骑灵马跳上南侧高地。',
+      ['须能骑乘灵马，并已打破封印灵魂气流的石堆。'], {
+        before: {part: 0, point: 92, routeId: 'walk-2974b34055cf1f', anchor: 'a2042f57431ac5d512d00902', join: true},
+        after: {part: 0, point: 103, routeId: 'walk-c3030a73c5b925', anchor: '32de4104c6d60fbf8d0f5e18'},
+      }]]},
+  };
+  checkShadowReturns(book);
+  for (const edit of [
+    v => delete v.ridgeWalk, v => v.pairs[b] = {[a]: id}, v => v.waypoints.edges.push([a, b]),
+    v => v.waypoints.directions.push([a, b]), v => v.waypoints.directions[0][3] = [],
+    v => v.waypoints.directions[0][4].before.join = false, v => v.waypoints.directions[0][4].after.point = 101,
+    v => v.notices[id] = '直接跳下。', v => v.restrictions.returns[id] = true,
+  ]) {
+    const bad = structuredClone(book);
+    edit(bad);
+    assert.throws(() => checkShadowReturns(bad), assert.AssertionError);
+  }
+  const link = {forward: true, reverse: false, meters: 0, kind: 'stone_steps', rise: -29.7851};
+  const inspect = gap => checkPassageStep(id, 0, gap, '第一跳朝东偏北，落稳后跳至第二根石柱，再跳至斜坡。',
+    [12780.265, 420.1872, 11277.822], [12796.767, 390.4021, 11277.66]);
   inspect(link);
   assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
 });

@@ -239,6 +239,54 @@ test('later crossings, different heights, restricted paths and actions keep the 
   }
 });
 
+test('a pickup can join the street before the first jump but never return over the roof', async () => {
+  async function plan(change = () => {}, reverse = false) {
+    const {place, edition, book, routes} = sample();
+    const start = [0, 0, 0], fork = [2, 0, 0], tip = [4, -5, 0];
+    place('seed', 'tower', [start, fork, [3, 0, 0]]);
+    place('floor', 'tower', [start, fork, [4, 0, 0]]);
+    for (const {trace} of routes.values()) trace.guide = {steps: [[0]]};
+    const routeId = 'route-rim';
+    const rim = structuredClone(routes.get('route-floor'));
+    const {trace, evidence} = rim;
+    trace.id = evidence.routeId = routeId;
+    trace.parts[0].points[2] = [2.4, 0, 0];
+    trace.parts.push({points: [tip, tip]});
+    trace.receipt = {gaps: [{reason: 'stone_steps', footholds: [[2.9, .2, 0], tip]}]};
+    trace.guide.steps.push([0, 2, 0, '', '', '', '', '衔接']);
+    evidence.canDepart = false;
+    evidence.parts[0].anchors[2] = 'takeoff';
+    evidence.parts.push({floor: 'valley', anchors: ['rim', 'rim'], reverse: true});
+    evidence.links.push({forward: true, reverse: false, kind: 'stone_steps', rise: -5, meters: 0});
+    const prefix = {routeId: 'route-floor', part: 0, point: 1, anchor: 'mark-2', landmark: '矮墙'};
+    const ref = {routeId, part: 1, point: 1, anchor: 'rim', landmark: '井沿', join: true, prefix};
+    routes.set(routeId, rim);
+    change(rim, ref, book.restrictions);
+    const {graces, sources} = await edition.registry('catalog');
+    const network = graceNetwork(book, version, graces.map(g => g.id), null);
+    const sites = sources[0].sites.slice(0, 1);
+    const {walk, meetTrail} = await selectedFootpaths(edition, network, {layer: 'M00', graces, sites});
+    const route = reverse ? walk('tower', 'seed', none) : walk('seed', 'tower', none);
+    const result = await meetTrail(route.roads, 'tower', ref, reverse ? 'after' : 'before', none);
+    return result?.segments.map(s => [s.routeId, s.first, s.last]);
+  }
+  assert.deepEqual(await plan(), [['route-seed', 2, 1], ['route-rim', 1, 4]]);
+  assert.equal(await plan(undefined, true), undefined);
+  for (const change of [
+    (_, ref) => { delete ref.prefix; },
+    ({evidence}) => { evidence.canDepart = true; },
+    ({evidence}) => { evidence.links[0].reverse = true; },
+    ({evidence}) => { evidence.links[0].kind = 'native_transfer'; },
+    ({evidence}) => { evidence.parts[0].anchors[1] = 'other'; },
+    ({evidence}) => { evidence.parts[1].floor = 'cellar'; },
+    ({trace}) => { trace.parts[0].points[1][1] = .1; },
+    ({trace}) => { trace.receipt.gaps[0].footholds.pop(); },
+    ({trace}) => { trace.guide.steps[1][1] = 1; },
+    (_, ref, rules) => { rules.gates[ref.prefix.routeId] = [seal]; },
+    (_, ref, rules) => { rules.gates[ref.routeId] = [seal]; },
+  ]) assert.equal(await plan(change), undefined);
+});
+
 test('a landing beyond a lift and ladder preserves the original fork and both climbs', async () => {
   async function plan(change = () => {}) {
     const {place, edition, book, routes} = sample();

@@ -35,6 +35,22 @@ class SceneWalk(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Changed measured stone walks"):
             pickups.register_pickups({"test": self.row}, {}, {})
 
+    def test_stair_requires_the_verified_approach(self):
+        # A matching event does not authorize an unrelated step at the same grace.
+        # 同一赐福附近的其他台阶即使引用相同事件，也不得借用这条下行路线。
+        route = deepcopy(self.route)
+        route["origin"] = "grace_shadow_realm_belurat_gaol"
+        route["receipt"].update(map="m41_00_00_00", endMap="m41_00_00_00")
+        route["receipt"]["gaps"][0]["stones"].update(
+            cave="stairs", kind="drop", part="AEG449_015_0500", event=41000500, trigger=41002500)
+        self.assertFalse(pickups.belurat_stair(route))
+        with self.assertRaisesRegex(ValueError, "Invalid scene action"):
+            pickups._ground_events(route, self.proof, self.events)
+        substituted = deepcopy(self.row)
+        substituted["groundEvents"][0]["action"] = pickups._FIRST_STAIR
+        with self.assertRaisesRegex(ValueError, "Changed Belurat stair descent"):
+            pickups.register_pickups({"test": substituted}, {}, {})
+
     def test_disallowed_actions(self):
         for change in (
             lambda r, p: p["links"][0].update(reverse=True),

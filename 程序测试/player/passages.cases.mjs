@@ -45,6 +45,33 @@ test('a broken landing cannot be unlocked permanently / 井底的石板不能永
   assert.deepEqual(first.opened(), []);
 });
 
+test('the prison stair is checked for each descent / 贝瑞特监牢每次下行前都须确认楼梯完好', async () => {
+  const id = 'belurat:first-stairs-intact', origin = 'grace_shadow_realm_belurat_gaol';
+  const boot = () => cycle({items: [], names: [], graces: [{id: origin, name: '贝瑞特监牢'}],
+    claims: ['reward'], sites: [], mausoleums: []}, 'test', undefined, undefined, true);
+  const current = await boot();
+  current.store.save = ({after}) => { current.store.state.view = after; };
+  current.selectTrip({origin, siteId: 'lower'});
+  const before = current.store.state.view;
+  assert.match(passagePrompt({id}).reminder, /先补足生命值.*停在断口/);
+  assert.equal((await current.change('mechanism', id)).status, 'temporary');
+  assert.equal(current.store.state.view, before);
+  current.selectTrip({origin, siteId: 'lower'});
+  assert.deepEqual(current.opened(), [id]);
+  assert.deepEqual((await boot()).opened(), []);
+  await current.change('mechanism', id, false);
+  assert.deepEqual(current.opened(), []);
+  await current.change('mechanism', id);
+  current.selectTrip({origin, siteId: 'next'});
+  assert.deepEqual(current.opened(), []);
+  await current.change('mechanism', id);
+  await current.change('claim', 'reward', true);
+  assert.deepEqual(current.opened(), []);
+  await current.change('mechanism', id);
+  await current.change('grace', origin, true);
+  assert.deepEqual(current.opened(), []);
+});
+
 test('a receipt implies activation only for its cycle and never overwrites a manual switch mark', async () => {
   const flag = 'flag:21010500', claim = 'reward';
   const raised = passagePrompt({id: flag, open: true});

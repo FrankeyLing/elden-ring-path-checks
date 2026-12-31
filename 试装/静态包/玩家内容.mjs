@@ -837,7 +837,8 @@ const landingSurvey = {
   fragments: [...storehouseSurvey.fragments, ...pickupLandings],
   verify(book) {
     storehouseSurvey.verify({...book, gelmirDescent: 'walk-c674b8b77907f6'});
-    checkPickupDirections(book.waypoints.directions, hasMixedRoutes(book.programVersion, 119));
+    checkPickupDirections(book.waypoints.directions, hasMixedRoutes(book.programVersion, 119),
+      hasMixedRoutes(book.programVersion, 120));
   },
 };
 
@@ -1666,23 +1667,45 @@ const canopySurvey = {
   },
 };
 
+const chamberSurvey = {
+  ...canopySurvey, tool: '1.0.0-alpha.117',
+  restrictions: '24847688bfea6df8d64aa600f94cd20476e91b72e9f967789230355333dfb0df',
+  complete: '898d128ecf76e66c65f352305cceedc30da2af61f0cb0dcaff46db2fdfcb8824',
+  elevations: 2997,
+  notices: [191, '7801c530800d068dc6c6f168d5924028cd8f2b0223f8782793e62af2dca5f8a3'],
+  pickups: {
+    ...canopySurvey.pickups, sites: 5247, routes: 5069, branches: 138, passageTurns: 47,
+    bindings: '200c8a9b8eafb6f7a5b294d8a6f0722464f71aa6a3d12558f346732d74c647fc',
+    evidence: '61edfee82a23b73c7c8abab75ca4512a6ad9fce3f7c2a66b2e8fcbef1e9b247d',
+  },
+  verify(book) {
+    canopySurvey.verify({...book, chamberReturn: true});
+    checkDrainageReturn(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.119': {
-    ...canopySurvey, tool: '1.0.0-alpha.117',
-    restrictions: '24847688bfea6df8d64aa600f94cd20476e91b72e9f967789230355333dfb0df',
-    complete: '898d128ecf76e66c65f352305cceedc30da2af61f0cb0dcaff46db2fdfcb8824',
-    elevations: 2997,
-    notices: [191, '7801c530800d068dc6c6f168d5924028cd8f2b0223f8782793e62af2dca5f8a3'],
-    pickups: {
-      ...canopySurvey.pickups, sites: 5247, routes: 5069, branches: 138, passageTurns: 47,
-      bindings: '200c8a9b8eafb6f7a5b294d8a6f0722464f71aa6a3d12558f346732d74c647fc',
-      evidence: '61edfee82a23b73c7c8abab75ca4512a6ad9fce3f7c2a66b2e8fcbef1e9b247d',
-    },
+  '1.0.0-alpha.120': {
+    ...chamberSurvey, tool: '1.0.0-alpha.118',
+    directions: 211, approaches: 277, joins: 105, elevations: 2998,
+    notices: [192, 'ba696041910756014a81762729c5b65bdf89f1c1cba36bb1239ba3e943d4cdc9'],
+    complete: '7bb70dcd5e277ac144d6516ae6bf9911fc6c7585327ec997e954fc06e43b2107',
+    fragments: [...chamberSurvey.fragments, ['walk-e3a0e83036018c', {
+      from: 'grace_avenue_balcony',
+      sha256: 'b791f6a7389aaf65bd0a1396830c295cea73e3a8a2f4904d9011fbcc1e520664',
+      proof: '9d2f06e02dd5d76cb36d1d910575bdca2a8d86203f28ca4d4e3bcca0d879d7c6',
+    }]],
     verify(book) {
-      canopySurvey.verify({...book, chamberReturn: true});
-      checkDrainageReturn(book);
+      chamberSurvey.verify({...book, ridgeWalk: true});
+    },
+    restrictions: '1ea1612620f06a5fbb182a0b23ccde8b1bbc3f6be074610e8d88e5c3e69fb861',
+    pickups: {
+      ...chamberSurvey.pickups, sites: 5262, routes: 5084, shadow: 1792, preserved: 2674,
+      bindings: '22e1aef6992359f77c1c051c17665747b2c5eaa9356d3f3dd7946f83310a9d69',
+      evidence: '136da4f1a64daa303529cdc6b0bafe850aa65cf9b0eb74153f8bdd4821fa968a',
     },
   },
+  '1.0.0-alpha.119': chamberSurvey,
   '1.0.0-alpha.118': {
     ...canopySurvey, tool: '1.0.0-alpha.116',
     restrictions: '4d52fe65d0e12f8e8741b82bd46c5999939ed94549e133b5033b931614d30bda',
@@ -2400,7 +2423,12 @@ const galleryTo = 'grace_shadow_keep_storehouse_first_floor';
 const canopyWalk = 'grace-a9a48910250f71';
 const canopyReturn = 'grace-ed0a47a020c148';
 const drainageReturn = 'grace-17343cfb80591c';
+const ridgeDescent = 'grace-4f1686ef0381bf';
 const movements = new Map([
+  [ridgeDescent, {
+    floor: 'm61', verifyGuide: checkRidgeSteps,
+    steps: [['stone_steps', [165020, -297851, -1620], /第一跳朝东偏北.*第二根石柱.*斜坡/]],
+  }],
   [drainageReturn, {
     floor: 'm15_00_00_00', singleLanding: true, verifyGuide: checkDrainageSteps,
     steps: [
@@ -3840,6 +3868,27 @@ export function checkViaductDirection({routes, pairs, notices, restrictions, way
   assert(!waypoints.directions.some(([a, b]) => a === tower && b === east));
   assert(!waypoints.edges.some(([a, b]) => a === tower && b === east));
   assert(waypoints.edges.some(([a, b]) => a === east && b === tower));
+}
+
+// The full drop is lethal in one jump. Check every landing in order.
+// 直接跳下整段悬崖会摔死，所以要按顺序核对每个落点。
+export function checkRidgeSteps(walk) {
+  const {id, origin, guide, parts, receipt} = walk;
+  assert.equal(id, ridgeDescent);
+  assert.equal(origin, 'grace_scadu_altus_main_scaduview_cross');
+  assert.equal(guide.relief, 111, id);
+  const [step] = checkTransferSteps(walk, 667, 24, [10]);
+  assert.deepEqual(guide.labels.slice(10, 12), ['东侧崖沿', '崖下斜坡'], id);
+  assert.equal(step[3], '沿两根石柱分三次跳下东崖', id);
+  assert.match(step[4], /东偏北.*5\.7 米.*6\.6 米.*正东稍偏南.*5\.9 米.*12 米.*东偏南.*5\.2 米.*11\.2 米/, id);
+  assert.match(step[5], /完全停稳/, id);
+  assert.match(step[6], /直接跳到崖底.*摔死/, id);
+  assert.match(guide.steps[11][6], /无法原路跳回.*打破封印石堆.*灵马/, id);
+  assert.deepEqual(parts[0].points.at(-1), [12780.265, 420.1872, 11277.822], id);
+  assert.deepEqual(receipt.gaps[0].footholds, [
+    [12785.81, 413.5688, 11279.04], [12791.7, 401.5752, 11278.7], [12796.767, 390.4021, 11277.66],
+  ], id);
+  assert.deepEqual(parts[1].points[0], receipt.gaps[0].footholds.at(-1), id);
 }
 
 export function checkDrainageSteps(walk) {
@@ -5571,9 +5620,10 @@ export async function checkAshPickups(edition, arrivals, catalog) {
   }
 }
 
-// The foothill junction is shared. The mounted return starts two points before the uphill landing.
-// 山脚的接点可以共用。从崖顶骑马跳下时，起跳位置与上山落点相隔两个轨迹点。
-export function checkShadowReturns({pairs, restrictions, waypoints}) {
+// Only the descent changes. Climbing still requires Torrent and an unsealed spiritspring.
+// 新步道只能下山。上山时仍须解封灵魂气流并骑上灵马。
+export function checkShadowReturns(book) {
+  const {pairs, restrictions, waypoints} = book;
   const tree = 'grace_shadow_keep_scadutree_base', chapel = 'grace_shadow_keep_tree_worship_sanctum';
   for (const [from, to, id] of [[tree, chapel, 'grace-ca49b071e8892d'], [chapel, tree, 'grace-25f5074b715623']]) {
     assert.equal(pairs[from][to], id);
@@ -5585,6 +5635,20 @@ export function checkShadowReturns({pairs, restrictions, waypoints}) {
   const low = ['walk-2974b34055cf1f', 0, 92], crest = 'walk-c3030a73c5b925';
   const climb = checkBearing({pairs, waypoints}, moorth, cross,
     ['须能骑乘灵马，并已打破封印灵魂气流的石堆。'], /向东绕上岩台.*往南打破石堆.*骑灵马.*南侧高地/, low, [crest, 0, 103]);
+  if (book.ridgeWalk) {
+    assert.equal(climb.before.join, true);
+    assert.equal(climb.before.anchor, 'a2042f57431ac5d512d00902');
+    assert.equal(climb.after.anchor, '32de4104c6d60fbf8d0f5e18');
+    assert.equal(pairs[cross]?.[moorth], ridgeDescent);
+    assert.deepEqual(book.routes[ridgeDescent], [cross, moorth, 667, 111]);
+    assert.match(book.notices[ridgeDescent], /东侧山脊下马.*两根石柱分三次.*跳偏可能摔死.*尚未实走.*灵魂气流/);
+    for (const key of ['gates', 'returns', 'terrain', 'thresholds']) {
+      assert(!Object.hasOwn(restrictions[key], ridgeDescent), key);
+    }
+    assert(!waypoints.edges.some(([a, b]) => (a === cross && b === moorth) || (b === cross && a === moorth)));
+    assert(!waypoints.directions.some(([a, b]) => a === cross && b === moorth));
+    return;
+  }
   const drop = checkBearing({pairs, waypoints}, cross, moorth,
     ['须已打破崖下的封印石堆，并能骑乘灵马托雷特。跳落位置按地形推算，尚未实走。看不清灵魂气流时请勿跳下。'],
     /西北约两米到崖边.*面朝北.*灵魂气流.*骑灵马朝正北.*向前跳.*气流东南侧.*不要下马.*西北走约六米/, [crest, 0, 101], low);
@@ -5595,7 +5659,7 @@ export function checkShadowReturns({pairs, restrictions, waypoints}) {
 
 // Check the approach and the landing in travel order. Only the landing gets a new junction.
 // 按通行顺序核对指引前后的轨迹。新增的取物交点只能落在指引结束后接回的实线上。
-export function checkPickupDirections(directions, lowWall = false) {
+export function checkPickupDirections(directions, lowWall = false, wellRim = false) {
   function check(from, approach, landing, text) {
     const [id, point] = landing;
     const to = pickupLandings.get(id).from;
@@ -5608,7 +5672,17 @@ export function checkPickupDirections(directions, lowWall = false) {
     const landingStop = after.prefix ?? after;
     assert.deepEqual([landingStop.routeId, landingStop.part, landingStop.point], [id, 0, point], to);
     if (after.prefix && id === 'walk-8cbf40fb74e9ce') {
-      if (lowWall) {
+      if (wellRim) {
+        assert(lowWall);
+        assert.deepEqual(before, {
+          routeId: 'walk-e3a0e83036018c', part: 1, point: 1, anchor: '63cdf4b54653e094808af1c8',
+          landmark: '龙翼下方的井沿', join: true, prefix: {
+            routeId: 'walk-76fdb3a40aa94c', part: 0, point: 14, anchor: 'ecd0307344a2cc31756bece0',
+            landmark: '罗德尔骑士附近的矮墙前',
+          },
+        });
+        assert.match(row[2], /^避开罗德尔骑士.*跳过矮墙.*屋顶.*水井东南侧.*井的西南侧.*挪半步.*东北跳上井沿/);
+      } else if (lowWall) {
         assert.deepEqual(before, {
           routeId: 'walk-76fdb3a40aa94c', part: 0, point: 14, anchor: 'ecd0307344a2cc31756bece0',
           landmark: '罗德尔骑士附近的矮墙前', join: true,
@@ -5646,7 +5720,8 @@ export function checkPickupDirections(directions, lowWall = false) {
     /第三架梯子.*有毒雾陷阱.*乘升降机上楼.*上层出口.*木阶.*往西穿过坑道/);
   check('grace_altus_plateau_mt_gelmir_ninth_mt_gelmir_campsite', ['walk-05e809cf314125', 1, 8], ['walk-c674b8b77907f6', 43],
     /下爬约 45 米.*商人营地.*第三架梯子.*天然石桥.*桥北端.*较低的岩阶.*南端接回实线/);
-  check('grace_avenue_balcony', ['walk-76fdb3a40aa94c', 0, lowWall ? 14 : 8], ['walk-8cbf40fb74e9ce', 8],
+  check('grace_avenue_balcony', wellRim ? ['walk-e3a0e83036018c', 1, 1]
+    : ['walk-76fdb3a40aa94c', 0, lowWall ? 14 : 8], ['walk-8cbf40fb74e9ce', 8],
     /龙翼下方的水井.*井底的铁门.*推开木门.*长梯.*恶兆之子.*往东北走/);
   check('grace_impassable_greatbridge', ['walk-6cad73b151920a', 4, 16], ['walk-cda5ad692da5bd', 54],
     /蝙蝠.*窄台.*助跑约 4 米.*岩坡.*墓地.*长梯.*第二架梯子下到院内/);
@@ -5870,6 +5945,52 @@ function checkLowWall(track, stop) {
   assert.equal(Math.round((end.distance - start.distance) * 1000), 34022);
 }
 
+// Review the action and the approach independently. An equal height alone cannot identify a fork.
+// 分别复核跨越和此前的街道。岔口必须同时匹配地面锚点和三维坐标。
+async function checkWellRim(edition, restrictions, stop, track, origin) {
+  const {prefix} = stop;
+  const street = await readTrack(edition, prefix.routeId, origin);
+  checkLowWall(street, prefix);
+  const {trace, evidence, stops} = track;
+  const rim = trailStop(track, stop, false);
+  assert.equal(rim, stops.at(-1));
+  assert.equal(evidence.digest, 'b791f6a7389aaf65bd0a1396830c295cea73e3a8a2f4904d9011fbcc1e520664');
+  assert.equal(evidence.canDepart, false);
+  assert.throws(() => trailStop(track, stop, true));
+  assert.deepEqual(evidence.links, [
+    {kind: 'stone_steps', forward: true, reverse: false, rise: -6.5924, meters: 0},
+  ]);
+  assert.equal(evidence.parts.length, 2);
+  assert(evidence.parts.every(part => part.floor === 'm11_00_00_00' && part.reverse));
+  assert(!trace.receipt.crossMap && trace.parts.every(part => !part.frame));
+  assert.deepEqual(stops.slice(0, 15), street.stops.slice(0, 15));
+  assert.deepEqual(stops[15].position, [-232.6926, -57.4962, -159.3994]);
+  assert.equal(Math.round((stops[15].distance - stops[14].distance) * 1000), 380);
+  const [jump] = trace.receipt.gaps;
+  assert.equal(trace.receipt.gaps.length, 1);
+  assert.equal(jump.reason, 'stone_steps');
+  assert.deepEqual(jump.footholds, [
+    [-234.5236, -57.422, -157.3045], [-236.6797, -56.74, -156.0791],
+    [-239.2903, -59.323, -156.536], [-244.4883, -65, -155.5143],
+    [-247.0615, -65, -155.4534], [-249.5738, -65, -152.8194],
+    [-249.3438, -65, -152.5294], [-247.8368, -64.0886, -150.6502],
+  ]);
+  assert.deepEqual(trace.parts[1].points, [jump.footholds.at(-1), jump.footholds.at(-1)]);
+  assert.equal(stops.at(-2).key, rim.key);
+  assert.equal(stops[15].distance, rim.distance);
+  const actions = trace.guide.steps.filter(step => step[7]);
+  assert.equal(actions.length, 1);
+  assert.deepEqual(actions[0].slice(0, 3), [0, 15, 0]);
+  assert.equal(actions[0][7], '衔接');
+  assert.equal(actions[0][4], jump.detail);
+  assert.match(actions[0][5], /挪半步.*东北跳上井沿/);
+  for (const id of [prefix.routeId, stop.routeId]) {
+    assert(!restrictions.oneWay.includes(id));
+    for (const key of ['gates', 'thresholds', 'terrain', 'returns', 'returnVia'])
+      assert.equal(restrictions[key]?.[id], undefined, id);
+  }
+}
+
 // The wooden door is outside the measured span. Reverse only the last ladder and its approach.
 // 实线止于木门内侧，反向使用的只有末段长梯和实测地面。
 async function checkRoadsideLanding(edition, restrictions, stop, track, origin) {
@@ -5956,8 +6077,13 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
         if (!reverse && stop.routeId === 'walk-76fdb3a40aa94c' && hasMixedRoutes(edition.version.programVersion, 119))
           checkLowWall(track, stop);
         if (Object.hasOwn(stop, 'prefix')) {
-          assert(reverse && stop.join === true && !stop.throughText);
-          if (from === 'grace_avenue_balcony') {
+          assert(stop.join === true && !stop.throughText);
+          if (!reverse) {
+            assert(hasMixedRoutes(edition.version.programVersion, 120));
+            assert.equal(from, 'grace_avenue_balcony');
+            assert.equal(to, 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside');
+            await checkWellRim(edition, restrictions, stop, track, from);
+          } else if (from === 'grace_avenue_balcony') {
             assert(hasMixedRoutes(edition.version.programVersion, 118));
             assert.equal(to, 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside');
             await checkRoadsideLanding(edition, restrictions, stop, track, to);
@@ -6091,7 +6217,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     ? {sources: 317, claims: 303, aliases: 332, split: 3, previousClaims: 335, sequences: 6}
     : {sources: 33, claims: 28, aliases: 35, split: 3, previousClaims: 38, sequences: 6}, 'Shared grant coverage');
   if (hasMixedRoutes(manifest.programVersion, 117))
-    current = await reviewApproaches(edition, current, hasMixedRoutes(manifest.programVersion, 119));
+    current = await reviewApproaches(edition, current,
+      hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120));
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();

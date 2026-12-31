@@ -155,10 +155,28 @@ export async function checkExits({edition, graph, book, budget, world, fulfilled
       if (open) assert.deepEqual(route.legs.map(leg => leg.id), [id]);
     }
     const cross = 'grace_scadu_altus_main_scaduview_cross', ruins = 'grace_scadu_altus_moorth_ruins';
-    const climb = guide(ruins, cross), drop = guide(cross, ruins);
-    assert.match(drop.requires[0], /封印石堆.*骑乘灵马.*尚未实走.*请勿跳下/);
-    assert.deepEqual(drop.trails.after, climb.trails.before);
-    assert.deepEqual([drop.trails.before.point, climb.trails.after.point], [101, 103]);
+    const climb = guide(ruins, cross);
+    if (hasMixedRoutes(edition.version.programVersion, 120)) {
+      const id = 'grace-4f1686ef0381bf';
+      const drop = trip(cross, ruins, 'available', 667);
+      assert.deepEqual(drop.legs.map(leg => leg.id), [id]);
+      assert.deepEqual(drop.gates, []);
+      assert.deepEqual(climb.requires, ['须能骑乘灵马，并已打破封印灵魂气流的石堆。']);
+      assert.deepEqual([climb.trails.before.point, climb.trails.after.point], [92, 103]);
+      if (readTraces) {
+        const {trace, evidence} = await journey.readTrack(edition, id, cross);
+        assert.equal(trace.guide.steps.length, 24);
+        assert.deepEqual(trace.receipt.gaps.map(gap => gap.footholds?.length), [3]);
+        assert.deepEqual(evidence.links.map(link => [link.kind, link.forward, link.reverse]), [['stone_steps', true, false]]);
+        assert.match(trace.guide.steps[10][4], /第一跳朝东偏北.*第一根石柱.*第二根石柱.*斜坡/);
+        assert.match(trace.guide.steps[11][6], /无法原路跳回.*打破封印石堆.*灵马/);
+      }
+    } else {
+      const drop = guide(cross, ruins);
+      assert.match(drop.requires[0], /封印石堆.*骑乘灵马.*尚未实走.*请勿跳下/);
+      assert.deepEqual(drop.trails.after, climb.trails.before);
+      assert.deepEqual([drop.trails.before.point, climb.trails.after.point], [101, 103]);
+    }
     if (readTraces) await checkCapital({edition, graph, book, budget, trip});
   }
   const down = guide(graveyard, trail), up = guide(trail, graveyard), through = guide(darklight, trail);

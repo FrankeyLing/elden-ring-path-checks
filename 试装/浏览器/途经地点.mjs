@@ -21,7 +21,9 @@ export function verifyConnections(record, programVersion, webDigest) {
   const {lift, passages, mixed, overviews, crossings, ...core} = record;
   if (hasMixedRoutes(programVersion, 79)) {
     assert.deepEqual(crossings, {
-      wind: ['grace_scadu_altus_main_scaduview_cross', 'directions:0', 'grace_scadu_altus_moorth_ruins'],
+      wind: hasMixedRoutes(programVersion, 120)
+        ? ['grace_scadu_altus_moorth_ruins', 'directions:0', 'grace_scadu_altus_main_scaduview_cross']
+        : ['grace_scadu_altus_main_scaduview_cross', 'directions:0', 'grace_scadu_altus_moorth_ruins'],
       church: '步行到这里 · 125 米', capital: '步行到这里 · 228 米',
       pickup: '全程步行\n步行 748 米\n传送 0 次',
     });
@@ -349,7 +351,7 @@ async function checkOverland(page, url) {
 
 // Keep the same save across the two capital phases, including the earlier gate confirmation.
 // 本周目从旧王城进入灰城后保留开门记录，检查器用同一份存档核对两次规划。
-async function checkCrossings(open, url) {
+async function checkCrossings(open, url, programVersion) {
   const page = await open(phone);
   const panel = page.locator('#page');
   const go = params => page.goto(url + '?' + new URLSearchParams(params));
@@ -368,19 +370,35 @@ async function checkCrossings(open, url) {
     assert.equal(await panel.locator('.waypoints,[data-action="destination"]').count(), 0);
   }
   try {
-    // A spiritspring landing needs Torrent even if the seal has been broken.
-    // 灵魂气流解除封印后也要骑灵马跳落，不能把这条返程列入全程步行。
-    await go({page: 'graces', from: 'grace_scadu_altus_main_scaduview_cross'});
-    const end = panel.locator('[data-action="end"][data-id="grace_scadu_altus_moorth_ruins"]');
-    await panel.locator('[data-action="served"]').click();
-    await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+    // Test the walk and the mounted route separately so that swapping endpoints cannot turn the climb into a walk.
+    // 分别核对步道与骑乘指引，防止玩家交换起终点后看到步行上崖的错误路线。
+    const ridge = hasMixedRoutes(programVersion, 120);
+    const cross = 'grace_scadu_altus_main_scaduview_cross', ruins = 'grace_scadu_altus_moorth_ruins';
+    const pick = async (from, to) => {
+      await go({page: 'graces', from});
+      await panel.locator('[data-action="served"]').click();
+      await panel.locator('[data-action="served"][aria-pressed="true"]').waitFor();
+      return panel.locator('[data-action="end"][data-id="' + to + '"]');
+    };
+    if (ridge) {
+      const down = await pick(cross, ruins);
+      assert.equal(await down.locator('.distance').innerText(), '步行 667 米');
+      await down.click();
+      assert.equal(await walk.innerText(), '步行到这里 · 667 米');
+    }
+    const end = ridge ? await pick(ruins, cross) : await pick(cross, ruins);
     assert.equal(await end.count(), 0);
     await panel.locator('[data-action="overland"][aria-pressed]').click();
     assert.match(await end.locator('.distance').innerText(), /分段走法/);
     await end.click();
     const mounted = await guide.innerText();
-    assert.match(mounted, /打破崖下的封印石堆.*骑乘灵马.*尚未实走.*灵魂气流/);
-    assert.match(mounted, /骑灵马朝正北.*气流东南侧.*落稳前不要下马/);
+    if (ridge) {
+      assert.match(mounted, /须能骑乘灵马，并已打破封印灵魂气流的石堆/);
+      assert.match(mounted, /向东绕上岩台.*往南打破石堆.*骑灵马借风跃上南侧高地/);
+    } else {
+      assert.match(mounted, /打破崖下的封印石堆.*骑乘灵马.*尚未实走.*灵魂气流/);
+      assert.match(mounted, /骑灵马朝正北.*气流东南侧.*落稳前不要下马/);
+    }
     assert.equal(await walk.count(), 0);
     const wind = await guide.locator('[data-action="waypoint"]').evaluateAll(nodes => nodes.map(n => n.dataset.id));
 
@@ -458,7 +476,7 @@ export async function checkConnections(open, url, programVersion, webDigest) {
     result.lift = await climb(open, url);
     result.mixed = await transferBetweenWalks(open, url);
   }
-  if (hasMixedRoutes(programVersion, 79)) result.crossings = await checkCrossings(open, url);
+  if (hasMixedRoutes(programVersion, 79)) result.crossings = await checkCrossings(open, url, programVersion);
   verifyConnections(result, programVersion, webDigest);
   return result;
 }

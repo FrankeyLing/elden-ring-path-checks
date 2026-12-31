@@ -47,6 +47,7 @@ export function laterGates(version) {
   if (hasMixedRoutes(version, 76)) added.push('flag:11000600', 'flag:11000546');
   if (hasMixedRoutes(version, 98)) added.push('flag:20010800');
   if (hasMixedRoutes(version, 107)) added.push('flag:20008562');
+  if (hasMixedRoutes(version, 120)) added.push('belurat:first-stairs-intact');
   return added;
 }
 

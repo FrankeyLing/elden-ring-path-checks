@@ -40,6 +40,25 @@ test('drawing extra footholds never charges the crossing twice on a clipped appr
   assert.equal(stops.at(-1).height, 4);
 });
 
+test('the profile separates successive footholds at the same distance and starts the gap at the rim', () => {
+  const rim = {part: 1, landmark: '井沿'};
+  const tip = [10, -4, 0];
+  const descent = {parts: [{points: [[0, 0, 0], [2, 0, 0]]}, {points: [tip, tip]}],
+    receipt: {gaps: [{reason: 'stone_steps', footholds: [[4, 1, 0], [6, -3, 0], tip]}]}};
+  const points = [{...a, directions: '顺梯下井', trails: {before: rim}}, b];
+  const loaded = new Map([[rim, descent]]);
+  const [profile] = itineraryProfiles(points, loaded, baseline);
+  assert.equal(profile.elevation.meters, 2);
+  const {paths, marks, bands} = elevationChart(profile.elevation);
+  const xs = paths[0].line.split('L').slice(1).map(p => Number(p.split(',')[0]));
+  assert.equal(xs.length, 4);
+  assert(xs.every((x, i) => !i || x > xs[i - 1]));
+  assert.equal(bands[0].rise, -11);
+  assert.equal(bands[0].x, marks[1].x);
+  assert(Math.abs(xs.at(-1) - marks[1].x) < .01);
+  assert.deepEqual(itineraryProfiles(points, loaded, baseline), [profile]);
+});
+
 test('each written descent starts at the nearest calibrated grace', () => {
   const edge = {to: b.id};
   const points = [{...a, walk: b.id, preview: [edge]}, {...b, directions: 'well'}, c];

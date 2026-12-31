@@ -1,5 +1,6 @@
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from scripts.snapshot_reader import content_digest
 from scripts.waypoints import bind_trails, register_approaches
@@ -41,6 +42,47 @@ class DirectionTrails(unittest.TestCase):
             self.trail["join"] = value
             with self.assertRaisesRegex(ValueError, "Invalid pickup join"):
                 self.bind("before", "a")
+
+    def test_signed_descent_binds_only_before_the_first_jump(self):
+        floor = dict(floor="street", anchors=["start", "fork", "other"], reverse=True)
+        head = dict(routeId="walk-head", part=0, point=1, anchor="fork", source="first", landmark="矮墙")
+        trail = dict(self.trail, join=True, anchor="rim", prefix=head)
+        proofs = {
+            "walk-head": dict(routeId="walk-head", digest="first", canDepart=True, parts=[floor], links=[]),
+            "walk-low": dict(self.proof, canDepart=False,
+                             parts=[dict(floor, anchors=["start", "fork", "jump"]),
+                                    dict(floor, anchors=["rim", "rim"])],
+                             links=[dict(kind="stone_steps", forward=True, reverse=False, rise=-5, meters=0)]),
+        }
+
+        def run(source=proofs, side="before", rules=None):
+            stops = {side: deepcopy(trail)}
+            book = dict(waypoints=dict(directions=[["a", "b", "cross", [], stops]]), restrictions=rules or {})
+            origin = "a" if side == "before" else "b"
+            bind_trails(book, dict.fromkeys(source, origin), source, dict.fromkeys(("a", "b"), [0, 0, 0, ["M00"]]))
+            return stops[side]
+
+        with self.assertRaises(ValueError):
+            run()
+        with patch("scripts.waypoints._DESCENTS", {"walk-low": "signed"}):
+            self.assertNotIn("source", run()["prefix"])
+            with self.assertRaises(ValueError):
+                run(side="after")
+            for key in proofs:
+                with self.assertRaises(ValueError):
+                    run(rules={"gates": {key: ["seal"]}})
+            for change in [
+                    lambda p: p.update(canDepart=True),
+                    lambda p: p["parts"][0].update(anchors=["other", "fork", "jump"]),
+                    lambda p: p["parts"][1].update(floor="underground"),
+                    lambda p: p["links"][0].update(reverse=True),
+                    lambda p: p["links"][0].update(forward=False),
+                    lambda p: p["links"][0].update(rise=1),
+                    lambda p: p["links"][0].update(kind="native_transfer")]:
+                candidate = deepcopy(proofs)
+                change(candidate["walk-low"])
+                with self.assertRaises(ValueError):
+                    run(source=candidate)
 
     def test_mine_join_retains_the_entire_approved_prefix(self):
         head = dict(routeId="walk-head", part=0, point=1, anchor="drop", source="first", landmark="上层")
