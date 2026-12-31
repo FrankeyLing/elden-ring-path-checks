@@ -283,6 +283,11 @@ const viaductMeasurements = {
 };
 
 const measurements = {
+  '1.0.0-alpha.109': {
+    ...viaductMeasurements,
+    catalog: 'b50031fe4a45f80dbb308e9111d232cc0a62185cf2ba0630b6bed1e4a83a8f7c',
+    registry: '6da8905b626115a397696d1785ef47bf9d3eabc51d909b6b30e6e29e5389edf1',
+  },
   '1.0.0-alpha.108': {
     ...viaductMeasurements,
     catalog: '51b9945ee91f9e15d05d53148457d077831f920e2821ae11e41ef48dbbdc0388',

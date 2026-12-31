@@ -283,3 +283,39 @@ test('洞底缓坡返程沿实测点上坡，保留两端的落脚点', async ()
     assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
   }
 });
+
+test('the Moorth return keeps both jumps, the central stone and the signed ground on both sides', async () => {
+  const from = [12505.059, 385.7212, 11206.997], mid = [12506.285, 386.61257664, 11206.18];
+  const to = [12507.516, 387.6606, 11206.074];
+  const trace = {id: 'moorth', origin: 'grace_scadu_altus_moorth_ruins',
+    parts: [{points: [[12504, 385.7, 11207], from]}, {points: [to, [12508.5, 387.66, 11206.2]]}],
+    receipt: {gaps: [{reason: 'stone_steps', detail: '经踏石跳上岩台。', footholds: [mid, to]}]},
+    guide: {levels: ['岩坡'], labels: ['出发', '踏石', '取物'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '沿踏石登台', '', '', '', '衔接'],
+      [1, 1, 0, '取物', '', '', '']]}};
+  const link = {kind: 'stone_steps', forward: true, reverse: true, rise: 1.9394, meters: 0};
+  const parts = [[null, 'a498c5b9bf58a060f53a2950'], ['9e2c5773a15c35fdad7aca23', null]]
+    .map(anchors => ({floor: 'm61', anchors, reverse: true}));
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links: [link]})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 3, 0);
+  assert.deepEqual(back.receipt.gaps[0].footholds, [mid, from]);
+  assert.match(back.receipt.gaps[0].detail, /向西跳.*踏石.*向西北跳/);
+  assert.equal(back.links[0].rise, -1.9394);
+  for (const alter of [
+    t => t.trace.receipt.gaps[0].footholds.shift(),
+    t => t.trace.receipt.gaps[0].footholds[0][1] += .01,
+    t => t.trace.receipt.gaps[0].footholds[1][2] -= .01,
+    t => t.evidence.links[0].reverse = false,
+    t => t.evidence.links[0].rise += .1,
+    t => t.evidence.links[0].rise = .8,
+    t => { t.trace.receipt.gaps[0].footholds.shift(); t.evidence.links[0].rise = .8; },
+    t => t.evidence.parts[0].anchors[1] = null,
+    t => t.evidence.parts[1].anchors[0] = null,
+    t => t.trace.origin = 'other',
+  ]) {
+    const damaged = structuredClone(track);
+    alter(damaged);
+    assert.throws(() => pickupSpan(damaged, 3, 0));
+  }
+});

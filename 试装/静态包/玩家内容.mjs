@@ -1561,7 +1561,19 @@ const windmillSurvey = {
   },
 };
 
+const steppingStoneSurvey = {
+  ...windmillSurvey, tool: '1.0.0-alpha.107',
+  restrictions: '416551c2286415f7f25b3983fce7c44c00d34d65d0dd15f63e325cc259203c9a',
+  pickups: {
+    ...windmillSurvey.pickups, sites: 5004, routes: 4826, preserved: 2608, shadow: 1750, underground: 129,
+    detours: 1331, battlePassages: 7,
+    bindings: '7da36b1e00a2389f7f095b613b41e1400e6ac0fb7045a85a0cfef9f1ccdb0338',
+    evidence: '28b7e81ffba92b1cd71e7f5d7f11b95176fe3c11526ee3712d8e0bff2c6ed8e4',
+  },
+};
+
 const surveys = {
+  '1.0.0-alpha.109': steppingStoneSurvey,
   '1.0.0-alpha.108': windmillSurvey,
   '1.0.0-alpha.107': viaductSurvey,
   '1.0.0-alpha.106': fissureSurvey,

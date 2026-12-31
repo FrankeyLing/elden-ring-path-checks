@@ -355,7 +355,45 @@ function checkWell(id, proof, previous, pickup) {
   pickup.wellDoor = true;
 }
 
+// Bind each threshold to both floor anchors before authorizing a reverse traversal.
+// 核准返程前，逐道检查门槛两侧的地面锚点。
+const battlePassages = new Map([
+  ['walk-9c4aff977d3c62', 'arena'], ['walk-ecb7137c8802ec', 'arena'],
+  ['walk-02cb5117b0719b', 'church'], ['walk-5132f5b4a68782', 'church'], ['walk-66d58c05a1d239', 'church'],
+  ['walk-439f8487677610', 'cellar'], ['walk-ce4c19443fc7a9', 'secondCellar'],
+]);
+
+function checkBattlePassage(id, proof, previous, pickup) {
+  const kind = battlePassages.get(id);
+  const cellar = kind === 'cellar' || kind === 'secondCellar';
+  const floor = cellar ? 'm60' : 'm10_00_00_00';
+  const victory = cellar ? 'flag:1044360800' : 'flag:10000800';
+  const opened = cellar ? 'flag:1044368540' : 'flag:10008540';
+  assert.equal(pickup.origin, cellar ? 'grace_limgrave_main_waypoint_ruins_cellar' : 'grace_stormveil_secluded_cell', id);
+  assert(pickup.preserved && !pickup.rerouted && previous.canDepart, id);
+  assert(previous.parts.every(part => part.reverse && part.floor === floor), id);
+  const anchors = previous.parts.map(p => p.anchors);
+  const links = [], thresholds = [];
+  function crossing(name, rise, end, a, b) {
+    const i = links.length;
+    assert.equal(anchors.slice(0, i + 1).reduce((n, row) => n + row.length, 0), end, id);
+    assert.deepEqual([anchors[i].at(-1), anchors[i + 1][0]], [a, b], id);
+    links.push({kind: name, forward: true, reverse: false, meters: 0, rise});
+    thresholds.push([victory, end - 1, end], [victory, end, end - 1]);
+    if (name === 'switch_door') thresholds.push([opened, end, end - 1]);
+  }
+  if (!cellar) crossing('encounter_gate', 0, 5, 'b7422636671cfbd295bbfe93', '278297827d3daaa189c1ec76');
+  if (kind === 'church') crossing('switch_door', 0, 22, '415cf8a83aa3c75ec8fc2daa', 'b8cade924ba26194ad38fd99');
+  if (kind === 'cellar') crossing('switch_door', .1103, 2, '096de9c73cdeab8c37212012', '07f76a30734a6b29b107d7b0');
+  if (kind === 'secondCellar') crossing('switch_door', .1103, 2, '7347a96c61225cb3debe2ccc', '4344cfec59e7033e87607220');
+  assert.equal(anchors.length, links.length + 1, id);
+  assert.deepEqual(previous.links, links, id);
+  assert.deepEqual(proof, {...previous, digest: proof.digest, links: links.map(link => ({...link, reverse: true}))}, id);
+  pickup.battlePassage = {victory, thresholds};
+}
+
 export function checkPickupChange(id, proof, previous, pickup, caves) {
+  if (pickup && battlePassages.has(id)) return checkBattlePassage(id, proof, previous, pickup);
   if (pickup?.origin === 'grace_belurat_tower_settlement' && previous.links[1]?.kind === 'switch_door')
     return checkWell(id, proof, previous, pickup);
   if (pickup?.stairDescent) return checkStairProof(id, proof, previous, pickup);
@@ -487,7 +525,7 @@ function checkMovingExit(proof, restrictions, key, stop) {
 // 将新版指引和每个岔口锚点都绑定到原始路线文件。
 export async function verifyPickupProofs(pickups, originals, review, restrictions) {
   const evidence = new Map();
-  const platforms = [], sequences = new Map(), wells = [];
+  const platforms = [], sequences = new Map(), wells = [], battles = [];
   const ascents = [], caves = [], rides = [], climbs = [], leaps = [], doors = [], exits = [];
   for (const [key, {origin, proof, preserved, outbound, cave, returnRide}] of pickups) {
     if (cave) {
@@ -543,6 +581,14 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
       assert(!restrictions.oneWay.includes(key), key);
       exits.push(key);
     }
+    if (pickups.get(key).battlePassage) {
+      const {victory, thresholds} = pickups.get(key).battlePassage;
+      assert(!restrictions.oneWay.includes(key) && !restrictions.terrain[key], key);
+      assert(!restrictions.returns[key] && !restrictions.returnVia?.[key], key);
+      assert.deepEqual(restrictions.gates[key], [victory], key);
+      assert.deepEqual(restrictions.thresholds[key], thresholds, key);
+      battles.push(key);
+    }
     if (pickups.get(key).wellDoor) {
       assert(!restrictions.oneWay.includes(key) && !restrictions.terrain[key], key);
       assert(!restrictions.returns[key] && !restrictions.returnVia?.[key], key);
@@ -591,6 +637,8 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     assert.equal(await hash(platforms.sort()), '8262c66486875fc4014a9aebb6f0df350bbbee81b1eb6aab1e6af406704efd63',
       'surveyed moving platform roster');
   }
+  assert.equal(battles.length, review.battlePassages ?? 0, 'battle passages');
+  if (battles.length) assert.deepEqual(battles.sort(), [...battlePassages.keys()].sort(), 'battle returns');
   assert.equal(wells.length, review.wellDoors ?? 0, 'well returns');
   if (wells.length) {
     assert.equal(await hash(wells.sort()), '80f6af20165aaa40692bf4a73ea03c6c51c978d271c3377b3426015dc32b7548',
