@@ -263,7 +263,7 @@ const measurements = {
     ...ellacMeasurements,
     catalog: '9c1af5116db999f7ae8d0ad8fc9113da5f39cf0af6e9fc9bcfb895b3ea9d3206',
     registry: '32f7ffb688891681763aa2325ce2bd646b4092f32d6c2a2a369e98c404e37eff',
-    traces: [404, '4429984a0c798c088cf1e6f86abc8fe4d815ed63563ca89f29817f7460a23ba1'],
+    traces: [404, '4e8559c567f894723b411d79ff5bbd6a75735a828c0808e7f864f56b423139f4'],
     passages: [404, '5bc20bee1825e2c6fc8a5b19f1b27cedae5a08f1d6784004cc2312c2fa6f26ba'],
   },
   '1.0.0-alpha.101': {...ellacMeasurements, registry: '5dc5aaef479b1fad6e63caa848c29e7471cb03e96c509447d41c0c5f88ecfc62'},
