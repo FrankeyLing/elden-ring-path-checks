@@ -166,11 +166,16 @@ function checkShadowKeep(graph, book, world, budget, all, labels) {
   }
 }
 
-function checkGaelGate(graph, world, budget, all) {
+function checkGaelGate(graph, book, world, budget, all, labels) {
+  const side = 'grace_limgrave_rear_gael_tunnel_entrance';
   const from = 'grace_fort_gael_north', to = 'grace_caelid_gael_tunnel', balcony = 'grace_rotview_balcony';
   const fog = 'session:solo-play', rear = 'flag:32070560', shaft = 'grace-8e04c02e3cdb83';
   const enter = ['grace-72387570bb87f5', 'grace-afd2de9ac4fcd5', 'grace-84a2f1692dbc36'];
   const exit = ['grace-4168b95e2a6861', 'grace-39d4f432d03805', 'grace-28999ec83a44dc'];
+  assert(labels.get(rear)?.includes('盖尔坑道后门'));
+  assert.equal(book.pairs[side][to], enter.at(-1));
+  assert.equal(book.pairs[to][side], exit[0]);
+  for (const id of [enter.at(-1), exit[0]]) assert.deepEqual(book.restrictions.gates[id], [rear]);
   for (const selected of [[], [fog], [rear], [rear, fog]]) {
     for (const flags of [new Set(selected), new Set([...all].filter(key => ![fog, rear].includes(key) || selected.includes(key)))]) {
       const inspect = (a, b) => graph.inspect(a, b, budget, world, flags);
@@ -198,6 +203,12 @@ function checkGaelGate(graph, world, budget, all) {
         check(inspect(from, to), fog, 352, [shaft]);
         check(inspect(balcony, to), fog, 1091, ['grace-0864ba88e25df5', shaft]);
       }
+      // With the rear door closed, only an outside approach can bypass it.
+      // 后门关闭时，只有门外的玩家可以绕行至正门，再经竖井下到井底。
+      if (!flags.has(rear) && flags.has(fog)) {
+        check(inspect(side, to), fog, 2552, [...exit.slice(1), shaft]);
+      } else check(inspect(side, to), rear, 186, [enter.at(-1)]);
+      check(inspect(to, side), rear, 187, [exit[0]]);
       check(inspect(to, from), rear, 2387, exit);
     }
   }
@@ -266,6 +277,8 @@ function checkSeals(graph, book, world, budget, version) {
   if (coast) cases.push(
     ['flag:31150800', '两名亚人首领', 'grace_limgrave_main_coastal_cave',
       'grace_limgrave_main_church_of_dragon_communion', !hasMixedRoutes(version, 81)],
+  );
+  if (coast && !hasMixedRoutes(version, 123)) cases.push(
     ['flag:32070560', '盖尔坑道后门', 'grace_caelid_gael_tunnel', 'grace_limgrave_rear_gael_tunnel_entrance'],
   );
   if (keep) cases.push(
@@ -291,7 +304,7 @@ function checkSeals(graph, book, world, budget, version) {
     assert.deepEqual(book.restrictions.gates['walk-f7b00024752f6d'], ['flag:1049390201']);
   }
   if (hasMixedRoutes(version, 122)) checkEnsisGate(graph, world, budget, all);
-  if (hasMixedRoutes(version, 123)) checkGaelGate(graph, world, budget, all);
+  if (hasMixedRoutes(version, 123)) checkGaelGate(graph, book, world, budget, all, labels);
   const ensis = hasMixedRoutes(version, 44);
   const bridge = ensis || version === '1.0.0-alpha.43';
   if (ensis) {
