@@ -6,7 +6,19 @@ import {createHash} from 'node:crypto';
 const chamber = 'grace-a05bf539342577';
 const viaduct = 'grace-6849066c297629';
 const bower = 'grace-606ceafffe5b70';
+const westWall = 'grace-52dde6705aef97';
 const passages = new Map([
+  [westWall, {
+    origin: 'grace_scadu_altus_main_scadu_altus_west',
+    exit: 'grace_castle_ensis_checkpoint',
+    alternativeOf: 'grace-f96d9b042136a3',
+    floor: 'm61',
+    anchors: '3e2092af98d018405f17b747fcc8515d4184f1e87eb9ee132d075c6675890db0',
+    landings: new Map([
+      [2, ['710fce66ff6a421c298fed5e', 'c155728b2bbd50a2121821e46349caf0ed1f96c441791d9edfcbb459cde4ede5', ['walk-8a66a3f85cc243']]],
+      [3, ['73496da2a36afafb4127bbff', '8412f4458baa15a9cc406e780218ebf3df7e69ec2b2d93c1cc90efc9c4e96607', ['walk-73275cb6dc9947']]],
+    ]),
+  }],
   [bower, {
     origin: 'grace_altus_highway_junction',
     exit: 'grace_altus_plateau_main_bower_of_bounty',
@@ -93,10 +105,11 @@ for (const [id, passage] of passages) {
 export const isTurn = id => branches.has(id);
 // Each snapshot admits only the branches and landing signatures approved together.
 // 每版只接受与该版一起核准的取物分支和落脚点摘要。
-const towers = new Map([...branches].filter(([, {id}]) => id !== bower));
+const bowerTurns = new Map([...branches].filter(([, {id}]) => id !== westWall));
+const towers = new Map([...bowerTurns].filter(([, {id}]) => id !== bower));
 const chambers = new Map([...towers].filter(([, {id}]) => id !== viaduct));
 const fissure = new Map([...chambers].filter(([, {id}]) => id !== chamber));
-const rosters = new Map([fissure, chambers, towers, branches].map(rows => [rows.size, rows]));
+const rosters = new Map([fissure, chambers, towers, bowerTurns, branches].map(rows => [rows.size, rows]));
 function roster(count) {
   const entries = rosters.get(count);
   assert(entries, 'pickup turns');
@@ -122,17 +135,23 @@ function passageReturns(road) {
   assert(group.size > 0, road);
   return book => checkReturns(book, group, key => group.has(key));
 }
+export const checkWesternReturns = passageReturns(westWall);
 export const checkBowerReturns = passageReturns(bower);
 export const checkViaductReturns = passageReturns(viaduct);
 export const checkTurnReturns = book => checkReturns(book, book.chamberReturn ? chambers : fissure, isTurn);
 
-function checkReturns({routes, pairs, restrictions}, active, isApproved) {
+function checkReturns({routes, pairs, restrictions, alternatives}, active, isApproved) {
   const returnVia = {...restrictions.returnVia};
   const roads = new Set([...active.values()].map(({id}) => id));
   for (const id of roads) {
-    const {origin, exit} = passages.get(id);
+    const {origin, exit, alternativeOf} = passages.get(id);
     assert.deepEqual(routes[id].slice(0, 2), [origin, exit], id);
-    assert.equal(pairs[origin]?.[exit], id, id);
+    assert.equal(pairs[origin]?.[exit], alternativeOf ?? id, id);
+    if (alternativeOf) {
+      assert.equal(alternatives?.[id], alternativeOf, id);
+      assert.deepEqual(routes[alternativeOf].slice(0, 2), [origin, exit], id);
+      assert.deepEqual(restrictions.gates[alternativeOf], ['flag:2047448500'], id);
+    }
   }
   for (const key of [...active.keys(), ...roads]) {
     assert.deepEqual(restrictions.gates[key], key === chamber ? ['flag:16000860'] : undefined, key);
@@ -158,6 +177,13 @@ export function checkTurnProof(key, proof, prior) {
   for (const i of [0, -1]) {
     const pin = prior.parts.at(i).anchors.at(i);
     assert(pin && proof.parts.at(i).anchors.at(i) === pin, key);
+  }
+  if (passage === passages.get(westWall)) {
+    const original = ['native_transfer', 'native_transfer', 'stone_steps'];
+    assert.deepEqual(prior.links.map(link => link.kind), original.slice(0, span), key);
+    assert.deepEqual(prior.links.map(link => link.rise), [-.9885, -8.2454, -8.5677].slice(0, span), key);
+    assert.deepEqual(proof.links.map(link => link.rise), [-4.8648, -9.0787, -8.5677].slice(0, span), key);
+    assert(prior.links.every(link => !link.reverse) && proof.links.every(link => link.kind === 'stone_steps'), key);
   }
   if (passage === passages.get(bower)) {
     assert.deepEqual(prior.links.map(link => link.rise), [-9.5799, -1.1893], key);

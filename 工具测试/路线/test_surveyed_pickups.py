@@ -489,3 +489,23 @@ class SurveyedPickups(unittest.TestCase):
         for refs in ([], ["grace-033a2e38d80bc9"], [passage, passage]):
             with self.subTest(refs=refs), self.assertRaises(ValueError):
                 index_outlets(rows, {}, {**rules, "returnVia": {key: refs}})
+
+    def test_ensis_roof_is_an_exit_only_on_the_surveyed_route(self):
+        route = "grace-52dde6705aef97"
+        locked = "grace-f96d9b042136a3"
+        keys = ("walk-8a66a3f85cc243", "walk-73275cb6dc9947")
+        rows = {k: {"branch": {"passage": route}} for k in keys}
+        rules = {"oneWay": list(keys), "returnVia": {k: [route] for k in keys},
+                 "gates": {locked: ["flag:2047448500"]}}
+        index_outlets(rows, {}, rules)
+        with self.assertRaises(ValueError):
+            bind_passages(rows)
+        for key in keys:
+            wrong = {**rules["returnVia"], key: [locked]}
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                index_outlets(rows, {}, {**rules, "returnVia": wrong})
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                index_outlets(rows, {}, {**rules, "oneWay": [k for k in keys if k != key]})
+        for owner in (*keys, route):
+            with self.subTest(gate=owner), self.assertRaises(ValueError):
+                index_outlets(rows, {}, {**rules, "gates": {owner: ["flag:2047448500"]}})

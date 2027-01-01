@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {checkBranchProof} from './城墙取物.mjs';
-import {isTurn, bindTurns, turnSignature} from './分支接续.mjs';
+import {isTurn, bindTurns, turnSignature, checkWesternReturns} from './分支接续.mjs';
 
 const key = 'walk-8ca713b7f01753';
 const road = 'grace-73ac17329dcb8c';
@@ -123,5 +123,32 @@ test('the second shelf keeps the older outlet and both signed stone descents', (
     const wrong = structuredClone(current);
     change(wrong);
     assert.throws(() => checkBranchProof(route, wrong, prior));
+  }
+});
+
+test('roof exits retain the locked eastern walk / 西墙出口须保留东路铁门', () => {
+  const original = 'grace-f96d9b042136a3', roof = 'grace-52dde6705aef97';
+  const from = 'grace_scadu_altus_main_scadu_altus_west', to = 'grace_castle_ensis_checkpoint';
+  const oneWay = ['walk-73275cb6dc9947', 'walk-8a66a3f85cc243'];
+  const book = {
+    pairs: {[from]: {[to]: original}}, alternatives: {[roof]: original},
+    routes: {[roof]: [from, to, 469, 52], [original]: [from, to, 486, 45]},
+    restrictions: {gates: {[original]: ['flag:2047448500']}, terrain: {}, returns: {}, thresholds: {},
+      oneWay, returnVia: Object.fromEntries(oneWay.map(id => [id, [roof]]))},
+  };
+  assert.equal(turnSignature(roof, 89), undefined);
+  assert.equal(turnSignature(roof, 91), '3e2092af98d018405f17b747fcc8515d4184f1e87eb9ee132d075c6675890db0');
+  assert.deepEqual(checkWesternReturns(book).oneWay, []);
+  for (const mutate of [
+    row => {delete row.restrictions.gates[original];},
+    row => {row.restrictions.gates[roof] = ['flag:2047448500'];},
+    row => {row.restrictions.returnVia[oneWay[0]] = [original];},
+    row => {row.pairs[from][to] = roof;},
+    row => {row.alternatives[roof] = roof;},
+    row => {row.routes[roof] = [to, from, 469, 52];},
+  ]) {
+    const wrong = structuredClone(book);
+    mutate(wrong);
+    assert.throws(() => checkWesternReturns(wrong));
   }
 });

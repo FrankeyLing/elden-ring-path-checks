@@ -222,16 +222,34 @@ function checkGaelGate(graph, book, world, budget, all, labels) {
 
 // The return follows the lift and the arena. None of the drops works uphill.
 // 返程要乘升降机并经过战场。三处跳落都不能反向使用。
-function checkEnsisGate(graph, world, budget, all) {
+function checkEnsisGate(graph, world, budget, all, version) {
   const west = 'grace_scadu_altus_main_scadu_altus_west', post = 'grace_castle_ensis_checkpoint';
   const required = ['flag:2047448500', 'flag:2047448540', 'flag:2048440800'];
   const descent = 'grace-f96d9b042136a3';
+  const roof = 'grace-52dde6705aef97';
+  const western = hasMixedRoutes(version, 129);
+  if (western) {
+    // Opening the iron gate must keep both saved paths usable with their own requirements.
+    // 开门后两条已保存的路线都可用，每条路线都须保留原来的通行条件。
+    for (const [id, cost, gates] of [[descent, 486, [required[0]]], [roof, 469, []]]) {
+      const direct = graph.direct(west, post, undefined, id);
+      assert.equal(direct.state, 'available', id);
+      assert.equal(direct.edge.id, id);
+      assert.equal(direct.edge.cost, cost, id);
+      assert.deepEqual(graph.requirements(id).gates, gates, id);
+    }
+  }
   const climb = ['grace-3ca49406d9db1a', 'grace-6efcba60745019', 'grace-bb3979615bc02d', 'return:grace-5cc46162808bf3'];
   for (let mask = 0; mask < 8; mask++) {
     const opened = new Set(required.filter((_, i) => mask & (1 << i)));
     for (const flags of [opened, new Set([...all].filter(key => !required.includes(key) || opened.has(key)))]) {
       const down = graph.inspect(west, post, budget, world, flags);
-      if (opened.has(required[0])) {
+      if (western) {
+        assert.equal(down.state, 'available', roof);
+        assert.equal(down.meters, 469, roof);
+        assert.deepEqual(down.gates, [], roof);
+        assert.deepEqual(down.legs.map(leg => leg.id), [roof]);
+      } else if (opened.has(required[0])) {
         assert.equal(down.state, 'available', descent);
         assert.equal(down.meters, 486, descent);
         assert.deepEqual(down.gates, [required[0]], descent);
@@ -309,7 +327,7 @@ function checkSeals(graph, book, world, budget, version) {
     assert.deepEqual(book.restrictions.gates['walk-1d1355fd5d077f'], ['flag:1049390800']);
     assert.deepEqual(book.restrictions.gates['walk-f7b00024752f6d'], ['flag:1049390201']);
   }
-  if (hasMixedRoutes(version, 122)) checkEnsisGate(graph, world, budget, all);
+  if (hasMixedRoutes(version, 122)) checkEnsisGate(graph, world, budget, all, version);
   if (hasMixedRoutes(version, 123)) checkGaelGate(graph, book, world, budget, all, labels);
   const ensis = hasMixedRoutes(version, 44);
   const bridge = ensis || version === '1.0.0-alpha.43';

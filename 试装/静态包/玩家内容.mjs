@@ -5,7 +5,7 @@ import {
   checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
 import {priorWalks, reviewApproaches, reviewLandings} from './中层步行.mjs';
-import {checkTurnReturns, checkTurnPickups, checkViaductReturns, checkBowerReturns} from './分支接续.mjs';
+import {checkTurnReturns, checkTurnPickups, checkViaductReturns, checkBowerReturns, checkWesternReturns} from './分支接续.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -1801,17 +1801,35 @@ const farothSurvey = {
   },
 };
 
+const bankSurvey = {
+  ...farothSurvey,
+  tool: '1.0.0-alpha.126', elevations: 3006,
+  notices: [200, 'bf5483d1e059a703d177841cd64be9065d580dbac1a8f4370c50286bd415fa8f'],
+  alternatives: {'grace-b4a33724111416': 'grace-316e0bd53a008a'},
+  verify(book) {
+    farothSurvey.verify(book);
+    checkBankDescent(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.128': {
-    ...farothSurvey,
-    tool: '1.0.0-alpha.126', elevations: 3006,
-    notices: [200, 'bf5483d1e059a703d177841cd64be9065d580dbac1a8f4370c50286bd415fa8f'],
-    alternatives: {'grace-b4a33724111416': 'grace-316e0bd53a008a'},
+  '1.0.0-alpha.129': {
+    ...bankSurvey,
+    tool: '1.0.0-alpha.127', elevations: 3007,
+    notices: [201, '6376e17e9d6c5934fc986e1b898802efb9219d948e2b84af6347485be129866a'],
+    alternatives: {...bankSurvey.alternatives, 'grace-52dde6705aef97': 'grace-f96d9b042136a3'},
+    restrictions: 'ad7cbe905121e79fca84f98d615a3bda9ee6032811aa528920c3007d6777e72a',
     verify(book) {
-      farothSurvey.verify(book);
-      checkBankDescent(book);
+      checkWesternDescent(book);
+      bankSurvey.verify({...book, restrictions: checkWesternReturns(book)});
+    },
+    pickups: {
+      ...bankSurvey.pickups, sites: 5396, routes: 5218, branches: 182, shadow: 1825, passageTurns: 91,
+      bindings: 'ca6dfc7f0f3997557876450d0e882f415a2d6bc7c15b45d5e7244d9db36979ff',
+      evidence: '77bfbb0dac227efc79e17d80714d6a39c07208458a2b112725893d87f4ce9d93',
     },
   },
+  '1.0.0-alpha.128': bankSurvey,
   '1.0.0-alpha.127': farothSurvey,
   '1.0.0-alpha.126': minorTowerSurvey,
   '1.0.0-alpha.125': gladeSurvey,
@@ -2540,6 +2558,7 @@ const canopyReturn = 'grace-ed0a47a020c148';
 const drainageReturn = 'grace-17343cfb80591c';
 const ridgeDescent = 'grace-4f1686ef0381bf';
 const ensisDescent = 'grace-f96d9b042136a3';
+const westernDescent = 'grace-52dde6705aef97';
 const crystalEntry = 'grace-a619a21a02629e';
 const crystalExit = 'grace-6d095cb9a2a75a';
 const crystalLake = 'grace_liurnia_of_the_lakes_main_east_gate_bridge_trestle';
@@ -2599,6 +2618,15 @@ const movements = new Map([
       ['stone_steps', [-5160, 11402, -14030], /南偏西跳约 1\.5 米.*高约 1\.1 米.*短树根/],
       ['stone_steps', [-10180, 8097, -25700], /南偏西跳约 2\.8 米.*高约 0\.8 米.*粗树根/],
       ['stone_steps', [14340, -19536, -8320], /东南跳约 1\.7 米.*低约 2 米.*坡道/],
+    ],
+  }],
+  [westernDescent, {
+    floor: 'm61', continuousRelief: true, verifyGuide: checkWesternSteps,
+    steps: [
+      ['stone_steps', [-3221, -48648, -15341], /南偏西跳约 1\.6 米.*4\.9 米.*浅滩/],
+      ['stone_steps', [-11342, -90787, -23383], /南偏西跳约 2\.6 米.*9\.1 米.*城墙顶/],
+      ['stone_steps', [-80900, -85677, 26700], /矮.*东南.*西北.*城垛.*斜屋顶/],
+      ['stone_steps', [43888, -130175, 15199], /东偏北跳约 4\.6 米.*13 米.*平地/],
     ],
   }],
   [ensisDescent, {
@@ -4375,6 +4403,42 @@ export function checkEnsisSteps(walk) {
     assert.deepEqual(parts[i + 1].points[0], end, id);
   }
   assert.equal(guide.steps.at(-1)[3], '抵达「恩希斯城检查站」', id);
+}
+
+// The western walk leaves the parapet via three intermediate footholds and the sloping roof.
+// 西墙路线先借三处踏脚点登上城垛，再从城垛跳到斜屋顶。
+export function checkWesternSteps(walk) {
+  const {id, origin, guide, parts, receipt} = walk;
+  assert.equal(id, westernDescent);
+  assert.equal(origin, 'grace_scadu_altus_main_scadu_altus_west');
+  assert.equal(guide.relief, 52, id);
+  const steps = checkTransferSteps(walk, 469, 20, [4, 10, 13, 16]);
+  const jumps = [
+    [[12261.69, 390.0763, 11622.61], [12261.3679, 385.2115, 11621.0759]],
+    [[12260.283, 385.0718, 11452.4224], [12259.1488, 375.9931, 11450.0841]],
+    [[12235.42, 376.0298, 11439.93], [12234.11, 377.2168, 11439.51],
+      [12234.87, 377.8602, 11438.1], [12233.38, 378.2149, 11439.2], [12227.33, 367.4621, 11442.6]],
+    [[12206.585, 365.5345, 11439.194], [12210.9738, 352.517, 11440.7139]],
+  ];
+  for (const [i, [start, ...landings]] of jumps.entries()) {
+    assert.deepEqual(parts[i].points.at(-1), start, id);
+    assert.deepEqual(receipt.gaps[i].footholds, landings, id);
+    assert.deepEqual(parts[i + 1].points[0], landings.at(-1), id);
+  }
+  assert.match(steps[2][6], /打碎.*赐福休息/, id);
+  assert.match(steps[3][5], /检查站.*不穿过铁门/, id);
+  assert.equal(guide.steps.at(-1)[3], '抵达「恩希斯城检查站」', id);
+}
+
+export function checkWesternDescent(book) {
+  checkEnsisDescent(book);
+  const {alternatives, routes, notices, restrictions} = book;
+  const id = westernDescent;
+  assert.equal(alternatives?.[id], ensisDescent, id);
+  assert.deepEqual(routes[id], [...routes[ensisDescent].slice(0, 2), 469, 52], id);
+  assert.match(notices[id], /杂物堆.*赐福休息.*13 米.*绕过铁门.*无法原路跳回.*尚未实走/, id);
+  for (const key of ['returns', 'returnVia', 'terrain', 'thresholds', 'gates'])
+    assert.equal(restrictions[key][id], undefined, id);
 }
 
 // The last leg passes through the checkpoint gate, even when approached from above.
