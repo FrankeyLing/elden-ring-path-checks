@@ -365,6 +365,7 @@ const measurements = {
   '1.0.0-alpha.123': {
     ...crystalMeasurements,
     sills: [...crystalMeasurements.sills, gaelSill],
+    crags: [...crystalMeasurements.crags, [gaelSill.route, 1, 2]],
     jumps: new Set([...crystalMeasurements.jumps, gaelSill.route, 'grace-557c2cc2d3a6a3']),
     registry: '20f7c291c7e9530f462d446ff48ca6b58bbee395d0eb06542fe0e7c14dd3690f',
     shifts: [132, 'c0485c4fc6bf22e4c99c740161cf9cca84e9b89f7831258bb3410553ba4b265c'],

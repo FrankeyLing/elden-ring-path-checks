@@ -173,6 +173,8 @@ function overviewTrips(version) {
   }
   if (!hasMixedRoutes(version, 53)) return trips;
   return trips.map(trip => {
+    if (hasMixedRoutes(version, 123) && journey(trip) === journey(tunnel))
+      return {...trip, outward: [22, 2], drawing: {spans: 53, points: 2690, rows: [4, 14]}};
     if (hasMixedRoutes(version, 122) && trip.to === dense[1].to)
       return {...trip, outward: [20, 2], drawing: {spans: 87, points: 2925, rows: [3, 16]}};
     if (hasMixedRoutes(version, 100) && trip.to === dense[1].to)
@@ -747,6 +749,16 @@ export async function checkOverviews(open, url, version, webDigest) {
         const walks = await block.locator('[data-action="travel-walk"]').count();
         const texts = await block.locator('li .directions').allInnerTexts();
         assert.deepEqual([walks, texts.length], trip.outward);
+        if (hasMixedRoutes(version, 123) && journey(trip) === journey(tunnel)) {
+          // From Stormhill the shaft replaces the detour through the locked rear door.
+          // 从风暴山丘前往坑道时，玩家可以经竖井下行，避开上锁的后门。
+          const tail = await block.locator('[data-action="travel-walk"]').evaluateAll(items =>
+            items.slice(-2).map(({dataset}) => [dataset.from, dataset.to]));
+          assert.deepEqual(tail, [
+            ['grace_stormhill_shack', 'grace_fort_gael_north'],
+            ['grace_fort_gael_north', tunnel.to],
+          ]);
+        }
         assert(texts.every(text => text.trim().length > 0));
         assert.match(await block.locator('.passage-text').innerText(), /虚线.*方向/);
         if (trip.ends) {
