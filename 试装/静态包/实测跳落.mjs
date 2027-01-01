@@ -150,3 +150,47 @@ for (const id of [
   detail: '在亮线尽头面向西，先看清低约 0.4 米的落脚处。退后约 2 米助跑，向前跳约 3.7 米。',
   cue: '此处只能向下跳。落地后请沿亮线继续走。',
 });
+
+// Identical landmarks can stand on different terrain. Keep each crossing tied to its own anchors.
+// 同一岩沿在两期地形上各有一套站位，逐期绑定，避免跨期接线。
+export const mistwoodDescents = new Map();
+
+for (const id of [
+  'walk-1bd5a91f9e37a1', 'walk-261a92d4cd57bf', 'walk-313cc7208428db', 'walk-4cf3a34774c70c',
+  'walk-6c2f8180d4241e', 'walk-7c796398fc5ac8', 'walk-82773dc2f6bca5', 'walk-8e5d93b58a299d',
+  'walk-ac9b0ea6079dfe', 'walk-cb0ece249c9722', 'walk-cebf8bae9bcbeb', 'walk-e84321c3a760e5',
+  'walk-eb43eb7edfa3df', 'walk-f6b91529833590', 'walk-fba1b5c8c85ae4',
+]) mistwoodDescents.set(id, {
+  origin: 'grace_mistwood_outskirts',
+  tile: 'm60_44_38_10',
+  original: [6404, 10394],
+  priorReverse: false,
+  edge: 62503,
+  opposite: 62508,
+  terrain: 'af766ea7b9c5808ffaf7948f0e00613b16dfaf5e1936d11967c67aaa0a98e3aa',
+  anchors: ['e88b80a7ab30933dd9409de1', '26a6e06c137a7281472d0cf2'],
+  from: [11503.8381, 71.9976, 9900.791],
+  to: [11504.824, 59.0358, 9895.8306],
+  detail: '走到岩沿，面向南找到下方约 13.0 米的岩台。退后约 2 米助跑，向前跳约 5.1 米。',
+  cue: '此处只能向下跳。请先确认落点，再从岩沿起跳。',
+});
+
+for (const id of [
+  'walk-0a1e6e1d5ddee5', 'walk-10e4ed74def130', 'walk-1a31fa43d736e1', 'walk-4691a4d6dd3de3',
+  'walk-509817e73be2d5', 'walk-64ab28caceba76', 'walk-6a4006644f4b87', 'walk-80d09c10bb4a54',
+  'walk-82622a45ae2fec', 'walk-a650ed4aa930ec', 'walk-c2729df990864f', 'walk-c9efe2d6f586e9',
+  'walk-d7e12d1225dcc8', 'walk-f50cec8866d252', 'walk-fbcb36eeaa7483',
+]) mistwoodDescents.set(id, {
+  origin: 'grace_mistwood_outskirts',
+  tile: 'm60_44_38_00',
+  original: [6404, 10394],
+  priorReverse: false,
+  edge: 62503,
+  opposite: 62508,
+  terrain: '18bee71c0b511fc4fc592836663ca8b5b8b673b51d31d7f65731d0ba06d6edb3',
+  anchors: ['aa1a208646b93f4b50d0fcec', '7d2d59bb4211d9384df8f4ff'],
+  from: [11503.8381, 71.9976, 9900.791],
+  to: [11504.824, 59.0358, 9895.8306],
+  detail: '走到岩沿，面向南找到下方约 13.0 米的岩台。退后约 2 米助跑，向前跳约 5.1 米。',
+  cue: '此处只能向下跳。请先确认落点，再从岩沿起跳。',
+});

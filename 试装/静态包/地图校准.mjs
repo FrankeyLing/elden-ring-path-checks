@@ -361,17 +361,25 @@ const crystalMeasurements = {
   passages: [417, 'ce4691cf1c7ab53d0387bc66a5aad3dc2edcc9619dc4933dfacb1672b89bfc3b'],
 };
 
+const gaelMeasurements = {
+  ...crystalMeasurements,
+  sills: [...crystalMeasurements.sills, gaelSill],
+  crags: [...crystalMeasurements.crags, [gaelSill.route, 1, 2]],
+  jumps: new Set([...crystalMeasurements.jumps, gaelSill.route, 'grace-557c2cc2d3a6a3']),
+  registry: '20f7c291c7e9530f462d446ff48ca6b58bbee395d0eb06542fe0e7c14dd3690f',
+  shifts: [132, 'c0485c4fc6bf22e4c99c740161cf9cca84e9b89f7831258bb3410553ba4b265c'],
+  traces: [419, 'cd033bc3f07fc30ef665653f2e1d21ce83e9ff5169bc4745bacff6aa2fe89c48'],
+  passages: [419, '9441113a7965554c87c0499478cff5c2cb923b42de4fc973eb5c28c199a52864'],
+};
+
 const measurements = {
-  '1.0.0-alpha.123': {
-    ...crystalMeasurements,
-    sills: [...crystalMeasurements.sills, gaelSill],
-    crags: [...crystalMeasurements.crags, [gaelSill.route, 1, 2]],
-    jumps: new Set([...crystalMeasurements.jumps, gaelSill.route, 'grace-557c2cc2d3a6a3']),
-    registry: '20f7c291c7e9530f462d446ff48ca6b58bbee395d0eb06542fe0e7c14dd3690f',
-    shifts: [132, 'c0485c4fc6bf22e4c99c740161cf9cca84e9b89f7831258bb3410553ba4b265c'],
-    traces: [419, 'cd033bc3f07fc30ef665653f2e1d21ce83e9ff5169bc4745bacff6aa2fe89c48'],
-    passages: [419, '9441113a7965554c87c0499478cff5c2cb923b42de4fc973eb5c28c199a52864'],
+  '1.0.0-alpha.124': {
+    ...gaelMeasurements,
+    catalog: 'a71761f00cf27263b572e216d33e447cf38e1a5bac44debf81cc5338037f1606',
+    registry: '0cbea2f3df8b562adf5d1f3d202f459a7137fed138f5f57c9f4ca8c2d3f71a43',
+    traces: [419, 'f5ea567d7a6c9807eb7d07199846dd6026508776c4c182d092e7a5a8aa1b9dbb'],
   },
+  '1.0.0-alpha.123': gaelMeasurements,
   '1.0.0-alpha.122': crystalMeasurements,
   '1.0.0-alpha.121': moatMeasurements,
   '1.0.0-alpha.120': scaduviewMeasurements,

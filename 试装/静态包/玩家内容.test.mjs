@@ -3,7 +3,7 @@ import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkDrainageReturn, checkEnsisDescent, checkRootDirection,
+  checkDrainageReturn, checkEnsisDescent, checkForestWarnings, checkRootDirection,
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkGaelApproach, checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
@@ -3290,6 +3290,19 @@ test('从幽影亚坛跳入恩希斯城后必须穿过已打开的门，长方�
     [12309.773, 378.7814, 11429.954], [12315.2019, 368.7488, 11425.4456]);
   inspect(link);
   assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
+});
+
+test('Flag the two narrow jumps at takeoff / 在两处狭窄的起跳点提示坠落风险', () => {
+  const first = '在斜根末端朝北偏东找粗树根。跳偏可能坠落，落下后无法原路跳回。助跑距离和起跳时机尚未实测。';
+  const third = '在坡道南沿向南偏西找短树根。跳偏可能坠落。助跑距离和起跳时机尚未实测。';
+  checkForestWarnings(first, third);
+  for (const text of ['北偏东', '跳偏可能坠落', '无法原路跳回', '尚未实测']) {
+    assert.throws(() => checkForestWarnings(first.replace(text, ''), third), assert.AssertionError);
+  }
+  for (const text of ['南偏西', '跳偏可能坠落', '尚未实测']) {
+    assert.throws(() => checkForestWarnings(first, third.replace(text, '')), assert.AssertionError);
+  }
+  assert.throws(() => checkForestWarnings(first, third + '无法原路跳回。'), assert.AssertionError);
 });
 
 test('深根底层返程沿北侧树根连跳五次，西岸的下落不允许逆行', () => {

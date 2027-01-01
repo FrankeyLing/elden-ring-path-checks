@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mistwoodDescents} from './实测跳落.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {pickupSpan, readTrack} from '@elden-ring-path/program/journey';
 
@@ -145,17 +146,19 @@ export async function checkBeluratStairs(edition, rules) {
 
 // Keep the one-way jump separate from the returnable landing, even when another trail ends nearby.
 // 落地后可在同层折返。附近有其他步道时，也不能从石台原路跳回崖顶。
-export async function checkLimgraveTerraces(edition, catalog, rules) {
+export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = false) {
   const origins = new Map([
     ['grace_limgrave_main_agheel_lake_north', ['3a4ac4cd615f962dd78cefda', -14.1721]],
     ['grace_limgrave_stormhill_warmasters_shack', ['67fa7bf8783b21b894defb2b', -11.5603]],
   ]);
   const oneWay = new Set(rules.oneWay);
-  const arrivals = [];
+  const arrivals = [], ledges = [];
   for (const source of catalog.sources) for (const {access} of source.sites) {
     const {origin, routeId: id} = access;
-    if (!origins.has(origin) || !oneWay.has(id)) continue;
-    const [landing, rise] = origins.get(origin);
+    const jump = mistwood && mistwoodDescents.get(id);
+    if (!oneWay.has(id) || (!jump && !origins.has(origin))) continue;
+    if (jump) assert.equal(origin, jump.origin, id);
+    const [landing, rise] = jump ? [jump.anchors[1], -12.9618] : origins.get(origin);
     const track = await readTrack(edition, id, origin);
     const {trace, evidence, stops} = track;
     if (evidence.parts[1]?.anchors[0] !== landing) continue;
@@ -177,8 +180,15 @@ export async function checkLimgraveTerraces(edition, catalog, rules) {
     }
     const [upper, lower] = evidence.parts;
     const cue = trace.guide.steps.find(step => step.at(-1) === '衔接');
-    arrivals.push([id, trace.receipt.gaps[0], cue, trace.parts[0].points.at(-1), trace.parts[1].points[0],
+    (jump ? ledges : arrivals).push([id, trace.receipt.gaps[0], cue, trace.parts[0].points.at(-1), trace.parts[1].points[0],
       upper.anchors.at(-1), lower.anchors[0]]);
+  }
+  // Keep both terrain editions separate even where the two ledges share coordinates.
+  // 两期地形的岩沿坐标相同，因此要分别核对每条路线的起跳点和落点编号。
+  if (mistwood) {
+    assert.equal(ledges.length, 30);
+    ledges.sort(([a], [b]) => a.localeCompare(b));
+    assert.equal(await hash(ledges), '2289d43a3e026bb88d5b6cee2bb5fcc746309c5dc1a983a104b0e05f0834ee82');
   }
   assert.equal(arrivals.length, 6);
   arrivals.sort(([a], [b]) => a.localeCompare(b));
@@ -187,7 +197,7 @@ export async function checkLimgraveTerraces(edition, catalog, rules) {
 
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
-export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false) {
+export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false) {
   const {restrictions: rules} = await edition.registry('grace-walks');
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
@@ -202,9 +212,10 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     return {...site, access: {...rest, level: 'recorded', routeId, origin, meters}};
   })}));
   if (gaol) await checkBeluratStairs(edition, rules);
-  if (terraces) await checkLimgraveTerraces(edition, catalog, rules);
-  const [sites, distinct, floors, origins, digest] = terraces
-    ? [1556, 1455, 259, 110, '3fa91e1cdac8f5a3133d82815b50247eec74bdfe8b5950b02855ed3dc04dda69']
+  if (terraces || mistwood) await checkLimgraveTerraces(edition, catalog, rules, mistwood);
+  const [sites, distinct, floors, origins, digest] = mistwood
+    ? [1548, 1447, 258, 110, '0f47a424a683a0153ae0638f8e19a392189a3dafed5c43815ecc69825213da1e']
+    : terraces ? [1556, 1455, 259, 110, '3fa91e1cdac8f5a3133d82815b50247eec74bdfe8b5950b02855ed3dc04dda69']
     : gaol ? [1600, 1499, 262, 112, 'c5c0159430deaaed38e2b6947d6bc083d71645e993c2609d0a8fa3692b9c15b7']
     : chamberReturn ? [1615, 1514, 263, 112, '61b7db8bcb4dd01e966987ac693d44612d39386dca0d7a4d9be6ad459f618354']
     : [1626, 1525, 264, 113, '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5'];

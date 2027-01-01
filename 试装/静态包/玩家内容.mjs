@@ -1727,20 +1727,32 @@ const crystalSurvey = {
   },
 };
 
+const gaelSurvey = {
+  ...crystalSurvey, tool: '1.0.0-alpha.121', elevations: 3003,
+  edges: 97, directions: 210, approaches: 275, joins: 104,
+  fragments: crystalSurvey.fragments.filter(([id]) => !['walk-441ce915e14fa0', 'walk-c544762ef464e3'].includes(id)),
+  references: '0db032a75faa867d0bd2952b341f93d373feacd51073de4555f95935cb1a3d2d',
+  complete: 'b4d418faa7a9bde67d51e9609e594519114e227712b6b3fc9f328824936f25db',
+  restrictions: '512723baa7f375e07890f209f0c5101232bdd32dc3f5e1031029e06bd0800300',
+  notices: [197, '808550dbd80d7e941de34bbce11f09f4fd967e46b610f5306685644da6c2dd56'],
+  verify(book) {
+    crystalSurvey.verify(book);
+    checkGaelApproach(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.123': {
-    ...crystalSurvey, tool: '1.0.0-alpha.121', elevations: 3003,
-    edges: 97, directions: 210, approaches: 275, joins: 104,
-    fragments: crystalSurvey.fragments.filter(([id]) => !['walk-441ce915e14fa0', 'walk-c544762ef464e3'].includes(id)),
-    references: '0db032a75faa867d0bd2952b341f93d373feacd51073de4555f95935cb1a3d2d',
-    complete: 'b4d418faa7a9bde67d51e9609e594519114e227712b6b3fc9f328824936f25db',
-    restrictions: '512723baa7f375e07890f209f0c5101232bdd32dc3f5e1031029e06bd0800300',
-    notices: [197, '808550dbd80d7e941de34bbce11f09f4fd967e46b610f5306685644da6c2dd56'],
-    verify(book) {
-      crystalSurvey.verify(book);
-      checkGaelApproach(book);
+  '1.0.0-alpha.124': {
+    ...gaelSurvey,
+    tool: '1.0.0-alpha.122',
+    restrictions: '964e0d58f845b5d2d5f894f1a96d301c6d8b4db72e9dc0e1057990d32b7021a5',
+    pickups: {
+      ...gaelSurvey.pickups, sites: 5336, routes: 5158, detours: 1457,
+      bindings: '0b86cf62b61ed9d23f9ad12f2010a095a766485250a91c0ccc6c8879bc3abf55',
+      evidence: '620e998dce94fce7b1a3e2be5b3a8d82a72cfbb6a012b517129190c78aa5c53c',
     },
   },
+  '1.0.0-alpha.123': gaelSurvey,
   '1.0.0-alpha.122': crystalSurvey,
   '1.0.0-alpha.121': moatSurvey,
   '1.0.0-alpha.120': scaduviewSurvey,
@@ -3984,10 +3996,20 @@ export function checkCharoDirection(book) {
   assert.equal(after.join, true);
 }
 
-export function checkForestSteps(walk) {
+// The fall warning must remain visible on the jump card even when the guide starts mid-route.
+// 玩家从半途进入引导时，也应在起跳步骤看到坠落提醒。
+export function checkForestWarnings(first, third) {
+  assert.match(first, /斜根末端.*北偏东.*粗树根.*跳偏可能坠落.*无法原路跳回/);
+  assert.match(third, /坡道南沿.*南偏西.*短树根.*跳偏可能坠落/);
+  assert.doesNotMatch(third, /原路跳回|原路返回|不可逆|无法回头/);
+  for (const hint of [first, third]) assert.match(hint, /助跑距离和起跳时机尚未实测/);
+}
+
+export function checkForestSteps(walk, approval, programVersion) {
   const {id, parts, receipt, guide} = walk;
   assert.equal(id, forestReturn);
   const jumps = checkTransferSteps(walk, 551, 27, [11, 14, 17, 19, 22]);
+  if (hasMixedRoutes(programVersion, 124)) checkForestWarnings(jumps[0][4], jumps[2][4]);
   assert.equal(guide.relief, 33, id);
   assert.deepEqual(parts.map(part => part.points.length), [67, 10, 7, 3, 8, 15], id);
   const anchors = [
@@ -4479,7 +4501,7 @@ export function checkPassageTrace(walk, approval, {frames, graces, toolVersion, 
   if (id === tunnel) checkTunnelStops(walk);
   if (movement) {
     assert.equal(receipt.gaps.length, movement.steps.length, id);
-    movement.verifyGuide?.(walk, approval);
+    movement.verifyGuide?.(walk, approval, programVersion);
     if (movement.floors) assert.deepEqual(approval.floors, movement.floors, id);
     else assert(approval.floors.every(f => f === movement.floor), id);
   }
@@ -6490,7 +6512,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   if (hasMixedRoutes(manifest.programVersion, 117))
     current = await reviewApproaches(edition, current,
       hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120),
-      hasMixedRoutes(manifest.programVersion, 121));
+      hasMixedRoutes(manifest.programVersion, 121), hasMixedRoutes(manifest.programVersion, 124));
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();
