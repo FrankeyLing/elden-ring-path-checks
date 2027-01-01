@@ -281,9 +281,10 @@ class SharedApproaches(TestCase):
         }
         rules = dict(terrain={}, gates={}, returns={}, oneWay=["drop"], returnVia={"drop": ["branch", road]})
         paths = [[], [0]]
-        records = [[k, proofs[k], None, k == "drop", rules["returnVia"].get(k)] for k in keys]
+        pickups = {"drop": {"branchRoster": ["branch", "drop"]}}
+        records = [[k, proofs[k], pickups.get(k), k == "drop", rules["returnVia"].get(k)] for k in keys]
         record = dict(scope="mixedOutlet", paths=paths, evidence=content_digest([records, [[road, "signed"]], paths]))
-        review = SimpleNamespace(pickups={}, shared_paths={"west": record})
+        review = SimpleNamespace(pickups=pickups, shared_paths={"west": record})
 
         def rebuild():
             return _shared_paths(review, catalog, rules, proofs=proofs, outlets=exits)
@@ -291,6 +292,7 @@ class SharedApproaches(TestCase):
         with patch.dict("scripts.walk_restrictions._PICKUP_OUTLETS", {road: "signed"}):
             self.assertEqual(rebuild(), {"west": {"keys": keys, "paths": paths}})
             for target, changes in [
+                (pickups, {"drop": {}}), (pickups, {"drop": {"branchRoster": ["drop"]}}),
                 (exits, {"west": {(floor, "rim"): {road}}}), (exits, {"west": {("other", "rock"): {road}}}),
                 (rules, {"gates": {road: ["flag:1"]}}), (rules, {"returns": {road: ["back"]}}),
                 (rules, {"returnVia": {"drop": [road]}}), (rules, {"returnVia": {"drop": ["branch"]}}),
