@@ -1755,7 +1755,7 @@ const mistwoodSurvey = {
 const surveys = {
   '1.0.0-alpha.125': {
     ...mistwoodSurvey,
-    tool: '1.0.0-alpha.123',
+    tool: '1.0.0-alpha.123', elevations: 3004,
     restrictions: '75662a32d2e37c753b1888583beb40494ac7c1feea5eea0d08bf750f135e4219',
     notices: [198, 'b5cb92648c386f9ea8978427efc38fbbbc6b12cf848b98a52e69fccfceb9e66d'],
     verify(book) {
