@@ -43,6 +43,17 @@ def departure(landing=(.20, 0, 0), end=3):
 
 
 class SurveyedPickups(unittest.TestCase):
+    def test_mine_exit_rejects_an_unmeasured_shortcut(self):
+        owner, neighbor = "walk-1c5386b659dd99", "walk-075f26e65d3a51"
+        mine = "grace_altus_plateau_main_old_altus_tunnel"
+        sites = [{"access": {"level": "walk", "origin": mine, "routeId": key}} for key in (owner, neighbor)]
+        catalog = {"sources": [{"sites": sites}]}
+        rules = {"oneWay": [owner, neighbor], "returnVia": {}}
+        forged = {owner: {"outlet": {"via": {neighbor: [owner]}}}}
+        with self.assertRaises(ValueError):
+            index_outlets(forged, catalog, rules)
+        self.assertEqual(rules["returnVia"], {})
+
     def test_departure_only_moves_the_displayed_first_point(self):
         # The ordinary projection shares the source point list until a point needs to move.
         # 玩家投影会复用原始点列，原地改写首点会破坏归档轨迹。
