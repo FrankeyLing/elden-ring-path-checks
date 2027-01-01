@@ -2,7 +2,7 @@ from copy import deepcopy
 import unittest
 
 from scripts.connection_proofs import check_connection, transfer
-from scripts.pickup_branches import index_outlets
+from scripts.pickup_branches import bind_passages, index_outlets, rebuild_branch
 from scripts.player_projection import player_trace
 from scripts.snapshot_reader import content_digest
 from scripts.surveyed_pickups import apply_pickup, bind_descents, project_departure, project_stops, register_pickups
@@ -444,4 +444,32 @@ class SurveyedPickups(unittest.TestCase):
             ("thresholds", {KEY: ["lock"]}), ("returns", {passage: [KEY]}),
         ]:
             with self.subTest(field=field, change=change), self.assertRaisesRegex(ValueError, "pickup passage exit"):
+                index_outlets(rows, {}, {**rules, field: change})
+
+    def test_viaduct_requires_the_full_signed_roster_and_its_original_scene(self):
+        key = "walk-021c89c7dfb116"
+        route = {"id": key, "origin": "grace_rauh_viaduct_minor_tower", "receipt": {}}
+        row = {"branch": {"passage": "grace-6849066c297629"}, "origin": route["origin"]}
+        ordinary = {KEY: {"branch": {"kind": "landing"}}}
+        self.assertEqual(bind_passages(deepcopy(ordinary)), ordinary)
+        for owner in (key, "walk-9aa645c83dfe65"):
+            with self.subTest(owner=owner), self.assertRaises(ValueError):
+                bind_passages({owner: deepcopy(row)})
+        for fake in ([], [content_digest([key, row])]):
+            with self.subTest(roster=fake), self.assertRaises(ValueError):
+                rebuild_branch(route, dict(row, branchRoster=fake), {})
+
+    def test_viaduct_drops_cannot_be_reversed_or_redirected(self):
+        passage = "grace-6849066c297629"
+        key = "walk-021c89c7dfb116"
+        rows = {key: {"branch": {"passage": passage}}}
+        rules = {"oneWay": [key], "returnVia": {key: [passage]}}
+        index_outlets(rows, {}, rules)
+        for field, change in [
+            ("oneWay", []), ("returnVia", {key: ["grace-73ac17329dcb8c"]}),
+            ("returnVia", {key: [passage, passage]}), ("returns", {key: [passage]}),
+            ("thresholds", {passage: ["lock"]}), ("terrain", {key: ["mount"]}),
+            ("gates", {key: ["flag:16000860"]}), ("gates", {passage: ["flag:16000860"]}),
+        ]:
+            with self.subTest(field=field, change=change), self.assertRaises(ValueError):
                 index_outlets(rows, {}, {**rules, field: change})

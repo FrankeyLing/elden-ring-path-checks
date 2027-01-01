@@ -5,7 +5,7 @@ import {
   checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
 import {reviewApproaches, reviewLandings} from './中层步行.mjs';
-import {checkTurnReturns, checkTurnPickups} from './分支接续.mjs';
+import {checkTurnReturns, checkTurnPickups, checkViaductReturns} from './分支接续.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -1752,22 +1752,37 @@ const mistwoodSurvey = {
   },
 };
 
+const gladeSurvey = {
+  ...mistwoodSurvey,
+  tool: '1.0.0-alpha.123', elevations: 3004,
+  restrictions: '75662a32d2e37c753b1888583beb40494ac7c1feea5eea0d08bf750f135e4219',
+  notices: [198, 'b5cb92648c386f9ea8978427efc38fbbbc6b12cf848b98a52e69fccfceb9e66d'],
+  verify(book) {
+    mistwoodSurvey.verify(book);
+    checkGrandStairway(book);
+  },
+  pickups: {
+    ...mistwoodSurvey.pickups, sites: 5352, routes: 5174, detours: 1473,
+    bindings: 'fd16c770bbaf4ad5fefef9525d5cc5b87d658911d8ce848a385fb1bec73797fc',
+    evidence: '7eedb365844e5220c36db06e965fade53da0aa430ea1a367068cc3961e3ffd02',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.125': {
-    ...mistwoodSurvey,
-    tool: '1.0.0-alpha.123', elevations: 3004,
-    restrictions: '75662a32d2e37c753b1888583beb40494ac7c1feea5eea0d08bf750f135e4219',
-    notices: [198, 'b5cb92648c386f9ea8978427efc38fbbbc6b12cf848b98a52e69fccfceb9e66d'],
+  '1.0.0-alpha.126': {
+    ...gladeSurvey,
+    tool: '1.0.0-alpha.124',
+    restrictions: 'fe12e3a24c99afa242013e2b4d27b41b9642a87a705229034bb1ef6d7e0b9832',
     verify(book) {
-      mistwoodSurvey.verify(book);
-      checkGrandStairway(book);
+      gladeSurvey.verify({...book, restrictions: checkViaductReturns(book)});
     },
     pickups: {
-      ...mistwoodSurvey.pickups, sites: 5352, routes: 5174, detours: 1473,
-      bindings: 'fd16c770bbaf4ad5fefef9525d5cc5b87d658911d8ce848a385fb1bec73797fc',
-      evidence: '7eedb365844e5220c36db06e965fade53da0aa430ea1a367068cc3961e3ffd02',
+      ...gladeSurvey.pickups, sites: 5383, routes: 5205, shadow: 1823, branches: 169, passageTurns: 78,
+      bindings: '05767b3cc025b4dbfee03fe82205d322ae6d6682852c04625ea627c6016b5cf3',
+      evidence: '5a7f20ac0943d923ad7ebe60dddec09119966e5f5c1de380385adf821b7512db',
     },
   },
+  '1.0.0-alpha.125': gladeSurvey,
   '1.0.0-alpha.124': mistwoodSurvey,
   '1.0.0-alpha.123': gaelSurvey,
   '1.0.0-alpha.122': crystalSurvey,
@@ -6594,7 +6609,7 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     current = await reviewApproaches(edition, current,
       hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120),
       hasMixedRoutes(manifest.programVersion, 121), hasMixedRoutes(manifest.programVersion, 124),
-      hasMixedRoutes(manifest.programVersion, 125));
+      hasMixedRoutes(manifest.programVersion, 125), hasMixedRoutes(manifest.programVersion, 126));
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();

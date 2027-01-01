@@ -66,3 +66,33 @@ test('the chamber keeps the first landing separate from the arena exit', () => {
     assert.throws(() => checkBranchProof(route, modified, prior));
   }
 });
+
+test('the tower hands off exactly after the third descent and cannot borrow another scene', () => {
+  const road = 'grace-6849066c297629';
+  const route = 'walk-021c89c7dfb116';
+  assert.equal(turnSignature(road, 36), undefined);
+  assert.equal(turnSignature(road, 47), undefined);
+  assert.equal(turnSignature(road, 78), '288d95fecdaf0ad0c8836cd49dcd8d53d9586ec4e8657468d04f11116df7f027');
+  assert.equal(isTurn('walk-9aa645c83dfe65'), false);
+  const branch = (anchor, drops) => ({
+    routeId: route, canDepart: true,
+    parts: Array.from({length: 4}, (_, i) => ({
+      floor: 'm61', reverse: true, anchors: [i === 3 ? anchor : '1'.repeat(24), '2'.repeat(24)],
+    })),
+    links: drops.map(rise => ({kind: 'native_transfer', forward: true, reverse: false, meters: 0, rise})),
+  });
+  const prior = branch('dd46f3a4c42150bedea4fb93', [-13.1079, -10.6047, -6.4105]);
+  const current = branch('f2482d3af95ae0d8363256f1', [-13.178, -10.7533, -6.6198]);
+  checkBranchProof(route, current, prior);
+  for (const change of [
+    row => {row.links[0].reverse = true;},
+    row => {row.links[1].rise = -10.6047;},
+    row => {row.links[2].kind = 'ladder';},
+    row => {row.parts[3].anchors[0] = 'fd9ca4d5800bda04035b7dc7';},
+    row => {row.parts[2].floor = 'm60';},
+  ]) {
+    const wrong = structuredClone(current);
+    change(wrong);
+    assert.throws(() => checkBranchProof(route, wrong, prior));
+  }
+});

@@ -379,15 +379,22 @@ const mistwoodMeasurements = {
   traces: [419, 'f5ea567d7a6c9807eb7d07199846dd6026508776c4c182d092e7a5a8aa1b9dbb'],
 };
 
+const gladeMeasurements = {
+  ...mistwoodMeasurements,
+  catalog: 'e7bc76f7989c1df2a7ba877af2c57a1a9c8f3e693d01a579fa9cbd36105a22c9',
+  registry: 'fa0568861f511666ef6d7698ff9d7ffff77dcfe2a6f1514c88168cca85da8ae8',
+  traces: [420, '71ce07465e84329ea14f9d3d38deb701dec2379d409da4f1c6e5959a08327cdf'],
+  passages: [420, '94077bf37348ecafeea4f2899aa20641a3d1464c360c1a6e77864c8347c173ed'],
+  jumps: new Set([...mistwoodMeasurements.jumps, 'grace-e3d2790bfeb800']),
+};
+
 const measurements = {
-  '1.0.0-alpha.125': {
-    ...mistwoodMeasurements,
-    catalog: 'e7bc76f7989c1df2a7ba877af2c57a1a9c8f3e693d01a579fa9cbd36105a22c9',
-    registry: 'fa0568861f511666ef6d7698ff9d7ffff77dcfe2a6f1514c88168cca85da8ae8',
-    traces: [420, '71ce07465e84329ea14f9d3d38deb701dec2379d409da4f1c6e5959a08327cdf'],
-    passages: [420, '94077bf37348ecafeea4f2899aa20641a3d1464c360c1a6e77864c8347c173ed'],
-    jumps: new Set([...mistwoodMeasurements.jumps, 'grace-e3d2790bfeb800']),
+  '1.0.0-alpha.126': {
+    ...gladeMeasurements,
+    catalog: 'cc98ce4039c71a548b6286e0b2f16286f2ce3bf51f7389cd4964f01946886ab9',
+    registry: '517dfd186b6da076dcaacaf71f7e65f964fd27778aa2c660d31adec0cb0dcddc',
   },
+  '1.0.0-alpha.125': gladeMeasurements,
   '1.0.0-alpha.124': mistwoodMeasurements,
   '1.0.0-alpha.123': gaelMeasurements,
   '1.0.0-alpha.122': crystalMeasurements,

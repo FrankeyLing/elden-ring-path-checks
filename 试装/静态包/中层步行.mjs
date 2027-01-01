@@ -237,9 +237,29 @@ export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = 
   assert.equal(await hash(arrivals), '832038b9ad2e8f672e6a9cf163c88b0183dd6961e816c1c5d5d20d34f4dcbbc2');
 }
 
+// Both walls belong to the approach. Check the two sides of each opening before indexing the final tunnel.
+// 两面幻影墙都在来路上。先核对每个洞口的两侧，再登记最后一段通道。
+export function checkSelliaApproach(trace) {
+  const {id, parts, guide} = trace;
+  assert(parts.length > 3, id);
+  const walls = [];
+  for (const [index, step] of guide.steps.entries()) {
+    if (step.at(-1) !== '隐藏墙') continue;
+    const [stage, before] = step;
+    const [next, after] = guide.steps[index + 1] ?? [];
+    assert(stage === 2 && next === stage && after === before + 1, id);
+    walls.push([before, ...parts[stage].points.slice(before, after + 1)]);
+  }
+  assert.deepEqual(walls, [
+    [10, [62.1715, 177.5203, 61.6493], [61.3324, 177.6555, 61.9444]],
+    [23, [42.8548, 175.5651, 72.2694], [40.9427, 175.6138, 74.0092]],
+  ], id);
+}
+
+
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
-export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false, glade = false) {
+export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false, glade = false, viaduct = false) {
   const {restrictions: rules} = await edition.registry('grace-walks');
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
@@ -255,8 +275,9 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
   })}));
   if (gaol) await checkBeluratStairs(edition, rules);
   if (terraces || mistwood || glade) await checkLimgraveTerraces(edition, catalog, rules, mistwood, glade);
-  const [sites, distinct, floors, origins, digest] = glade
-    ? [2013, 1865, 336, 125, 'e48ab09e4fa58b3cc79479a4e537736e4a24e48eca7c4bb1dd4f0258133edea8']
+  const [sites, distinct, floors, origins, digest] = viaduct
+    ? [2022, 1905, 346, 126, '2142c9a8ecd80a73a5bfd49c2aef357527ef1ee0344ed5fa9f8d7db1179025a7']
+    : glade ? [2013, 1865, 336, 125, 'e48ab09e4fa58b3cc79479a4e537736e4a24e48eca7c4bb1dd4f0258133edea8']
     : mistwood ? [1548, 1447, 258, 110, '0f47a424a683a0153ae0638f8e19a392189a3dafed5c43815ecc69825213da1e']
     : terraces ? [1556, 1455, 259, 110, '3fa91e1cdac8f5a3133d82815b50247eec74bdfe8b5950b02855ed3dc04dda69']
     : gaol ? [1600, 1499, 262, 112, 'c5c0159430deaaed38e2b6947d6bc083d71645e993c2609d0a8fa3692b9c15b7']
@@ -299,6 +320,7 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
   assert.equal(floorKeys.size, floors);
   assert.equal(indices.length, origins);
   const traces = new Map();
+  let sellia = 0;
   const ids = [...bindings.keys()].sort();
   for await (const id of edition.routeOrder(ids)) {
     const binding = bindings.get(id), scope = scopes.get(id);
@@ -308,6 +330,10 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     const floor = evidence.parts.at(-1), gaps = trace.receipt.gaps;
     assert.equal(trace.origin, origin, id);
     assert(!trace.receipt.approachOnly && !trace.outlet && !trace.receipt.walls && evidence.canDepart, id);
+    if (origin === 'grace_caelid_sellia_hideaway') {
+      checkSelliaApproach(trace);
+      sellia++;
+    }
     if (scope.prefix) assert.deepEqual(evidence.links.map(link => link.kind), scope.prefix, id);
     assert(gaps.length && gaps.length === evidence.links.length && evidence.links.every((link, i) =>
       link.forward && link.kind === gaps[i].reason &&
@@ -330,6 +356,7 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     }
     traces.set(id, [id, binding, evidence.digest, evidence.parts, evidence.links]);
   }
+  assert.equal(sellia, viaduct ? 40 : 0);
   assert.equal(traces.size, bindings.size);
   assert.equal(await hash([indices, ids.map(key => traces.get(key))]), digest, 'verified local floors');
   return {...catalog, sources};
