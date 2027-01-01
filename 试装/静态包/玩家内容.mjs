@@ -1741,17 +1741,34 @@ const gaelSurvey = {
   },
 };
 
+const mistwoodSurvey = {
+  ...gaelSurvey,
+  tool: '1.0.0-alpha.122',
+  restrictions: '964e0d58f845b5d2d5f894f1a96d301c6d8b4db72e9dc0e1057990d32b7021a5',
+  pickups: {
+    ...gaelSurvey.pickups, sites: 5336, routes: 5158, detours: 1457,
+    bindings: '0b86cf62b61ed9d23f9ad12f2010a095a766485250a91c0ccc6c8879bc3abf55',
+    evidence: '620e998dce94fce7b1a3e2be5b3a8d82a72cfbb6a012b517129190c78aa5c53c',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.124': {
-    ...gaelSurvey,
-    tool: '1.0.0-alpha.122',
-    restrictions: '964e0d58f845b5d2d5f894f1a96d301c6d8b4db72e9dc0e1057990d32b7021a5',
+  '1.0.0-alpha.125': {
+    ...mistwoodSurvey,
+    tool: '1.0.0-alpha.123',
+    restrictions: '75662a32d2e37c753b1888583beb40494ac7c1feea5eea0d08bf750f135e4219',
+    notices: [198, 'b5cb92648c386f9ea8978427efc38fbbbc6b12cf848b98a52e69fccfceb9e66d'],
+    verify(book) {
+      mistwoodSurvey.verify(book);
+      checkGrandStairway(book);
+    },
     pickups: {
-      ...gaelSurvey.pickups, sites: 5336, routes: 5158, detours: 1457,
-      bindings: '0b86cf62b61ed9d23f9ad12f2010a095a766485250a91c0ccc6c8879bc3abf55',
-      evidence: '620e998dce94fce7b1a3e2be5b3a8d82a72cfbb6a012b517129190c78aa5c53c',
+      ...mistwoodSurvey.pickups, sites: 5352, routes: 5174, detours: 1473,
+      bindings: 'fd16c770bbaf4ad5fefef9525d5cc5b87d658911d8ce848a385fb1bec73797fc',
+      evidence: '7eedb365844e5220c36db06e965fade53da0aa430ea1a367068cc3961e3ffd02',
     },
   },
+  '1.0.0-alpha.124': mistwoodSurvey,
   '1.0.0-alpha.123': gaelSurvey,
   '1.0.0-alpha.122': crystalSurvey,
   '1.0.0-alpha.121': moatSurvey,
@@ -2505,7 +2522,16 @@ function crystalCrossing(enter) {
 }
 
 const forestReturn = 'grace-557c2cc2d3a6a3';
+const grandStairway = 'grace-e3d2790bfeb800';
 const movements = new Map([
+  [grandStairway, {
+    floor: 'm61', singleLanding: true, continuousRelief: true, verifyGuide: checkGrandJumps,
+    steps: [
+      ['stone_steps', [-18540, -61407, 24280], /向西北跳约 3 米.*低约 6 米.*石台/],
+      ['stone_steps', [-36200, -113703, 20870], /西偏北.*窄台.*跳约 4 米.*低约 11 米/],
+      ['stone_steps', [-13840, 11458, 6750], /西偏北.*先原地起跳.*升起后再向前推.*约 1\.5 米.*高约 1\.1 米.*石沿/],
+    ],
+  }],
   [forestReturn, {
     floor: 'm12_03_00_00', singleLanding: true, verifyGuide: checkForestSteps,
     steps: [
@@ -3994,6 +4020,61 @@ export function checkCharoDirection(book) {
     ['walk-2d7a4da22f02f0', 0, 76], ['walk-4c424a3f7b0976', 0, 26]);
   assert.equal(before.join, undefined);
   assert.equal(after.join, true);
+}
+
+// The descent joins the church path. It never authorizes climbing back or skipping the western lift.
+// 下行路线接至教堂前的步道。两处落差禁止逆行，西侧升降机的限制单独保留。
+export function checkGrandStairway(book) {
+  const {pairs, routes, waypoints, notices, restrictions} = book;
+  const stair = 'grace_land_of_the_tower_ancient_ruins_of_rauh_ancient_ruins_grand_stairway';
+  const church = 'grace_church_of_bud_main_entrance', west = 'grace_rauh_ancient_ruins_west';
+  assert.equal(pairs[stair]?.[church], grandStairway);
+  assert.deepEqual(routes[grandStairway], [stair, church, 504, 35]);
+  assert.equal(pairs[church]?.[stair], undefined);
+  assert.equal(pairs[church]?.[west], 'grace-02b321b85029a4');
+  assert.equal(pairs[west]?.[church], 'grace-413b50a10ded78');
+  assert.match(notices[grandStairway], /前两跳.*无法原路跳回.*先原地起跳.*向前推.*坠落.*尚未实走/);
+  for (const field of ['gates', 'returns', 'returnVia', 'thresholds', 'terrain']) {
+    assert(!Object.hasOwn(restrictions[field], grandStairway), grandStairway);
+  }
+  assert(!Object.hasOwn(book.crater, grandStairway), grandStairway);
+  const lift = waypoints.directions.filter(([from, to]) => from === west && to === stair);
+  assert.equal(lift.length, 1);
+  assert.match(lift[0][2], /格栅.*请勿直接跳下/);
+  assert.deepEqual(lift[0][3], ['等升降机到站并停稳后再登梯。若拉杆无效，须先从另一端启用升降机。']);
+  for (const rows of [waypoints.edges, waypoints.directions]) {
+    assert(!rows.some(([a, b]) => (a === stair && b === church) || (a === church && b === stair)));
+  }
+}
+
+export function checkGrandJumps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, grandStairway);
+  const jumps = checkTransferSteps(walk, 504, 22, [3, 6, 8]);
+  assert.equal(guide.relief, 35, id);
+  assert.deepEqual(parts.map(part => part.points.length), [10, 11, 3, 60], id);
+  const anchors = [
+    [[11512.9, 621.7811, 11720.219], [11511.046, 615.6404, 11722.647], /朝西北.*向西.*石台/],
+    [[11468.812, 613.4776, 11735.079], [11465.192, 602.1073, 11737.166], /窄台.*向西北/],
+    [[11456.387, 603.0459, 11749.803], [11455.003, 604.1917, 11750.478], /向北走/],
+  ];
+  for (const [i, [takeoff, landing, cue]] of anchors.entries()) {
+    const [kind, , detail] = movements.get(id).steps[i];
+    assert.deepEqual(jumps[i].slice(0, 2), [i, parts[i].points.length - 1], id);
+    assert.deepEqual(parts[i].points.at(-1), takeoff, id);
+    assert.deepEqual(parts[i + 1].points[0], landing, id);
+    assert.equal(receipt.gaps[i].reason, kind, id);
+    assert.deepEqual(receipt.gaps[i].footholds, [landing], id);
+    assert.match(jumps[i][4], detail, id);
+    assert.match(jumps[i][5], cue, id);
+    assert.match(jumps[i][4], /跳偏可能坠落/, id);
+    if (i < 2) assert.match(jumps[i][4], /无法原路跳回.*助跑距离和起跳时机尚未实测/, id);
+    else {
+      assert.match(jumps[i][4], /过早前推.*撞到石沿.*起跳和前推时机尚未实测/, id);
+      assert.doesNotMatch(jumps[i][4], /原路跳回|原路返回|不可逆|无法回头/, id);
+    }
+  }
+  assert.equal(guide.steps.at(-1)[3], '抵达「花蕾教堂（正门口）」', id);
 }
 
 // The fall warning must remain visible on the jump card even when the guide starts mid-route.
@@ -6512,7 +6593,8 @@ export async function checkProjection(candidate, baseline, table, review, conseq
   if (hasMixedRoutes(manifest.programVersion, 117))
     current = await reviewApproaches(edition, current,
       hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120),
-      hasMixedRoutes(manifest.programVersion, 121), hasMixedRoutes(manifest.programVersion, 124));
+      hasMixedRoutes(manifest.programVersion, 121), hasMixedRoutes(manifest.programVersion, 124),
+      hasMixedRoutes(manifest.programVersion, 125));
   if (hasMixedRoutes(manifest.programVersion, 115))
     current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
   const stops = new Map();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {bypasses} from './王城外围跨步.mjs';
-import {measuredDescents, mistwoodDescents, originalDescents} from './实测跳落.mjs';
+import {anchoredDescents, gladeDescents, measuredDescents, mistwoodDescents, originalDescents} from './实测跳落.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 
 // The approved list is independent of the candidate manifest. A missing or unexpected detour fails the audit.
@@ -1247,7 +1247,7 @@ function checkNativeDrop(id, proof, previous, {tile, priorRise, landings}) {
 
 function isLedge(id) {
   return runwayById.has(id) || westBypasses.has(id) || stoneClimbs.has(id) || ledgeJumps.has(id) || descents.has(id) ||
-    measuredDescents.has(id) || mistwoodDescents.has(id);
+    measuredDescents.has(id) || anchoredDescents.has(id);
 }
 
 export function bindDetours(preserved, pickups, count, slopes = 0) {
@@ -1274,7 +1274,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
   }
   // Each release adds whole surveys. Reject a partial group and any reused route before binding pickups.
   // 每批测量必须整批登记。绑定取物点前，先排除批内缺漏和跨批重复。
-  for (const survey of [sluices, stoneClimbs, westBypasses, nativeDrops, mistwoodDescents]) {
+  for (const survey of [sluices, stoneClimbs, westBypasses, nativeDrops, mistwoodDescents, gladeDescents]) {
     if (roster.size >= count || roster.size < latest) break;
     assert(roster.size + survey.size <= count, 'partial detour survey');
     for (const id of survey.keys()) {
@@ -1296,7 +1296,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
     assert(!item.aligned && !item.rerouted, id);
     if (sluices.has(id)) assert.equal(item.origin, sluiceOrigin, id);
     if (nativeDrops.has(id)) assert.equal(item.origin, nativeDrops.get(id).origin, id);
-    if (mistwoodDescents.has(id)) assert.equal(item.origin, mistwoodDescents.get(id).origin, id);
+    if (anchoredDescents.has(id)) assert.equal(item.origin, anchoredDescents.get(id).origin, id);
     item.detour = true;
   }
 }
@@ -1424,11 +1424,15 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     assert.equal(previous.links[0].reverse, runway?.priorReverse === true || pairedLedges.has(id) ||
       descents.has(id) || measuredDescents.get(id)?.priorReverse === true, id);
     assert.equal(proof.links[0].reverse, jumpReturn || caveSlope || pairedLedges.has(id) || westBypasses.has(id), id);
-    const mistwood = mistwoodDescents.get(id);
-    if (mistwood) {
+    const ledge = anchoredDescents.get(id);
+    if (ledge) {
       assert(!returnStep && !rampReturn && !caveSlope && !jumpReturn, id);
-      assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -12.9618, forward: true, reverse: false, meters: 0}], id);
-      assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]], mistwood.anchors, id);
+      if (gladeDescents.has(id)) {
+        assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: -6.9839, forward: true, reverse: false, meters: 0}], id);
+        assert.deepEqual(proof.parts.map(part => part.floor), ['m60', 'm60'], id);
+      }
+      assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: ledge.rise, forward: true, reverse: false, meters: 0}], id);
+      assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]], ledge.anchors, id);
     }
     const west = westBypasses.get(id);
     if (west) {
@@ -1557,12 +1561,12 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
         checkCaveFloor(source, start, parts[i + 1].points[0], gap, cues[i]);
         continue;
       }
-      const descent = mistwoodDescents.get(id) ?? measuredDescents.get(id) ?? descents.get(id);
+      const descent = anchoredDescents.get(id) ?? measuredDescents.get(id) ?? descents.get(id);
       if (descent) {
         assert.equal(origin, descent.origin, id);
         const {fromFace, toFace, edge, opposite, digest} = source.receipt.gaps[0].transition;
         assert.deepEqual([fromFace, toFace], descent.original, id);
-        if (measuredDescents.has(id) || mistwoodDescents.has(id)) {
+        if (measuredDescents.has(id) || anchoredDescents.has(id)) {
           assert.deepEqual([edge, opposite, digest], [descent.edge, descent.opposite, descent.terrain], id);
         }
       }

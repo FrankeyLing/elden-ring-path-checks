@@ -162,6 +162,7 @@ for (const id of [
   'walk-eb43eb7edfa3df', 'walk-f6b91529833590', 'walk-fba1b5c8c85ae4',
 ]) mistwoodDescents.set(id, {
   origin: 'grace_mistwood_outskirts',
+  rise: -12.9618,
   tile: 'm60_44_38_10',
   original: [6404, 10394],
   priorReverse: false,
@@ -182,6 +183,7 @@ for (const id of [
   'walk-d7e12d1225dcc8', 'walk-f50cec8866d252', 'walk-fbcb36eeaa7483',
 ]) mistwoodDescents.set(id, {
   origin: 'grace_mistwood_outskirts',
+  rise: -12.9618,
   tile: 'm60_44_38_00',
   original: [6404, 10394],
   priorReverse: false,
@@ -194,3 +196,29 @@ for (const id of [
   detail: '走到岩沿，面向南找到下方约 13.0 米的岩台。退后约 2 米助跑，向前跳约 5.1 米。',
   cue: '此处只能向下跳。请先确认落点，再从岩沿起跳。',
 });
+
+// Each pickup below the glade uses the same surveyed descent after the old path.
+// 地坑下的取物点沿用同一条来路，再从已核对的岩沿向下跳。
+export const gladeDescents = new Map();
+for (const id of [
+  'walk-0d6e33019e3523', 'walk-33dcb719cd3bc9', 'walk-34c56833ce34d3', 'walk-3f947c00c6cc1e',
+  'walk-53eafa3b62af7d', 'walk-5b5eb1f6a2e6aa', 'walk-67dee24f286a97', 'walk-73384de49e6e29',
+  'walk-8a958019d08ba6', 'walk-a8939bb4412878', 'walk-abf166162a1ec9', 'walk-ae1fbdf64858dd',
+  'walk-b1c0798b58ce95', 'walk-c1628e582d8609', 'walk-ebb771d46e4915', 'walk-f576f603545fe0',
+]) gladeDescents.set(id, {
+  origin: 'grace_limgrave_weeping_peninsula_beside_the_crater_pocked_glade',
+  tile: 'm60_45_34_00',
+  original: [2384, 4784],
+  rise: -10.5688,
+  priorReverse: false,
+  edge: 23439,
+  opposite: 23440,
+  terrain: '4e016c48525039ef3fe661d4a3438bdf0fbc2938f16232ed21e1b3421a084af8',
+  anchors: ['7f4b07c69584f5bd5a436880', 'f60e3b6ba6d1682ad7970fa0'],
+  from: [11649.75, 76.7771, 8714.1743],
+  to: [11650.262, 66.2083, 8710.527],
+  detail: '走到岩沿，面向南找到下方约 10.6 米的岩台。退后约 2 米助跑，向前跳约 3.7 米。',
+  cue: '此处只能向下跳。请先确认落点，再从岩沿起跳。',
+});
+
+export const anchoredDescents = new Map([...mistwoodDescents, ...gladeDescents]);

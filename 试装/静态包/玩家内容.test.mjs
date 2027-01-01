@@ -3,7 +3,7 @@ import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkDrainageReturn, checkEnsisDescent, checkForestWarnings, checkRootDirection,
+  checkDrainageReturn, checkEnsisDescent, checkForestWarnings, checkRootDirection, checkGrandStairway,
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkGaelApproach, checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
@@ -3290,6 +3290,38 @@ test('从幽影亚坛跳入恩希斯城后必须穿过已打开的门，长方�
     [12309.773, 378.7814, 11429.954], [12315.2019, 368.7488, 11425.4456]);
   inspect(link);
   assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
+});
+
+test('大楼梯下行接入教堂，西侧升降机条件保持不变', () => {
+  const stair = 'grace_land_of_the_tower_ancient_ruins_of_rauh_ancient_ruins_grand_stairway';
+  const church = 'grace_church_of_bud_main_entrance', west = 'grace_rauh_ancient_ruins_west';
+  const id = 'grace-e3d2790bfeb800';
+  const lift = [west, stair, '格栅前请勿直接跳下。', ['等升降机到站并停稳后再登梯。若拉杆无效，须先从另一端启用升降机。']];
+  const book = {
+    routes: {[id]: [stair, church, 504, 35]},
+    pairs: {[stair]: {[church]: id}, [church]: {[west]: 'grace-02b321b85029a4'}, [west]: {[church]: 'grace-413b50a10ded78'}},
+    notices: {[id]: '前两跳无法原路跳回。第三跳须先原地起跳再向前推。跳偏可能坠落，尚未实走。'},
+    restrictions: {gates: {}, returns: {}, returnVia: {}, terrain: {}, thresholds: {}},
+    waypoints: {edges: [], directions: [lift]}, crater: {},
+  };
+  checkGrandStairway(book);
+  for (const edit of [
+    v => v.routes[id][2]++, v => v.pairs[church][stair] = id, v => v.pairs[west][church] = id,
+    v => v.notices[id] = '可跳回大楼梯', v => v.waypoints.directions[0][3] = [],
+    v => v.waypoints.edges.push([stair, church]), v => v.waypoints.directions.push([church, stair]),
+    v => v.restrictions.returns[id] = 504, v => v.restrictions.returnVia[id] = [id],
+  ]) {
+    const bad = structuredClone(book);
+    edit(bad);
+    assert.throws(() => checkGrandStairway(bad), assert.AssertionError);
+  }
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: 1.1458};
+  const from = [11456.387, 603.0459, 11749.803], to = [11455.003, 604.1917, 11750.478];
+  const detail = '向西偏北先原地起跳，身体升起后再向前推，跳到约 1.5 米外、高约 1.1 米的石沿。';
+  checkPassageStep(id, 2, link, detail, from, to);
+  assert.throws(() => checkPassageStep(id, 2, {...link, reverse: true}, detail, from, to));
+  assert.throws(() => checkPassageStep(id, 2, link, detail.replace('原地', ''), from, to));
+  assert.throws(() => checkPassageStep(id, 2, link, detail, to, from));
 });
 
 test('Flag the two narrow jumps at takeoff / 在两处狭窄的起跳点提示坠落风险', () => {

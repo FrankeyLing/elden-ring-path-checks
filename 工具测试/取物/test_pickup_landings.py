@@ -115,3 +115,36 @@ class PickupLanding(TestCase):
                 with self.assertRaises(ValueError):
                     self.assemble()
                 entry[key] = old
+
+    def test_mechanisms_are_bound_in_order_before_the_shared_floor(self):
+        second = deepcopy(self.site)
+        second.update(siteId='two', claimId='second')
+        second['access']['routeId'] = 'walk-two'
+        self.catalog['sources'][0]['sites'].append(second)
+        prefix = ['ladder', 'event_lift']
+        first = self.proofs['walk-test']
+        first['links'] = [dict(kind=k, forward=True, reverse=False) for k in prefix]
+        first['parts'].insert(1, dict(floor='stairs', anchors=['foot', 'top'], reverse=True))
+        other = self.proofs['walk-two'] = deepcopy(first)
+        other['routeId'] = 'walk-two'
+        other['parts'][-1]['anchors'][-1] = 'd' * 24
+        self.record.update(approach='unverified', prefix=prefix, paths=[[], []], keys=list(self.proofs))
+        local = deepcopy(self.catalog)
+        register_landings(self.review, local, self.proofs)
+        slots = [['pick', site] for site in local['sources'][0]['sites']]
+        self.record['evidence'] = content_digest([slots, list(self.proofs.values()), self.record['paths'], prefix])
+        self.assertEqual(self.assemble()['woods']['floors'], [[0, 2, self.landing, prefix]])
+        for entry, key, value in [(self.record, 'prefix', prefix[::-1]), (self.record, 'prefix', ['ladder']),
+                                  (self.record, 'prefix', ['portal', 'ladder']), (self.record, 'prefix', []),
+                                  (first['links'][0], 'forward', False), (other['parts'][-1], 'reverse', False),
+                                  (first['links'][0], 'reverse', True), (self.site, 'claimId', 'changed'),
+                                  (self.rules, 'gates', {'walk-two': ['locked']})]:
+            with self.subTest(key=key):
+                old = entry[key]
+                entry[key] = value
+                with self.assertRaises(ValueError):
+                    self.assemble()
+                entry[key] = old
+        del self.record['prefix']
+        with self.assertRaisesRegex(ValueError, 'Unverified landing'):
+            self.assemble()

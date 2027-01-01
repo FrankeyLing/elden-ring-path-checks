@@ -372,13 +372,23 @@ const gaelMeasurements = {
   passages: [419, '9441113a7965554c87c0499478cff5c2cb923b42de4fc973eb5c28c199a52864'],
 };
 
+const mistwoodMeasurements = {
+  ...gaelMeasurements,
+  catalog: 'a71761f00cf27263b572e216d33e447cf38e1a5bac44debf81cc5338037f1606',
+  registry: '0cbea2f3df8b562adf5d1f3d202f459a7137fed138f5f57c9f4ca8c2d3f71a43',
+  traces: [419, 'f5ea567d7a6c9807eb7d07199846dd6026508776c4c182d092e7a5a8aa1b9dbb'],
+};
+
 const measurements = {
-  '1.0.0-alpha.124': {
-    ...gaelMeasurements,
-    catalog: 'a71761f00cf27263b572e216d33e447cf38e1a5bac44debf81cc5338037f1606',
-    registry: '0cbea2f3df8b562adf5d1f3d202f459a7137fed138f5f57c9f4ca8c2d3f71a43',
-    traces: [419, 'f5ea567d7a6c9807eb7d07199846dd6026508776c4c182d092e7a5a8aa1b9dbb'],
+  '1.0.0-alpha.125': {
+    ...mistwoodMeasurements,
+    catalog: 'e7bc76f7989c1df2a7ba877af2c57a1a9c8f3e693d01a579fa9cbd36105a22c9',
+    registry: 'fa0568861f511666ef6d7698ff9d7ffff77dcfe2a6f1514c88168cca85da8ae8',
+    traces: [420, '71ce07465e84329ea14f9d3d38deb701dec2379d409da4f1c6e5959a08327cdf'],
+    passages: [420, '94077bf37348ecafeea4f2899aa20641a3d1464c360c1a6e77864c8347c173ed'],
+    jumps: new Set([...mistwoodMeasurements.jumps, 'grace-e3d2790bfeb800']),
   },
+  '1.0.0-alpha.124': mistwoodMeasurements,
   '1.0.0-alpha.123': gaelMeasurements,
   '1.0.0-alpha.122': crystalMeasurements,
   '1.0.0-alpha.121': moatMeasurements,

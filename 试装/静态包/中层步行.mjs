@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mistwoodDescents} from './实测跳落.mjs';
+import {gladeDescents, mistwoodDescents} from './实测跳落.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {pickupSpan, readTrack} from '@elden-ring-path/program/journey';
 
@@ -144,21 +144,50 @@ export async function checkBeluratStairs(edition, rules) {
   assert.equal(await hash(curves), 'eb9eea96e96d7c3b7a94223486bc76e74638fccf4da03a7f7188cc9d83a28892');
 }
 
+// This approach comes from an existing two-way route. Its receipt includes the old trigger policy.
+// 这段来路沿用已登记的双向步道。原通行凭据也记录了沿途触发条件。
+export async function readGladeApproach(edition, catalog, rules) {
+  const id = 'walk-04f6288222a6b7';
+  const origin = 'grace_limgrave_weeping_peninsula_beside_the_crater_pocked_glade';
+  const sites = catalog.sources.flatMap(s => s.sites.filter(p => p.access.routeId === id));
+  assert.equal(sites.length, 1, id);
+  assert.equal(sites[0].siteId, 'site-cfe056f2dab916c66216', id);
+  assert.deepEqual(sites[0].access, {level: 'walk', routeId: id, origin, meters: 130}, id);
+  assert(!rules.oneWay.includes(id) && !rules.sharedPaths[origin]?.keys.includes(id), id);
+  for (const table of ['terrain', 'gates', 'thresholds', 'returns', 'returnVia'])
+    assert(!Object.hasOwn(rules[table], id), id);
+  const track = await readTrack(edition, id, origin);
+  const {trace, evidence} = track;
+  assert.equal(await hash([trace, evidence]), '18ac2d7654c80b1db0a313733c5bdeec39d42995fc75f769cafb395ff344ffe2', id);
+  assert(evidence.canDepart && evidence.parts.length === 1 && evidence.parts[0].reverse, id);
+  assert.deepEqual(trace.receipt.gaps, [], id);
+  const points = trace.parts[0].points.slice(0, 17);
+  for (const [from, to] of [[0, 16], [16, 0]]) {
+    const span = pickupSpan(track, from, to);
+    assert.equal(span.parts.length, 1, id);
+    assert.equal(span.links.length, 0, id);
+    assert.deepEqual(span.parts[0].points, from ? [...points].reverse() : points, id);
+  }
+  return track;
+}
+
 // Keep the one-way jump separate from the returnable landing, even when another trail ends nearby.
 // 落地后可在同层折返。附近有其他步道时，也不能从石台原路跳回崖顶。
-export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = false) {
+export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = false, glade = false) {
   const origins = new Map([
     ['grace_limgrave_main_agheel_lake_north', ['3a4ac4cd615f962dd78cefda', -14.1721]],
     ['grace_limgrave_stormhill_warmasters_shack', ['67fa7bf8783b21b894defb2b', -11.5603]],
   ]);
   const oneWay = new Set(rules.oneWay);
-  const arrivals = [], ledges = [];
+  const arrivals = [], ledges = [], descents = [], sharedRoutes = [];
+  const witness = glade && await readGladeApproach(edition, catalog, rules);
   for (const source of catalog.sources) for (const {access} of source.sites) {
     const {origin, routeId: id} = access;
-    const jump = mistwood && mistwoodDescents.get(id);
+    const below = glade && gladeDescents.get(id);
+    const jump = below || (mistwood && mistwoodDescents.get(id));
     if (!oneWay.has(id) || (!jump && !origins.has(origin))) continue;
     if (jump) assert.equal(origin, jump.origin, id);
-    const [landing, rise] = jump ? [jump.anchors[1], -12.9618] : origins.get(origin);
+    const [landing, rise] = jump ? [jump.anchors[1], jump.rise] : origins.get(origin);
     const track = await readTrack(edition, id, origin);
     const {trace, evidence, stops} = track;
     if (evidence.parts[1]?.anchors[0] !== landing) continue;
@@ -180,7 +209,13 @@ export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = 
     }
     const [upper, lower] = evidence.parts;
     const cue = trace.guide.steps.find(step => step.at(-1) === '衔接');
-    (jump ? ledges : arrivals).push([id, trace.receipt.gaps[0], cue, trace.parts[0].points.at(-1), trace.parts[1].points[0],
+    if (below) {
+      assert.deepEqual(trace.parts[0].points.slice(0, 17), witness.trace.parts[0].points.slice(0, 17), id);
+      assert.deepEqual(upper.anchors.slice(0, 17), witness.evidence.parts[0].anchors.slice(0, 17), id);
+      assert.deepEqual([trace.id, trace.origin, evidence.routeId], [id, origin, id], id);
+      sharedRoutes.push([id, trace.receipt, trace.parts, evidence.parts]);
+    }
+    (below ? descents : jump ? ledges : arrivals).push([id, trace.receipt.gaps[0], cue, trace.parts[0].points.at(-1), trace.parts[1].points[0],
       upper.anchors.at(-1), lower.anchors[0]]);
   }
   // Keep both terrain editions separate even where the two ledges share coordinates.
@@ -190,6 +225,13 @@ export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = 
     ledges.sort(([a], [b]) => a.localeCompare(b));
     assert.equal(await hash(ledges), '2289d43a3e026bb88d5b6cee2bb5fcc746309c5dc1a983a104b0e05f0834ee82');
   }
+  if (glade) {
+    assert.equal(descents.length, 16);
+    descents.sort(([a], [b]) => a.localeCompare(b));
+    sharedRoutes.sort(([a], [b]) => a.localeCompare(b));
+    assert.equal(await hash(descents), '4cce46221cf61ff46900b32eb2284500a4a5d409d64bf0afd0ef496f87a1f910');
+    assert.equal(await hash(sharedRoutes), 'a198848aa38239dcdcfc6db64d004c5a4e6c012a4535b4713f45a7332f449800');
+  }
   assert.equal(arrivals.length, 6);
   arrivals.sort(([a], [b]) => a.localeCompare(b));
   assert.equal(await hash(arrivals), '832038b9ad2e8f672e6a9cf163c88b0183dd6961e816c1c5d5d20d34f4dcbbc2');
@@ -197,7 +239,7 @@ export async function checkLimgraveTerraces(edition, catalog, rules, mistwood = 
 
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
-export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false) {
+export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false, glade = false) {
   const {restrictions: rules} = await edition.registry('grace-walks');
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
@@ -212,9 +254,10 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     return {...site, access: {...rest, level: 'recorded', routeId, origin, meters}};
   })}));
   if (gaol) await checkBeluratStairs(edition, rules);
-  if (terraces || mistwood) await checkLimgraveTerraces(edition, catalog, rules, mistwood);
-  const [sites, distinct, floors, origins, digest] = mistwood
-    ? [1548, 1447, 258, 110, '0f47a424a683a0153ae0638f8e19a392189a3dafed5c43815ecc69825213da1e']
+  if (terraces || mistwood || glade) await checkLimgraveTerraces(edition, catalog, rules, mistwood, glade);
+  const [sites, distinct, floors, origins, digest] = glade
+    ? [2013, 1865, 336, 125, 'e48ab09e4fa58b3cc79479a4e537736e4a24e48eca7c4bb1dd4f0258133edea8']
+    : mistwood ? [1548, 1447, 258, 110, '0f47a424a683a0153ae0638f8e19a392189a3dafed5c43815ecc69825213da1e']
     : terraces ? [1556, 1455, 259, 110, '3fa91e1cdac8f5a3133d82815b50247eec74bdfe8b5950b02855ed3dc04dda69']
     : gaol ? [1600, 1499, 262, 112, 'c5c0159430deaaed38e2b6947d6bc083d71645e993c2609d0a8fa3692b9c15b7']
     : chamberReturn ? [1615, 1514, 263, 112, '61b7db8bcb4dd01e966987ac693d44612d39386dca0d7a4d9be6ad459f618354']
@@ -226,10 +269,18 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     const {keys, paths, floors} = rules.sharedPaths[origin];
     if (floors === undefined) continue;
     let end = 0;
-    for (const [start, count, landing] of floors) {
+    for (const row of floors) {
+      const [start, count, landing, prefix] = row;
+      // Only the registered action sequence can precede this floor. Keep its steps out of every span.
+      // 核对到达这片地面前的全部动作。双向步道不得包含这些动作。
+      if (prefix !== undefined) {
+        const actions = ['ladder', 'event_lift', 'paired_lift', 'switch_door', 'spirit_spring'];
+        assert(glade && row.length === 4 && Array.isArray(prefix) && prefix.some(k => actions.includes(k)), landing);
+        assert(prefix.every(k => actions.includes(k) || k === 'native_transfer' || k === 'stone_steps'), landing);
+      } else assert.equal(row.length, 3, landing);
       assert(start === end && Number.isSafeInteger(count) && count >= 2 && start + count <= keys.length, origin);
       end += count;
-      const scope = {stops: new Set()};
+      const scope = {stops: new Set(), prefix};
       assert(!floorKeys.has(landing), landing);
       floorKeys.add(landing);
       for (let i = start; i < end; i++) {
@@ -257,8 +308,10 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     const floor = evidence.parts.at(-1), gaps = trace.receipt.gaps;
     assert.equal(trace.origin, origin, id);
     assert(!trace.receipt.approachOnly && !trace.outlet && !trace.receipt.walls && evidence.canDepart, id);
+    if (scope.prefix) assert.deepEqual(evidence.links.map(link => link.kind), scope.prefix, id);
     assert(gaps.length && gaps.length === evidence.links.length && evidence.links.every((link, i) =>
-      link.forward && link.kind === gaps[i].reason && ['native_transfer', 'stone_steps'].includes(link.kind)), id);
+      link.forward && link.kind === gaps[i].reason &&
+      (scope.prefix ? scope.prefix[i] === link.kind : ['native_transfer', 'stone_steps'].includes(link.kind))), id);
     assert(floor.reverse && floor.anchors[0] === binding[8] && floor.anchors.at(-1), id);
     const first = stops.findIndex(stop => stop.part === evidence.parts.length - 1), last = stops.length - 1;
     assert(first > 0 && first < last, id);

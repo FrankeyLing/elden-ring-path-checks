@@ -514,3 +514,46 @@ test('a verified floor cannot borrow a grace approach or an adjacent pack / 独�
   });
   assert(!chosen.tracks.has(keys[0]));
 });
+
+test('a recorded approach cannot supply a walk to the last floor / 前段机关不参与末段步行', async () => {
+  const {place, book, routes, edition} = sample();
+  const {sources} = await edition.registry('catalog');
+  const sites = sources[0].sites, landing = 'a'.repeat(24);
+  const prefix = ['ladder', 'switch_door'];
+  const keys = ['left', 'right'].map((name, i) => {
+    place(name, 'tower', [[0, 0, 0], [4, 0, 0]]);
+    const {access} = sites.at(-1);
+    Object.assign(access, {level: 'local', landing, approach: 'unverified'});
+    const {trace, evidence} = routes.get(access.routeId);
+    trace.origin = 'tower';
+    trace.receipt = {gaps: prefix.map(reason => ({reason}))};
+    trace.parts.push({points: [[4, 3, 0], [5, 3, 0]]}, {points: [[6, 3, 0], [7 + i, 3, 0]]});
+    evidence.parts.push({floor: 'stairs', anchors: ['upper', 'door'], reverse: true},
+      {floor: 'ledge', anchors: [landing, name], reverse: true});
+    evidence.links.push(...prefix.map((kind, j) => ({kind, forward: true, reverse: false, meters: 0, rise: j ? 0 : 3})));
+    return access.routeId;
+  });
+  const floor = [0, 2, landing, prefix];
+  book.restrictions.sharedPaths = {tower: {keys, paths: [[], []], floors: [floor]}};
+  const net = await openFootpaths(edition, 'M00');
+  assert.equal(net.walk('left', 'right', none).meters, 3);
+  assert.equal(net.walk('right', 'left', none).meters, 3);
+  for (const flags of [none, new Set(gateIds())]) {
+    assert.equal(net.walk('tower', 'left', flags).state, 'blocked');
+    assert.equal(net.walk('right', 'tower', flags).state, 'blocked');
+  }
+  const {trace, evidence} = routes.get(keys[0]);
+  for (const [item, key, value] of [
+    [floor, 3, [...prefix].reverse()], [floor, 3, ['ladder']], [floor, 3, ['portal', 'switch_door']],
+    [floor, 3, ['ladder', 'switch_door', 'event_lift']], [evidence.links[0], 'forward', false],
+    [trace.receipt.gaps[1], 'reason', 'event_lift'], [evidence.parts.at(-1), 'reverse', false],
+    [evidence.parts.at(-1).anchors, 0, 'b'.repeat(24)], [evidence, 'canDepart', false],
+  ]) {
+    const prior = item[key];
+    item[key] = value;
+    await assert.rejects(openFootpaths(edition, 'M00'));
+    item[key] = prior;
+  }
+  floor.pop();
+  await assert.rejects(openFootpaths(edition, 'M00'));
+});

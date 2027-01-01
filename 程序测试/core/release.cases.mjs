@@ -186,6 +186,55 @@ test('a bulk walk keeps matching packs together across index buckets and honours
   await assert.rejects(cursor.next(), {name: 'AbortError'});
 });
 
+test('walk batches read six tables at most and reuse both proofs and indexes', async () => {
+  const {source, files, reference, store} = await fixture();
+  const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
+  const ids = new Map();
+  for (let i = 0; ids.size < 8; i++) {
+    const key = 'trail-' + i;
+    const prefix = (await digest(new TextEncoder().encode(key))).slice(0, 2);
+    if (ids.has(prefix)) continue;
+    ids.set(prefix, key);
+    const bytes = json({...sample, id: key});
+    const pack = await store(gzipSync(bytes));
+    const entry = {...await store(bytes), origin, pack, offset: 0, unpacked: bytes.length};
+    manifest.resources['routes/' + prefix] = await store(json({[key]: entry}));
+    manifest.resources['connections/' + prefix] = await store(json({[key]: {routeId: key, digest: entry.sha256}}));
+  }
+  const raw = json(manifest);
+  files.set('manifest.json', raw);
+  let pending = 0, peak = 0, reads = 0;
+  const edition = await openEdition(async name => {
+    if (name === 'manifest.json') return source(name);
+    reads++;
+    peak = Math.max(peak, ++pending);
+    await new Promise(resolve => setImmediate(resolve));
+    pending--;
+    return source(name);
+  }, {...reference, manifest: {size: raw.length, sha256: await digest(raw)}});
+  const order = [];
+  for await (const key of edition.routeOrder(ids.values(), undefined, 'tracks')) {
+    order.push((await edition.connection(key, origin)).routeId);
+  }
+  assert.deepEqual(order, [...ids.keys()].sort().map(prefix => ids.get(prefix)));
+  assert.equal(peak, 6);
+  assert.equal(reads, 2 * ids.size);
+});
+
+test('an aborted batch does not publish unfinished reads and can be retried', async () => {
+  const {source, reference} = await fixture();
+  const control = new AbortController();
+  let reads = 0;
+  const edition = await openEdition(async name => {
+    if (name !== 'manifest.json' && ++reads === 2) control.abort();
+    return source(name);
+  }, reference);
+  await assert.rejects(edition.routeOrder([id], control.signal, 'tracks').next(), {name: 'AbortError'});
+  assert.equal(reads, 2);
+  assert.equal((await edition.routeOrder([id], undefined, 'tracks').next()).value, id);
+  assert.equal((await edition.connection(id, origin)).routeId, id);
+});
+
 async function withAdjacent(mutate = () => {}) {
   const peer = {...sample, id: 'walk-peer'};
   const body = Buffer.concat([json({}), json(sample)]);
