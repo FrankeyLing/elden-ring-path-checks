@@ -1786,7 +1786,7 @@ const surveys = {
   '1.0.0-alpha.127': {
     ...minorTowerSurvey,
     tool: '1.0.0-alpha.125', elevations: 3005,
-    directions: 209, approaches: 273, joins: 102,
+    directions: 209, approaches: 273, joins: 102, turns: 67,
     fragments: minorTowerSurvey.fragments.filter(([id]) => !['walk-cd54235b9f1538', 'walk-290332d1c07dd7'].includes(id)),
     restrictions: '0e573590dc2980484e94865fb1c1465df0dc08673cc12889d25148fd513dc124',
     complete: '6cb22e9f2475670b8d57d4fd70d68e6548e9f8024033a9fc651e9886d8ceba14',

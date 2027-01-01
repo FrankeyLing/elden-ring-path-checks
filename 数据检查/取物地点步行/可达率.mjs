@@ -124,7 +124,7 @@ async function inspect(layer) {
   const graces = new Set(mapped.filter(g => g.position.layer === layer).map(g => g.id));
   const places = new Map(sites.filter(s => s.position.layer === layer).map(s => [s.siteId, s]));
   const net = await openFootpaths(edition, layer, world);
-  const {roads, counts} = checkRoads(net, graces, places, book, world);
+  const {roads, counts} = checkRoads(net, graces, places, book, world, hasMixedRoutes(edition.version.programVersion, 127));
   const {graph, totals, surveys, summary, componentsWithEndpoints} = coverage(net, graces, places, fulfilled);
   const check = replay(edition, roads, places, fulfilled);
   const results = [];

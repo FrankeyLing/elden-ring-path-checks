@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
+import {priorWalks} from '../../试装/静态包/中层步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
 
 const pipeExit = outletRoute + '-exit';
 
-export function checkRoads(net, graces, sites, book, world) {
+export function checkRoads(net, graces, sites, book, world, mixed = false) {
   const {gates, terrain, returns = {}} = book.restrictions;
   // Replay a threshold as a directed step, independently of the planner's span test.
   // 按行进顺序重放门槛位置，独立检查压缩路段是否跨门。
@@ -63,7 +64,7 @@ export function checkRoads(net, graces, sites, book, world) {
   // The pipe outlet begins at a lower fork in the parent trace, never at the grace.
   // 管道出口的首点位于原轨迹的下层岔口。沿木台走到末端才会回到赐福。
   if (walks.has(outletRoute) && book.restrictions.sharedPaths?.[roadside]) {
-    checkPipeReturns(book.restrictions);
+    checkPipeReturns(priorWalks(book.restrictions, mixed));
     assert.equal(walks.get(outletRoute), roadside);
     assert(!passages.has(pipeExit) && !walks.has(pipeExit));
     outlets.set(pipeExit, [roadside, roadside]);

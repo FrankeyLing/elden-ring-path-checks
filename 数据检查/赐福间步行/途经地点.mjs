@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {bearingAudit} from './连续虚线.mjs';
 import {capitalRoads} from './王城时期.mjs';
 import * as journey from '@elden-ring-path/program/journey';
-import {ashenBridge, cave, caveReference, missing, requiredGates} from './龙墓洞窟.mjs';
+import {ashenBridge, cave, caveReference, measuredDescent, missing, requiredGates} from './龙墓洞窟.mjs';
 
 // These measured positions retain their original travel restrictions.
 // 这九处赐福有了实测位置，传送资格沿用原来的限制。
@@ -94,7 +94,11 @@ export function checkTravel(graph, policy, mapped, budget, programVersion) {
     for (const [lit, permitted] of [[[from], true], [[to], true], [[from, to], false], [[from, to], true]]) {
       const facts = {version: rulesVersion, keys: 0, lit: new Set(lit), fulfilled: new Set(permitted ? [rule] : [])};
       const {walk, travel} = graph.solve({from, to, budget, facts, preference: 'balanced'});
-      assert.equal(walk.state, 'blocked');
+      const descent = measuredDescent({from, to}, programVersion);
+      assert.equal(walk.state, descent ? 'available' : 'blocked', from + ' → ' + to);
+      if (descent) {
+        assert.deepEqual(walk.route.map(edge => edge.id), ['grace-859d8565d12ec8', 'grace-00e9c038271d58']);
+      }
       if (!permitted || lit.length < 2 || !usable.has(from) || !usable.has(to)) {
         assert.equal(travel.state, 'blocked');
         continue;
@@ -1048,11 +1052,28 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   for (const trip of missing) {
     const {from, to} = trip;
     const gates = requiredGates(trip, programVersion);
-    if (gates.length) {
+    if (gates.length && from !== cave.from) {
       checkCastle(graph, budget, world, from, to, gates);
       continue;
     }
     const result = graph.inspect(from, to, budget, world, fulfilled);
+    if (hasMixedRoutes(programVersion, 127) && from === cave.from) {
+      // The cliff joins the church before the town seal. It cannot open a way back uphill.
+      // 下崖后先到教堂，再经过镇上的封印。玩家无法原路跳回崖顶。
+      const church = 'grace_church_of_plague';
+      const seal = 'flag:1050390201';
+      if (to !== church && !fulfilled.has(seal)) {
+        assert.deepEqual(result, {state: 'locked', gates: [seal]});
+      } else {
+        assert.equal(result.state, 'available', to);
+        assert.deepEqual(result.legs.slice(0, 2).map(edge => edge.id), ['grace-859d8565d12ec8', 'grace-00e9c038271d58']);
+        if (to === church) assert.equal(result.meters, 1753);
+        else assert(result.gates.includes(seal));
+      }
+      const reverse = graph.inspect(church, 'grace_fort_faroth', budget, world, fulfilled);
+      assert.equal(reverse.state, 'blocked');
+      continue;
+    }
     assert.equal(result.state, 'blocked');
     if (directions.length) {
       assert(result.waypoints.slice(0, -1).every(point => point.directions || point.walk));

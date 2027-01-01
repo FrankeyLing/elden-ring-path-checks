@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cave, caveReference, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
+import {cave, caveReference, measuredDescent, missing, requiredGates} from '../../数据检查/赐福间步行/龙墓洞窟.mjs';
 import {hasMixedRoutes, hasPassages, hasRestoredGraces} from '../版本.mjs';
 import {downloadProgress} from './周目文件.mjs';
 import {checkOverviews, verifyOverviews} from './混合行程.mjs';
@@ -37,10 +37,15 @@ export function verifyConnections(record, programVersion, webDigest) {
   assert.equal(passages.length, missing.length);
   for (const [i, {names, condition}] of passages.entries()) {
     assert.deepEqual([names[0], names.at(-1)], missing[i].names);
+    const distance = measuredDescent(missing[i], programVersion);
+    if (distance) {
+      assert.deepEqual(passages[i], {names: missing[i].names, meters: distance, condition: '徒步下崖'});
+      continue;
+    }
     const gates = requiredGates(missing[i], programVersion);
     if (gates.length) {
       assert.deepEqual(passages[i].gates, gates.sort());
-      assert.equal(condition, '战场与城门');
+      assert.equal(condition, missing[i].from === cave.from ? '瑟利亚封印' : '战场与城门');
       assert(passages[i].meters > 0 && passages[i].steps > 0);
       continue;
     }
@@ -129,7 +134,15 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
   await confirm.waitFor();
   assert.match(await confirm.innerText(), /两端已点亮/);
   const current = page.url();
-  async function noWalk() {
+  const distance = measuredDescent(trip, programVersion);
+  async function checkWalk() {
+    if (distance) {
+      const walk = panel.locator('[data-action="destination"]');
+      assert.equal(await walk.innerText(), '步行到这里 · ' + distance + ' 米');
+      assert.equal(await panel.locator('.waypoints').count(), 0);
+      assert.equal(page.url(), current);
+      return {names: trip.names, meters: distance, condition: '徒步下崖'};
+    }
     assert.equal(await panel.locator('[data-action="destination"]').count(), 0);
     assert.equal(page.url(), current);
     const block = panel.locator('.waypoints');
@@ -144,7 +157,7 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
       const ids = await buttons.evaluateAll(els => els.map(el => el.dataset.id).sort());
       assert.deepEqual(ids, gates);
       assert.equal(await block.count(), 0);
-      return {names: trip.names, gates: ids, condition: '战场与城门'};
+      return {names: trip.names, gates: ids, condition: trip.from === cave.from ? '瑟利亚封印' : '战场与城门'};
     }
     await block.waitFor();
     const text = await passageText(block);
@@ -166,8 +179,8 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
       assert.equal(conditions, '能召唤灵马托雷特，并已在崖下找到可落地的灵魂气流。');
     }
     assert.doesNotMatch(cliff && !hasMixedRoutes(programVersion, 56) ? text.replace(landmark, '') : text, /\d+\s*米/);
-    // Read the prerequisite once. Both Dragonbarrow crossings use Torrent.
-    // 龙墓两处悬崖都要骑灵马，只从通行条件中读取这项要求。
+    // Older editions require Torrent for both crossings.
+    // 旧版龙墓的两处过崖指引均要求骑乘灵马。
     const condition = conditions.match(/骑?灵马|骑马|葛瑞克/)?.[0].replace(/骑?灵马/, '骑马');
     assert.equal(condition, trip.from === cave.from ? '骑马' : '葛瑞克');
     if (trip.from !== cave.from && trip.to === gate) assert.match(conditions, /铁闸.*玛尔基特/);
@@ -179,8 +192,9 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
     const names = await block.locator('li .waypoint-name').allInnerTexts();
     return {names, condition};
   }
-  const evidence = await noWalk();
-  if (passages && !gates.length) {
+  const evidence = await checkWalk();
+  if (distance) passages.push(evidence);
+  else if (passages && !gates.length) {
     passages.push(evidence);
     const part = panel.locator('.waypoints [data-action="travel-walk"]').first();
     const {from, to} = await part.evaluate(button => ({...button.dataset}));
@@ -191,7 +205,7 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
     assert.equal(query.get('destination'), to);
     await page.goBack();
     await confirm.waitFor();
-    assert.deepEqual(await noWalk(), evidence);
+    assert.deepEqual(await checkWalk(), evidence);
   }
   assert.equal(await legs.count(), 0);
   await confirm.click();
@@ -199,12 +213,12 @@ async function confirmTrip(open, url, trip, passages, programVersion) {
   assert.equal(await legs.count(), 1);
   const names = await legs.locator('.waypoint-name').allInnerTexts();
   assert.deepEqual(names, trip.names);
-  assert.deepEqual(await noWalk(), evidence);
+  assert.deepEqual(await checkWalk(), evidence);
   await card.locator('[data-action="availability"]').click();
   await confirm.waitFor();
   assert.doesNotMatch(await confirm.innerText(), /点亮/);
   assert.equal(await legs.count(), 0);
-  assert.deepEqual(await noWalk(), evidence);
+  assert.deepEqual(await checkWalk(), evidence);
   if (gates.length) {
     for (const id of gates) {
       const button = panel.locator('[data-action="seal"][data-id="' + id + '"]');
@@ -330,8 +344,12 @@ async function transferBetweenWalks(open, url) {
 
 // This trip requires a mounted jump. Changing filters must preserve both endpoints.
 // 这趟行程需要骑马跳过峡谷。切换筛选时，起点和终点都应保留。
-async function checkOverland(page, url) {
-  const trip = missing.find(({from, to}) => from === cave.from && to === gate);
+async function checkOverland(page, url, programVersion) {
+  // Keep a written approach in this filter test once the tower gains a walk via the fort.
+  // 雷恩魔法师塔经法洛斯要塞接通后，用亚坛大道三叉口的分段指引核对筛选器。
+  const trip = hasMixedRoutes(programVersion, 127)
+    ? {from: 'grace_altus_highway_junction', to: gate}
+    : missing.find(({from, to}) => from === cave.from && to === gate);
   await page.goto(url + '?' + new URLSearchParams(route(trip)));
   const panel = page.locator('#page');
   await panel.locator('[data-action="graces"]').click();
@@ -462,7 +480,7 @@ export async function checkConnections(open, url, programVersion, webDigest) {
   assert.equal(params.get('from'), cave.to);
   assert.equal(params.get('site'), cave.site);
   assert.equal(params.get('item'), cave.item);
-  if (hasRestoredGraces(programVersion) || ['1.0.0-alpha.27', '1.0.0-alpha.28'].includes(programVersion)) await checkOverland(page, url);
+  if (hasRestoredGraces(programVersion) || ['1.0.0-alpha.27', '1.0.0-alpha.28'].includes(programVersion)) await checkOverland(page, url, programVersion);
   await page.close();
 
   const transfers = [];

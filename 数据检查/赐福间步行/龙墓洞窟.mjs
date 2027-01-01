@@ -17,7 +17,13 @@ export const cave = {
 // Only the mapped entries are valid controls. The catalog also contains namesakes.
 // 同名目录项不能代替地图上的赐福，四组行程都用已定位的编号。
 const castle = ['flag:10000800', 'flag:10008540'];
+export function measuredDescent(trip, version) {
+  if (trip.from !== tower || !hasMixedRoutes(version, 127)) return;
+  if (trip.to === 'grace_church_of_plague') return 1753;
+}
+
 export function requiredGates(trip, version) {
+  if (trip.from === tower && trip.to === gate && hasMixedRoutes(version, 127)) return ['flag:1050390201'];
   if (trip.from !== shore || !(hasMixedRoutes(version) || ['1.0.0-alpha.30', '1.0.0-alpha.31'].includes(version))) return [];
   return trip.to === gate ? [...castle, 'stormveil:portcullis-open', 'flag:10000850'] : [...castle];
 }
