@@ -1277,7 +1277,9 @@ for (const [roster, site] of [
   }
 }
 
-export function bindDetours(preserved, pickups, count, slopes = 0, seamCount = 0) {
+const snowOrigin = 'grace_mountaintops_of_the_giants_ancient_snow_valley_ruins';
+
+export function bindDetours(preserved, pickups, count, slopes = 0, seamCount = 0, snowCount = 0) {
   const older = count === detours.size + adjoining.size;
   const approved = older ? adjoining : chains;
   const roster = count === detours.size ? detours : new Set([...detours, ...approved.keys()]);
@@ -1310,6 +1312,18 @@ export function bindDetours(preserved, pickups, count, slopes = 0, seamCount = 0
     }
   }
   assert.equal(roster.size, count, 'detour count');
+  // Match every original branch before authorizing the common jump across the valley floor.
+  // 先逐条核对原断崖分出的取物路线，再启用谷底共用的双向跳点。
+  if (snowCount) {
+    const ids = [...adjoining.keys()].filter(id => pickups.get(id)?.origin === snowOrigin).sort();
+    assert.equal(snowCount, 37, 'snow valley routes');
+    assert.equal(ids.length, snowCount);
+    assert.equal(stamp(ids), 'fa76e208a99f702de7b5155d576476cf267833481fdacb32c283bb83eb7e78a8');
+    for (const id of ids) {
+      assert(roster.has(id), id);
+      pickups.get(id).snowLeap = true;
+    }
+  }
   if (seamCount) {
     assert.equal(seamCount, 61, 'seam detour roster');
     assert.equal(seamDetours.size, seamCount);
@@ -1376,7 +1390,11 @@ for (const [id, origin] of bypasses) {
     to: [11444.626, 963.2587, 13566.2198]});
 }
 
-function stepCount(id, returnStep) {
+function stepCount(id, returnStep, snowLeap) {
+  if (snowLeap) {
+    assert.deepEqual(adjoining.get(id), [1, 3], id);
+    return [1, 1];
+  }
   return returnStep && bypasses.has(id) ? [1, 1] : chains.get(id);
 }
 
@@ -1412,8 +1430,17 @@ export function checkStepLanding(walk, source, proof) {
 }
 
 export function checkDetourProof(id, proof, previous, pickup = {}) {
-  const {returnStep = false, caveSlope = false, jumpReturn = false, rampReturn = false, seamDetour = false} = pickup;
-  assert([returnStep, caveSlope, jumpReturn, rampReturn, seamDetour].filter(Boolean).length <= 1, id);
+  const {returnStep = false, caveSlope = false, jumpReturn = false, rampReturn = false, seamDetour = false, snowLeap = false} = pickup;
+  assert([returnStep, caveSlope, jumpReturn, rampReturn, seamDetour, snowLeap].filter(Boolean).length <= 1, id);
+  if (snowLeap) {
+    assert.equal(pickup.origin, snowOrigin, id);
+    assert.deepEqual(adjoining.get(id), [1, 3], id);
+    assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: -8.1892, forward: true, reverse: false, meters: 0}], id);
+    assert.deepEqual(proof.links, [{kind: 'stone_steps', rise: -.0117, forward: true, reverse: true, meters: 0}], id);
+    assert.deepEqual(proof.parts.map(p => p.floor), ['m60', 'm60'], id);
+    assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]],
+      ['54251971d63c62eadba9cf84', '1a4f6368094215486fe813ef'], id);
+  }
   if (seamDetour) {
     const seam = seamDetours.get(id);
     assert(seam, id);
@@ -1461,7 +1488,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     assert(!returnStep && !caveSlope, id);
     checkSluiceProof(id, proof, previous);
   }
-  if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], stepCount(id, returnStep), id);
+  if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], stepCount(id, returnStep, snowLeap), id);
   if (isLedge(id) && !rampReturn && !seamDetour) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
     const runway = runwayById.get(id);
@@ -1499,7 +1526,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     }
     if (forge) continue;
     for (const link of record.links) {
-      const kind = record === proof && (seamDetour || isLedge(id) || rampReturn)
+      const kind = record === proof && (seamDetour || snowLeap || isLedge(id) || rampReturn)
         ? (seamDetour ? 'map_edge' : 'stone_steps') : (runwayById.get(id)?.priorKind ?? 'native_transfer');
       assert(link.kind === kind && link.forward === true && typeof link.reverse === 'boolean', id);
       assert(link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
@@ -1514,7 +1541,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     assert(previous.links.some(link => !link.reverse), id);
     checkStep(id, proof);
   } else {
-    assert.equal(proof.links.every(link => link.reverse), seamDetour || rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
+    assert.equal(proof.links.every(link => link.reverse), seamDetour || snowLeap || rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
       (!drop && !descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
@@ -1533,7 +1560,7 @@ function checkSeam(walk, source, cue) {
     '确认前方有落脚处，再沿下一段的标记继续。'], id);
 }
 
-export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn, rampReturn, seamDetour}) {
+export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn, rampReturn, seamDetour, snowLeap}) {
   if (returnStep) {
     checkStepLanding(walk, source, proof);
     if (bypasses.has(walk.id)) {
@@ -1558,8 +1585,8 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
     }
   }
   if (chains.has(id)) {
-    assert.deepEqual([source.receipt.gaps.length, receipt.gaps.length], stepCount(id, returnStep), id);
-    assert.deepEqual([source.parts.length, parts.length], stepCount(id, returnStep).map(n => n + 1), id);
+    assert.deepEqual([source.receipt.gaps.length, receipt.gaps.length], stepCount(id, returnStep, snowLeap), id);
+    assert.deepEqual([source.parts.length, parts.length], stepCount(id, returnStep, snowLeap).map(n => n + 1), id);
   }
   assert(!source.retrace && !source.returnParts?.length && !source.receipt.crossMap, id);
   if (!forge) assert(source.receipt.gaps.every(g => g.reason === (runwayById.get(id)?.priorKind ?? 'native_transfer')), id);
@@ -1587,7 +1614,7 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   }
   for (const [i, link] of proof.links.entries()) {
     const gap = receipt.gaps[i];
-    const leap = !seamDetour && (isLedge(id) || rampReturn);
+    const leap = !seamDetour && (isLedge(id) || rampReturn || snowLeap);
     checkUniqueKeys(Object.keys(gap), leap || (forge && i === 0) ? ['reason', 'detail', 'footholds'] : ['reason', 'detail'], id);
     assert.equal(gap.reason, forge || seamDetour ? link.kind : leap ? 'stone_steps' : 'native_transfer', id);
     assert.deepEqual(cues[i].slice(0, 2), [i, parts[i].points.length - 1], id);
@@ -1597,6 +1624,23 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
     assert(Math.abs(link.rise - rise) < .0001, id);
     if (seamDetour) {
       assert(link.kind === 'map_edge' && link.reverse && link.forward && Math.hypot(dx, rise, dz) < .1, id);
+      continue;
+    }
+    if (snowLeap) {
+      assert.equal(origin, snowOrigin, id);
+      const {map, edge, opposite, flags, fromFace, toFace, digest} = source.receipt.gaps[0].transition;
+      assert.deepEqual([map, edge, opposite, flags, fromFace, toFace, digest],
+        ['m60_50_56_00', 74446, 70328, [20, 52], 17851, 3368,
+          'c5a840af2a02535cddf9733cef01f23ccbbbd73b2dde75c9237e73a29ee751f4'], id);
+      assert(link.forward && link.reverse && link.kind === 'stone_steps' && link.rise === -.0117, id);
+      assert.deepEqual(start, [13057.0879, 1602.0207, 14562.7485], id);
+      assert.deepEqual(gap.footholds, [[13054.9083, 1602.009, 14562.6507]], id);
+      assert.deepEqual(parts[i + 1].points[0], gap.footholds[0], id);
+      assert.deepEqual(cues[i].slice(3, 7), [
+        '沿谷底向西短跳', '沿谷底的雪地走到亮线尽头，面向西方，向前短跳约 2.2 米。对面的雪地与脚下几乎齐平。',
+        '落稳后再沿亮线走。返程请在同一处向东跳回。走法按地形推算，尚未实走。',
+        '如果身旁是陡坎，请先退回谷底的跳跃标记。',
+      ], id);
       continue;
     }
     if (forge && i !== 1) continue;
