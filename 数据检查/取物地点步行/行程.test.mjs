@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
+import {mine, mineRoute} from '../../试装/静态包/矿道返程.mjs';
 import {checkRoads, orderedTracks, replay} from './行程.mjs';
 
 const graces = new Set(['east', 'west']);
@@ -105,30 +106,35 @@ test('普通赐福出口不能冒用管道首点或伪造闭环终点', () => {
   assert.throws(() => verify([...fixture(), road], registry), /fake-pipe/);
 });
 
-test('管道回放只从登记的取物路线读取出口，不能另取同名轨迹', async () => {
-  const reads = [];
-  const edition = {
-    route(id) {
-      reads.push(id);
-      return {id, parts: [{points: [[0, 0, 0], [1, 0, 0]]}]};
-    },
-    connection(routeId) {
-      return {routeId, canDepart: false, links: [], parts: [{floor: 'pipe', reverse: true, anchors: ['a', 'b']}]};
-    },
-  };
-  const segment = {routeId: outletRoute + '-exit', origin: roadside, first: 0, last: 114, exit: roadside};
-  const road = {id: 'pipe', from: 'below', to: roadside, segment, cost: 174};
-  const verify = replay(edition, new Map([[road.id, road]]), sites);
-  await assert.rejects(verify('below', roadside, {meters: 174, roads: [{...road, kind: 'walk'}]}), /outlet/);
-  assert.deepEqual(reads, [outletRoute]);
-  reads.length = 0;
-  edition.routeOrder = keys => {
-    assert.deepEqual([...keys], [outletRoute]);
-    return [outletRoute];
-  };
-  const sections = new Map([[outletRoute, [road]], [segment.routeId, [road]]]);
-  const iterator = orderedTracks(edition, sections);
-  assert.equal((await iterator.next()).value.id, outletRoute);
-  await assert.rejects(iterator.next(), /outlet/);
-  assert.deepEqual(reads, [outletRoute]);
-});
+for (const [label, parent, grace, last, meters] of [
+  ['管道', outletRoute, roadside, 114, 174],
+  ['矿道', mineRoute, mine, 39, 91],
+]) {
+  test(`${label}回放只从登记的取物路线读取出口，不能另取同名轨迹`, async () => {
+    const reads = [];
+    const edition = {
+      route(id) {
+        reads.push(id);
+        return {id, parts: [{points: [[0, 0, 0], [1, 0, 0]]}]};
+      },
+      connection(routeId) {
+        return {routeId, canDepart: false, links: [], parts: [{floor: label, reverse: true, anchors: ['a', 'b']}]};
+      },
+    };
+    const segment = {routeId: parent + '-exit', origin: grace, first: 0, last, exit: grace};
+    const road = {id: label, from: 'below', to: grace, segment, cost: meters};
+    const verify = replay(edition, new Map([[road.id, road]]), sites);
+    await assert.rejects(verify('below', grace, {meters: meters, roads: [{...road, kind: 'walk'}]}), /missing outlet/);
+    assert.deepEqual(reads, [parent]);
+    reads.length = 0;
+    edition.routeOrder = keys => {
+      assert.deepEqual([...keys], [parent]);
+      return [parent];
+    };
+    const sections = new Map([[parent, [road]], [segment.routeId, [road]]]);
+    const iterator = orderedTracks(edition, sections);
+    assert.equal((await iterator.next()).value.id, parent);
+    await assert.rejects(iterator.next(), /missing outlet/);
+    assert.deepEqual(reads, [parent]);
+  });
+}

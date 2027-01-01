@@ -2,8 +2,22 @@ import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
 import {priorWalks} from '../../试装/静态包/中层步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
+import {checkMineOutlet, checkMineReturns, mine, mineRoute} from '../../试装/静态包/矿道返程.mjs';
 
-const pipeExit = outletRoute + '-exit';
+// Only surveyed parent tracks may contribute an exit. A split is allowed at each listed stop.
+// 出口必须来自已核验的取物轨迹，且只能在登记的步点分段。
+const exits = new Map([
+  [outletRoute + '-exit', {
+    parent: outletRoute, grace: roadside, stops: [0, 72, 114], verify: checkPipeOutlet,
+    present: rules => rules.sharedPaths?.[roadside],
+    review: (rules, mixed) => checkPipeReturns(priorWalks(rules, mixed)),
+  }],
+  [mineRoute + '-exit', {
+    parent: mineRoute, grace: mine, stops: [0, 39], verify: checkMineOutlet,
+    present: rules => Object.values(rules.returnVia ?? {}).some(via => via.includes(mineRoute)),
+    review: rules => checkMineReturns(rules),
+  }],
+]);
 
 export function checkRoads(net, graces, sites, book, world, mixed = false) {
   const {gates, terrain, returns = {}} = book.restrictions;
@@ -61,13 +75,13 @@ export function checkRoads(net, graces, sites, book, world, mixed = false) {
     }
   }
 
-  // The pipe outlet begins at a lower fork in the parent trace, never at the grace.
-  // 管道出口的首点位于原轨迹的下层岔口。沿木台走到末端才会回到赐福。
-  if (walks.has(outletRoute) && book.restrictions.sharedPaths?.[roadside]) {
-    checkPipeReturns(priorWalks(book.restrictions, mixed));
-    assert.equal(walks.get(outletRoute), roadside);
-    assert(!passages.has(pipeExit) && !walks.has(pipeExit));
-    outlets.set(pipeExit, [roadside, roadside]);
+  for (const [id, exit] of exits) {
+    const {parent, grace} = exit;
+    if (!walks.has(parent) || !exit.present(book.restrictions)) continue;
+    exit.review(book.restrictions, mixed);
+    assert.equal(walks.get(parent), grace);
+    assert(!passages.has(id) && !walks.has(id));
+    outlets.set(id, [grace, grace]);
   }
 
   // An internal node cannot join two different graces, even at the same coordinates.
@@ -92,11 +106,10 @@ export function checkRoads(net, graces, sites, book, world, mixed = false) {
       if (outlet) {
         assert.equal(origin, outlet[0], id);
         assert(first < last && !graces.has(from), id);
-        if (routeId === pipeExit) {
-          // Only the lower door and the ladder top feed this directed exit.
-          // 只有下层铁门和梯顶允许转入出口。第 115 个步点与赐福重合。
-          assert([0, 72].includes(first) && [72, 114].includes(last), id);
-          assert.equal(last === 114, to === roadside, id);
+        const exit = exits.get(routeId);
+        if (exit) {
+          assert(exit.stops.includes(first) && exit.stops.includes(last), id);
+          assert.equal(last === exit.stops.at(-1), to === exit.grace, id);
         } else assert(first > 0, id);
         if (graces.has(to)) assert.equal(to, outlet[1], id);
       } else assert.equal(walks.get(routeId), origin, id);
@@ -174,10 +187,12 @@ function measure({stops, evidence}, first, last) {
 function trackReader(edition) {
   const tracks = new Map();
   async function pickup(routeId, origin) {
-    if (!tracks.has(routeId) && routeId === pipeExit) {
-      assert.equal(origin, roadside);
-      const parent = await pickup(outletRoute, origin);
-      checkPipeOutlet(parent.trace, parent.evidence);
+    const exit = exits.get(routeId);
+    if (!tracks.has(routeId) && exit) {
+      assert.equal(origin, exit.grace);
+      const parent = await pickup(exit.parent, origin);
+      assert(parent.trace.outlet, `missing outlet: ${routeId}`);
+      exit.verify(parent.trace, parent.evidence);
       const {trace, evidence} = parent.trace.outlet;
       const nested = {route: () => trace, connection: () => evidence};
       tracks.set(routeId, await journey.readTrack(nested, routeId, origin));
@@ -191,7 +206,7 @@ function trackReader(edition) {
 // Only the parent has a file in the release. Drop each family of tracks before loading the next file.
 // 发行包只给原路线分配文件。原路线与附属出口读完后就释放，再读取下一份。
 export async function* orderedTracks(edition, sections) {
-  const sources = Map.groupBy(sections.keys(), id => id === pipeExit ? outletRoute : id);
+  const sources = Map.groupBy(sections.keys(), id => exits.get(id)?.parent ?? id);
   for await (const source of edition.routeOrder(sources.keys())) {
     const pickup = trackReader(edition);
     for (const id of sources.get(source)) {
@@ -209,7 +224,7 @@ export function replay(edition, roads, sites, fulfilled = new Set()) {
     let node = from, meters = 0, switches = 0, reversed = 0;
     const turns = new Map();
     function join(nodeId, origin, track, index) {
-      if (!index && track.trace.id !== pipeExit) return assert.equal(nodeId, origin);
+      if (!index && !exits.has(track.trace.id)) return assert.equal(nodeId, origin);
       const stop = track.stops[index];
       const support = stop.key ?? [track.trace.id, index];
       const anchor = [origin, support, stop.position];

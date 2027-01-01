@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
 export const mineRoute = 'walk-1c5386b659dd99';
-const mine = 'grace_altus_plateau_main_old_altus_tunnel';
+export const mine = 'grace_altus_plateau_main_old_altus_tunnel';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export function checkMineReturns(rules) {
