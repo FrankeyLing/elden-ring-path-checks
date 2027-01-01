@@ -14,7 +14,26 @@ const gate = 'grace_gatefront';
 const lake = 'grace_limgrave_main_agheel_lake_north';
 const castle = 'grace_castle_front';
 
-async function checkTrip(open, url, width, height, capture, swap) {
+// Keep the recorded route geometry with its data edition. / 各版路线分别核对实测轨迹。
+function expectedRoutes(version) {
+  return version === '1.0.0-alpha.134' ? {
+    shield: [409, 26, [3, 3, 3, 2, 2, 2, 3, 3, 23, 2, 4, 4, 4]],
+    selected: [3, 3, 2, 2, 2, 3, 3, 23, 2, 4, 4, 4],
+    lastStep: 7, castleDistance: 1045,
+    tower: [27, [5, 3, 3, 5, 6, 15, 6, 2, 4, 2, 2, 3, 6, 2, 2]],
+    fruit: [52, 121, 2, 5, 3, 3],
+    returnTrip: [3, 3, 8, 7, 17, 9, 8, 5, 80, 12, 2, 6, 7, 8, 28, 5, 2],
+  } : {
+    shield: [410, 19, [14, 23, 11]],
+    selected: [5, 9, 23, 11],
+    lastStep: 4, castleDistance: 1046,
+    tower: [37, [5, 3, 3, 2, 4, 6, 3, 4, 4, 6, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 3, 2, 2, 2, 3, 2, 2]],
+    fruit: [52, 121, 6, 5],
+    returnTrip: [5, 8, 7, 17, 9, 8, 5, 80, 12, 2, 6, 7, 8, 28, 6],
+  };
+}
+
+async function checkTrip(open, url, width, height, capture, swap, routes) {
   const page = await open({width, height});
   await page.addInitScript(observeLines);
   const panel = page.locator('#page');
@@ -78,7 +97,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
     location(mushroom, 'weapon_gilded_greatshield', shield, '1');
     const title = await panel.locator('.step h2').innerText();
     assert((await chart.getAttribute('aria-valuetext')).includes(title));
-    await lines([5, 9, 23, 11]);
+    await lines(routes.selected);
     return title;
   }
 
@@ -195,7 +214,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
   await checkDeparture('weapon_gilded_greatshield');
   await action('preview', shield).click();
   await action('choose', shield).click();
-  await overview(mushroom, 410, 19, [14, 23, 11]);
+  await overview(mushroom, ...routes.shield);
   location(mushroom, 'weapon_gilded_greatshield', shield);
   await capture(page, 'pickup-trip-' + width);
   await action('step', 0).first().click();
@@ -204,7 +223,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
   const step = await currentStep();
   await page.reload();
   assert.equal(await currentStep(), step);
-  await lookup('金黄大盾', '第 2 步 · ' + step, [5, 9, 23, 11]);
+  await lookup('金黄大盾', '第 2 步 · ' + step, routes.selected);
   assert.equal(await currentStep(), step);
   await capture(page, 'pickup-resume-' + width);
   await action('all').click();
@@ -238,14 +257,14 @@ async function checkTrip(open, url, width, height, capture, swap) {
   await page.goto(url + '?page=guide&item=item_glass_shard&site=site-00d1fc3faa0c32a188ac&fromSite=site-0776d2f374cde897b4df');
   const condition = panel.getByText(/瑟涅桑克斯被击败后/);
   await condition.waitFor();
-  await action('step', 4).first().click();
+  await action('step', routes.lastStep).first().click();
   await action('all').waitFor();
   await condition.waitFor();
 
   // The outward walk contains an eleven-metre drop. The same two traces cannot be used uphill.
   // 去程中途要跳下约十一米的岩台。返程不能沿这两段轨迹逆向攀升。
   await page.goto(url + '?page=guide&item=item_flight_pinion&site=' + pinion);
-  await overview(castle, 1046, 32, [80, 56]);
+  await overview(castle, routes.castleDistance, 32, [80, 56]);
   await depart(pinion);
   await choose('城前镇', castle);
   await interrupted(pinion, 'M10');
@@ -262,7 +281,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
   if (swap) {
     const reverse = page.getByRole('button', {name: '交换起点和终点', exact: true});
     await reverse.click();
-    await overview(castle, 1046, 32, [80, 56]);
+    await overview(castle, routes.castleDistance, 32, [80, 56]);
     const params = new URL(page.url()).searchParams;
     assert.equal(params.get('from'), castle);
     assert.equal(params.get('item'), 'item_flight_pinion');
@@ -276,7 +295,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
     await action('set-end', lake).click();
     await page.waitForURL(current => current.searchParams.get('destination') === lake);
     await page.reload();
-    await page.locator('#search[placeholder="按名称查找赐福"]').fill('关卡前方');
+    await page.getByRole('searchbox', {name: /^(按名称查找赐福|搜索物品或赐福)$/u}).fill('关卡前方');
     await action('origin', gate).click();
     await action('destination', lake).waitFor();
     await lines([23]);
@@ -292,8 +311,8 @@ async function checkTrip(open, url, width, height, capture, swap) {
   // 从第一塔爬向螺旋塔时，同一条取物路线经过多个岔口。前进到下一段时，
   // 高差图的游标应同步移动，地图只能高亮当前一段。
   await page.goto(url + '?page=guide&fromSite=' + firstTower + '&item=weapon_golden_bolt&site=' + spiral);
-  const spans = [5, 3, 3, 2, 4, 6, 3, 4, 4, 6, 2, 2, 3, 2, 2, 2, 2, 3, 2, 2, 3, 2, 2, 2, 3, 2, 2];
-  await overview(firstTower, 296, 37, spans);
+  const [towerSteps, spans] = routes.tower;
+  await overview(firstTower, 296, towerSteps, spans);
   for (const [index, gold, active, position] of [
     [2, spans.toSpliced(1, 1), [3], '22 米 · 升高 1 米'],
     [3, spans.with(2, 2), [2], '32 米 · 升高 5 米'],
@@ -311,7 +330,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
   // requires the chapel doors as well as the portcullis and both battlefields.
   // 断桥只可下行。返程要穿过史东薇尔城，须核对圣堂双扇门、正门铁闸和两处战场。
   await mixed(mushroom, cliffs, null, [[mushroom, gate], [gate, shack]], [52, 121, 14, 37]);
-  await mixed(seed, 'item_rowa_fruit', fruit, [[seed, shack], [cliffs, fruit]], [52, 121, 6, 5]);
+  await mixed(seed, 'item_rowa_fruit', fruit, [[seed, shack], [cliffs, fruit]], routes.fruit);
   await page.goto(url + '?page=guide&fromSite=' + fruit + '&item=item_golden_seed&site=' + seed);
   const gates = ['flag:10000800', 'flag:10008540', 'stormveil:portcullis-open', 'flag:10000850'];
   await action('seal').first().waitFor();
@@ -338,7 +357,7 @@ async function checkTrip(open, url, width, height, capture, swap) {
   await page.waitForFunction(previous => new DOMMatrix(document.querySelector('.erm-map img').style.transform).a < previous, pair);
   const world = await scale();
   await action('seal', gates.at(-1)).click();
-  await overview(fruit, 1322, 70, [5, 8, 7, 17, 9, 8, 5, 80, 12, 2, 6, 7, 8, 28, 6]);
+  await overview(fruit, 1322, 70, routes.returnTrip);
   assert(await scale() > world);
   await endpoints(fruit, 'end');
   location(fruit, 'item_golden_seed', seed);
@@ -346,8 +365,9 @@ async function checkTrip(open, url, width, height, capture, swap) {
   await page.close();
 }
 
-export async function verifyPickupDeparture(open, url, report, capture, swap) {
-  for (const [width, height] of [[390, 844], [1366, 900]]) await checkTrip(open, url, width, height, capture, swap);
+export async function verifyPickupDeparture(open, url, report, capture, swap, version) {
+  const routes = expectedRoutes(version);
+  for (const [width, height] of [[390, 844], [1366, 900]]) await checkTrip(open, url, width, height, capture, swap, routes);
   if (swap) report.cases.push('swap-endpoints', 'destination-first');
   report.cases.push('pickup-choices', 'pickup-to-grace', 'pickup-to-pickup', 'pickup-resume',
     'pickup-return', 'pickup-plane', 'pickup-drop', 'pickup-spiral', 'pickup-mixed-grace',

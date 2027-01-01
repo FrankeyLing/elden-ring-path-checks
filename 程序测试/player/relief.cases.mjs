@@ -56,6 +56,45 @@ test('Ramps follow parts of the selected route and omit unmeasured heights', () 
   assert.equal(heightOptions(context, undefined, [outside]).at(-1).name, '高处');
 });
 
+test('A route from the balcony follows the sewer floor beneath the capital / 露台出发的路线进入下水道后跟随地下楼层', () => {
+  const city = {...grave, id: 'm11_00_00_00', frame: [4497.003, 3320.992], bounds: [4006, 3285, 4629, 3845]};
+  const sewer = {...grave, id: 'm35_00_00_00', frame: [4497.035, 3321.002], bounds: [4272, 3333, 4676, 3724]};
+  // Rounding a map pin can place the derived frame closer to the other scene.
+  // 地图标记取整后，反算的原点可能更靠近另一个场景。
+  const start = {layer: 'M00', point: [4316.6, 3506.5], scene: city.id, frame: sewer.frame,
+    grace: 'grace_avenue_balcony', routeId: 'well', part: 0, height: -49.904};
+  const road = {...start, point: [4349.6, 3487], scene: sewer.id, frame: city.frame,
+    grace: 'roadside', routeId: 'sewer', height: -98.54};
+  const walk = {steps: [start, road, {...road, height: -124}, {...road, part: 16, height: -279.256}]};
+  const tiles = [city, sewer];
+  for (const [i, expected, floor] of [[0, city, -60], [1, sewer, -108], [2, sewer, -132], [3, sewer, -288]]) {
+    const focus = routeRelief(walk, i, 'M00');
+    assert.equal(focus.grace, walk.steps[i].grace);
+    assert.equal(localSheet(tiles, focus, focus.anchor), expected);
+    const [follow, all] = heightOptions(focus, expected, tiles);
+    assert.deepEqual([follow.id, follow.floor, follow.low, follow.high], ['follow', floor, floor, floor + 12]);
+    assert.deepEqual(all, {id: 'all', name: '全览'});
+  }
+  const options = heightOptions(routeRelief(walk, 1, 'M00'), sewer, tiles);
+  assert.deepEqual([options[2].low, options[2].high], [-124, -98.54]);
+  assert.equal(options[0].slope, undefined);
+  for (const [height, adjacent] of [[-107.8614, -120], [-108.0318, -108]]) {
+    const edge = routeRelief({steps: [{...road, height}]}, 0, 'M00');
+    assert.deepEqual(heightOptions(edge, sewer, tiles)[0].slope, [...road.point, adjacent]);
+  }
+  assert.equal(heightOptions(routeRelief(walk, null, 'M00'), city, tiles)[0].id, 'all');
+  assert.deepEqual(routeRelief(walk, 3, 'M01'), {});
+});
+
+test('A landing inherits the survey interval without shifting doorway previews / 落点沿用制图层高，入口预览保持原高度', () => {
+  const landing = {scene: grave.id, height: -16, layer: grave.layer, point: [31, 38]};
+  const focus = routeRelief({steps: [landing]}, 0, grave.layer);
+  assert.equal(heightOptions(focus, grave, [grave], 8)[0].floor, -16);
+  assert.equal(heightOptions({...focus, height: -16.01}, grave, [grave], 8)[0].floor, -24);
+  assert.equal(heightOptions({...focus, height: 0}, grave, [grave], 8)[0].floor, 0);
+  assert.equal(heightOptions({...landing, anchor: landing.point}, grave, [grave], 8)[0].floor, undefined);
+});
+
 test('Door previews share a narrow marker while preserving each actual landing', () => {
   const tiles = [outside, grave];
   assert.equal(passages({tiles}).size, 0);

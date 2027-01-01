@@ -1,7 +1,7 @@
 import {source as program} from '../../源码.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const {reverseTrip} = await import(program('player/session/index.js'));
+const {reverseTrip, tripLocation} = await import(program('player/session/index.js'));
 const {departureSite} = await import(program('player/platform/onward.js'));
 
 const lake = {id: 'lake', position: {layer: 'M00'}};
@@ -10,6 +10,23 @@ const item = {id: 'shield'};
 const site = {siteId: 'chest', access: {level: 'walk'}};
 const catalog = {itemsAt: () => ['armor', item.id], getBySite: () => ({site})};
 const world = 'intact';
+
+test('the same endpoint pair produces a fresh address for each direction', () => {
+  const pickup = {itemId: 'shield', siteId: 'chest', sourceId: 'chest-drop', claimId: 'first'};
+  const other = {itemId: 'key', siteId: 'door'};
+  const stop = {destination: 'lake'};
+  assert.deepEqual(tripLocation(stop, pickup, world), {page: 'guide', ...pickup, origin: 'lake', world});
+  assert.deepEqual(tripLocation(pickup, stop, world),
+    {page: 'explore', fromSite: 'chest', fromItem: 'shield', itemId: 'lake', world});
+  assert.deepEqual(tripLocation(pickup, other, world),
+    {page: 'guide', fromSite: 'chest', fromItem: 'shield', ...other, world});
+  assert.deepEqual(tripLocation(other, pickup, world),
+    {page: 'guide', fromSite: 'door', fromItem: 'key', ...pickup, world});
+  assert.deepEqual(tripLocation(pickup, null, world),
+    {page: 'explore', fromSite: 'chest', fromItem: 'shield', world});
+  assert.deepEqual(tripLocation(stop, {destination: 'cliff', routeId: 'old', section: 9}, world),
+    {page: 'explore', origin: 'lake', destination: 'cliff', world});
+});
 
 test('a blocked return still has endpoints, without the outgoing route or step', () => {
   const leg = {page: 'march', depart: lake.id, world, section: 3, then: 'later', routeId: 'edge'};

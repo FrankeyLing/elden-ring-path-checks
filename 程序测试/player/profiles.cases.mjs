@@ -2,6 +2,7 @@ import {source} from '../../源码.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+const {profileView} = await import(source('player/views/profile-guide.js'));
 const {itineraryProfiles} = await import(source('player/views/profiles.js'));
 const {elevationData} = await import(source('player/views/geometry.js'));
 const {elevationChart} = await import(source('player/views/elevation.js'));
@@ -30,6 +31,25 @@ test('a reversed approach meets the following walk without measuring the text ga
   assert.deepEqual(profile.steps.slice(0, 4).map(p => p.title), ['a', 'roof', 'ladder', 'b']);
   assert.deepEqual(itineraryProfiles(points, loaded, baseline), [profile]);
   assert.deepEqual(trail.parts[0].points[0], [0, 0, 0]);
+  const gap = profileView(profile, 1);
+  assert.deepEqual(gap.pins.map(pin => pin.kind), ['start', 'end']);
+  assert.deepEqual(gap.lines.map(line => line.kind), ['directions']);
+  assert.equal(gap.relief.scene, baseline.a[0]);
+  assert.equal(profileView(profile, 2).relief.scene, baseline.b[0]);
+});
+
+test('two floors at the same position share a landing pin but never a corridor', () => {
+  const common = {point: [4, 6], layer: 'M00', routeId: 'lift'};
+  const lines = [0, 1].map(part => ({...common, part, points: [[3, 6], [4, 6]]}));
+  const leg = {lines};
+  const steps = [0, 1].map(part => ({...common, part, height: 30 - 140 * part, leg, scene: 'sewer'}));
+  for (const i of [0, 1]) {
+    const view = profileView({steps}, i);
+    assert.deepEqual(view.lines, [lines[i]]);
+    assert.equal(view.relief.height, steps[i].height);
+    assert.equal(view.relief.following, true);
+    assert.equal(view.pins.length, 2 - i);
+  }
 });
 
 test('drawing extra footholds never charges the crossing twice on a clipped approach', () => {

@@ -296,7 +296,7 @@ async function graces(url) {
   await page.goto(url);
   await byAction(page, 'graces').click();
   await page.getByText(/共 610 处，已点亮 0 处/).waitFor();
-  const filter = page.getByRole('searchbox', {name: '按名称查找赐福'});
+  const filter = page.getByRole('searchbox', {name: /^(按名称查找赐福|搜索物品或赐福)$/u});
   const status = page.locator('#page [role="status"]');
   const area = page.getByRole('combobox', {name: '赐福地区'});
   const expectMarks = async (total, lit) =>
@@ -952,7 +952,7 @@ try {
   for (const check of [collect, slowMap, continuation, mapDirectory, methods, opportunities, interruption, warning, candidates, graces, compare, track, shortcuts, filtered, resumeFile]) await check(url);
   if (hasMixedRoutes(manifest.programVersion, 74)) await checkCrater(url);
   if (manifest.resources['terrain/index']) await verifyRelief(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 74));
-  if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57));
+  if (hasMixedRoutes(manifest.programVersion, 56)) await verifyPickupDeparture(open, url, report, capture, hasMixedRoutes(manifest.programVersion, 57), manifest.programVersion);
   await verifyItinerary(open, url, report, capture);
   if (hasMixedRoutes(manifest.programVersion, 62)) await verifyEntrance(open, url, report, manifest.programVersion);
   if (hasMixedRoutes(manifest.programVersion, 63)) await verifyDescent(open, url, report);
