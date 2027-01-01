@@ -394,15 +394,25 @@ const minorTowerMeasurements = {
   registry: '517dfd186b6da076dcaacaf71f7e65f964fd27778aa2c660d31adec0cb0dcddc',
 };
 
+const farothMeasurements = {
+  ...minorTowerMeasurements,
+  catalog: '3eb26893a106963d206e1269a65a80adf233742bfc52901dd05cae69a7332501',
+  registry: '0046ffc2e5615f3f70c71d57d432eed53b0ad70111636f06d3f881b73c818527',
+  traces: [421, '786e9b3c4c23401b41bbfbc24d2619c55fccbf90f6efb7dde60e93f9ab142a9a'],
+  passages: [421, '7bf06b388b3680fb1b5298711b63546ca15b8f21ea3795c72febbf3edef1e101'],
+  jumps: new Set([...minorTowerMeasurements.jumps, 'grace-00e9c038271d58']),
+};
+
 const measurements = {
-  '1.0.0-alpha.127': {
-    ...minorTowerMeasurements,
+  '1.0.0-alpha.128': {
+    ...farothMeasurements,
     catalog: '3eb26893a106963d206e1269a65a80adf233742bfc52901dd05cae69a7332501',
-    registry: '0046ffc2e5615f3f70c71d57d432eed53b0ad70111636f06d3f881b73c818527',
-    traces: [421, '786e9b3c4c23401b41bbfbc24d2619c55fccbf90f6efb7dde60e93f9ab142a9a'],
-    passages: [421, '7bf06b388b3680fb1b5298711b63546ca15b8f21ea3795c72febbf3edef1e101'],
-    jumps: new Set([...minorTowerMeasurements.jumps, 'grace-00e9c038271d58']),
+    registry: '661d7479663a55b344483e75e734cf3e75175e926605d704ca2e6fac3788a56b',
+    traces: [422, 'dffb47c5bc264dfcf1fd2a91c7a3b2a52c5b1b2c62353e21b5f40ff778c280ac'],
+    passages: [422, 'a1570c3b7d1fd4a02582e7d1d67ca5cbafee4d9fa64cd1b5324932ae1afdc76c'],
+    jumps: new Set([...farothMeasurements.jumps, 'grace-b4a33724111416']),
   },
+  '1.0.0-alpha.127': farothMeasurements,
   '1.0.0-alpha.126': minorTowerMeasurements,
   '1.0.0-alpha.125': gladeMeasurements,
   '1.0.0-alpha.124': mistwoodMeasurements,

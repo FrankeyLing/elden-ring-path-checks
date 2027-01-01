@@ -22,8 +22,10 @@ def crossing():
             "receipt": receipt, "guide": guide}
 
 
-def publish(trace, notices=None, **extras):
+def publish(trace, notices=None, *, existing=None, **extras):
     book = {"snapshotId": "test", "routes": {}, "pairs": {}, "notices": {} if notices is None else notices}
+    if existing is not None:
+        book = existing
     graces = {"tower": [None] * 3 + [["M00", 0, 0]], "field": [None] * 3 + [["M00", 2, 0]]}
     frames = {tile: {"layer": "M00", "point": [0, 0]} for tile in (INTERIOR, OUTDOORS)}
     proofs = {}
@@ -33,6 +35,20 @@ def publish(trace, notices=None, **extras):
 
 
 class CrossingFloors(unittest.TestCase):
+    def test_parallel_walk_keeps_the_original_direction_and_notice(self):
+        book = {"snapshotId": "test", "routes": {"first": ["tower", "field", 40, 5]},
+                "pairs": {"tower": {"field": "first"}}, "notices": {"first": "Gate"}}
+        for extra in ({}, {"alternativeOf": "other"}, {"alternativeOf": None}):
+            with self.assertRaisesRegex(ValueError, "duplicate crossing"):
+                publish(crossing(), existing=book, **extra)
+        with self.assertRaisesRegex(ValueError, "duplicate crossing"):
+            publish(crossing(), alternativeOf="first")
+        publish(crossing(), existing=book, alternativeOf="first", notice="Lift")
+        self.assertEqual(book["alternatives"], {"grace-stairs": "first"})
+        self.assertEqual(book["pairs"], {"tower": {"field": "first"}})
+        self.assertEqual(book["routes"]["first"], ["tower", "field", 40, 5])
+        self.assertEqual(book["notices"], {"first": "Gate", "grace-stairs": "Lift"})
+
     def test_crossing_rejects_a_range_limited_to_one_floor(self):
         trace = crossing()
         for wrong in (0, 3, 5, True, 4.0):

@@ -1782,25 +1782,37 @@ const minorTowerSurvey = {
   },
 };
 
+const farothSurvey = {
+  ...minorTowerSurvey,
+  tool: '1.0.0-alpha.125', elevations: 3005,
+  directions: 209, approaches: 273, joins: 102, turns: 67,
+  fragments: minorTowerSurvey.fragments.filter(([id]) => !['walk-cd54235b9f1538', 'walk-290332d1c07dd7'].includes(id)),
+  restrictions: '0e573590dc2980484e94865fb1c1465df0dc08673cc12889d25148fd513dc124',
+  complete: '6cb22e9f2475670b8d57d4fd70d68e6548e9f8024033a9fc651e9886d8ceba14',
+  notices: [199, '794b8c5f968391ae01bc7fdd3d57fc2531c9322008fadc9a72029a5eef54d9f8'],
+  verify(book) {
+    minorTowerSurvey.verify({...book, restrictions: checkBowerReturns(book)});
+    checkFarothDescent(book);
+  },
+  pickups: {
+    ...minorTowerSurvey.pickups, sites: 5394, routes: 5216, branches: 180, passageTurns: 89,
+    bindings: '58a5451f61af5f675ee02e8da45dad3841e24517d3e25f6a2c61d51db9a15668',
+    evidence: '098b4207bb623fda22d7599fdec165118fd110adfb4792ce3f3ef18f2570ffa4',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.127': {
-    ...minorTowerSurvey,
-    tool: '1.0.0-alpha.125', elevations: 3005,
-    directions: 209, approaches: 273, joins: 102, turns: 67,
-    fragments: minorTowerSurvey.fragments.filter(([id]) => !['walk-cd54235b9f1538', 'walk-290332d1c07dd7'].includes(id)),
-    restrictions: '0e573590dc2980484e94865fb1c1465df0dc08673cc12889d25148fd513dc124',
-    complete: '6cb22e9f2475670b8d57d4fd70d68e6548e9f8024033a9fc651e9886d8ceba14',
-    notices: [199, '794b8c5f968391ae01bc7fdd3d57fc2531c9322008fadc9a72029a5eef54d9f8'],
+  '1.0.0-alpha.128': {
+    ...farothSurvey,
+    tool: '1.0.0-alpha.126', elevations: 3006,
+    notices: [200, 'bf5483d1e059a703d177841cd64be9065d580dbac1a8f4370c50286bd415fa8f'],
+    alternatives: {'grace-b4a33724111416': 'grace-316e0bd53a008a'},
     verify(book) {
-      minorTowerSurvey.verify({...book, restrictions: checkBowerReturns(book)});
-      checkFarothDescent(book);
-    },
-    pickups: {
-      ...minorTowerSurvey.pickups, sites: 5394, routes: 5216, branches: 180, passageTurns: 89,
-      bindings: '58a5451f61af5f675ee02e8da45dad3841e24517d3e25f6a2c61d51db9a15668',
-      evidence: '098b4207bb623fda22d7599fdec165118fd110adfb4792ce3f3ef18f2570ffa4',
+      farothSurvey.verify(book);
+      checkBankDescent(book);
     },
   },
+  '1.0.0-alpha.127': farothSurvey,
   '1.0.0-alpha.126': minorTowerSurvey,
   '1.0.0-alpha.125': gladeSurvey,
   '1.0.0-alpha.124': mistwoodSurvey,
@@ -2559,7 +2571,13 @@ function crystalCrossing(enter) {
 const forestReturn = 'grace-557c2cc2d3a6a3';
 const grandStairway = 'grace-e3d2790bfeb800';
 const farothDescent = 'grace-00e9c038271d58';
+const bankDescent = 'grace-b4a33724111416';
 const movements = new Map([
+  [bankDescent, {
+    floor: 'm60', continuousRelief: true, verifyGuide: checkBankSteps,
+    steps: [['stone_steps', [109769, -263193, -16432],
+      /下马.*东南跳约 3\.7 米.*下方约 8\.6 米.*东偏北跳约 3\.7 米.*低约 10\.5 米.*朝东跳约 4\.5 米.*下方约 7\.3 米/]],
+  }],
   [farothDescent, {
     floor: 'm60', continuousRelief: true, verifyGuide: checkFarothSteps,
     steps: [['stone_steps', [-23071, -193513, -51284],
@@ -4136,6 +4154,44 @@ export function checkFarothDescent(book) {
   }
 }
 
+// Only the path through the town requires the seal to be open.
+// 经镇内通行须解开封印。关卡西侧的三次下跳可以绕开封印。
+export function checkBankDescent({routes, pairs, notices, restrictions, alternatives, crater}) {
+  const church = 'grace_church_of_plague', bank = 'grace_southern_aeonia_swamp_bank';
+  const town = 'grace-316e0bd53a008a';
+  assert.equal(pairs[church]?.[bank], town);
+  assert.equal(alternatives[bankDescent], town);
+  assert.deepEqual(routes[town], [church, bank, 1110, 83]);
+  assert.deepEqual(restrictions.gates[town], ['flag:1050390201']);
+  assert.deepEqual(routes[bankDescent], [church, bank, 666, 73]);
+  assert.match(notices[bankDescent], /两处石台分三次跳下.*跳偏可能摔死.*无法原路返回.*尚未实走/);
+  for (const field of ['gates', 'returns', 'returnVia', 'thresholds', 'terrain']) {
+    assert(!Object.hasOwn(restrictions[field], bankDescent), field);
+  }
+  assert(!Object.hasOwn(crater, bankDescent));
+}
+
+export function checkBankSteps(walk) {
+  const {id, origin, guide, parts, receipt} = walk;
+  assert.equal(id, bankDescent);
+  assert.equal(origin, 'grace_church_of_plague');
+  assert.equal(guide.relief, 73, id);
+  const [step] = checkTransferSteps(walk, 666, 23, [15]);
+  assert.deepEqual(parts.map(part => part.points.length), [83, 54], id);
+  assert.deepEqual(guide.labels.slice(15, 17), ['关卡西侧崖沿', '崖下岩坡'], id);
+  assert.deepEqual(parts[0].points.at(-1), [12750.6373, 124.6747, 9788.8096], id);
+  assert.deepEqual(parts[1].points[0], [12761.6142, 98.3554, 9787.1664], id);
+  assert.deepEqual(receipt.gaps[0].footholds, [
+    [12753.4291, 116.1198, 9786.4168], [12757.1275, 105.6115, 9787.0134], parts[1].points[0],
+  ], id);
+  assert.deepEqual(step.slice(0, 2), [0, 82], id);
+  assert.match(step[3], /两处石台分三次跳下/, id);
+  assert.equal(step[4], receipt.gaps[0].detail);
+  assert.match(step[4], movements.get(id).steps[0][2], id);
+  assert.match(step[5], /每次落稳.*跳偏可能摔死.*无法原路返回/, id);
+  assert.match(step[6], /看不清就退回拱门.*不能直接跳到坡底/, id);
+}
+
 export function checkFarothSteps(walk) {
   const {id, origin, guide, parts} = walk;
   assert.equal(id, farothDescent);
@@ -5266,6 +5322,18 @@ function requireRoute(routes, id, origin) {
   routes.set(id, origin);
 }
 
+// Alternate walks must name the original walk for this exact direction.
+// 同向备选步道必须指向这对起终点原先登记的步道。
+function checkAlternatives({pairs, routes, alternatives}) {
+  for (const [id, primary] of Object.entries(alternatives ?? {})) {
+    assert(Object.hasOwn(routes, id) && Object.hasOwn(routes, primary), id);
+    const [from, to] = routes[id];
+    assert.notEqual(id, primary, id);
+    assert.equal(pairs[from]?.[to], primary, id);
+    assert.deepEqual(routes[primary].slice(0, 2), [from, to], id);
+  }
+}
+
 export function checkGraces(routes, book) {
   const directed = new Set();
   for (const [origin, stops] of Object.entries(book.pairs)) {
@@ -5275,6 +5343,12 @@ export function checkGraces(routes, book) {
       requireRoute(routes, id, origin);
       directed.add(id);
     }
+  }
+  checkAlternatives(book);
+  for (const id of Object.keys(book.alternatives ?? {})) {
+    assert(!directed.has(id), id);
+    requireRoute(routes, id, book.routes[id][0]);
+    directed.add(id);
   }
   checkUniqueKeys(directed, Object.keys(book.routes), 'grace walk');
   // The crater switches the whole walk. It never supplies an independent reverse or junction proof.
@@ -5466,15 +5540,20 @@ export function checkCategories(current, old, table, consequences) {
   return counts;
 }
 
-export function withPassages(book, passages) {
-  if (!passages.size) return book;
+export function withPassages(book, passages, alternatives) {
+  if (!passages.size && !alternatives) return book;
+  for (const id of Object.keys(alternatives ?? {})) assert(passages.has(id), id);
   const pairs = {...book.pairs}, routes = {...book.routes};
   for (const [id, {from, to, meters, relief}] of passages) {
-    assert(!Object.hasOwn(routes, id) && !Object.hasOwn(pairs[from] ?? {}, to), id);
+    assert(!Object.hasOwn(routes, id), id);
     routes[id] = [from, to, meters, relief];
+    if (Object.hasOwn(alternatives ?? {}, id)) continue;
+    assert(!Object.hasOwn(pairs[from] ?? {}, to), id);
     pairs[from] = {...pairs[from], [to]: id};
   }
-  return {...book, pairs, routes};
+  const expected = {...book, pairs, routes, ...(alternatives && {alternatives})};
+  checkAlternatives(expected);
+  return expected;
 }
 
 // Match every new warning to a reviewed route before comparing the original notices.
@@ -6474,8 +6553,8 @@ async function checkRoadsideLanding(edition, restrictions, stop, track, origin) 
 
 async function checkWalkBook({edition, passages, fragments}, baseline, catalog) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
-  const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
+  const expected = withPassages(await baseline.registry('grace-walks'), passages, survey?.alternatives);
   const earlier = priorWalks(restrictions, hasMixedRoutes(edition.version.programVersion, 127));
   survey?.verify?.({...walks, restrictions: earlier, waypoints, catalog, programVersion: edition.version.programVersion});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});

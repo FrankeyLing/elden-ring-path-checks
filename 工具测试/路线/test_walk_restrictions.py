@@ -214,6 +214,51 @@ class ReviewInput(unittest.TestCase):
 
 
 class Restrictions(unittest.TestCase):
+    def test_arcade_descent_keeps_each_gate_and_all_three_landings(self):
+        from scripts.connection_proofs import crossing_floor
+
+        key = "grace-b4a33724111416"
+        original = "grace-316e0bd53a008a"
+        # Keep the surveyed deck and all landings, with one synthetic gate at the start.
+        # 保留实测拱廊和全部落点，在起点设置一处测试用封印。
+        stops = [[12753.4291, 116.1198, 9786.4168], [12757.1275, 105.6115, 9787.0134],
+                 [12761.6142, 98.3554, 9787.1664]]
+        upper = {"arcade": pickup_arcade._ARCHIVE, "points": north()["points"] + pickup_arcade._PROFILE}
+        route = {"id": key, "origin": "grace_church_of_plague", "parts": [upper, part(GARDEN, stops[-1])],
+                 "receipt": {"map": "m60_50_38_00", "gaps": [{"footholds": stops}]}}
+        proof = {"canDepart": False, "parts": [{"floor": "m60", "reverse": False,
+                  "anchors": [None] * len(p["points"])} for p in route["parts"]]}
+        with self.assertRaisesRegex(ValueError, "Invalid arcade walk"):
+            crossing_floor(route, 0)
+        with patch.object(pickup_arcade, "_DESCENT_DIGEST", content_digest(route)):
+            self.assertEqual(crossing_floor(route, 0), "m60")
+            pickup_arcade.check_arcade(route, proof)
+            rules = collector()
+            for flag, tile in enumerate(("49_38", "50_38", "50_39"), start=1):
+                mesh = f"n60_{tile}_00_{tile.replace('_', '')}00.hkx"
+                rules.review.seals[mesh] = [rules.review.seals[COURT][0]._replace(flag=flag)]
+            rules.collect(route)
+            self.assertEqual(rules.conditions["gates"][key], ["flag:1", "flag:2", "flag:3"])
+            unsafe = deepcopy(proof)
+            unsafe["parts"][0]["anchors"][4] = "a" * 24
+            reverse = deepcopy(proof)
+            reverse["parts"][1]["reverse"] = True
+            for wrong in (unsafe, reverse, dict(proof, canDepart=True)):
+                with self.assertRaisesRegex(ValueError, "Invalid arcade walk"):
+                    pickup_arcade.check_arcade(route, wrong)
+            for index in range(3):
+                altered = deepcopy(route)
+                altered["receipt"]["gaps"][0]["footholds"][index][1] += 0.01
+                with self.assertRaisesRegex(ValueError, "Invalid arcade walk"):
+                    crossing_floor(altered, 0)
+            for index in range(len(pickup_arcade._PROFILE)):
+                altered = deepcopy(route)
+                altered["parts"][0]["points"][index + 2][1] -= 0.01
+                with self.assertRaisesRegex(ValueError, "Invalid arcade walk"):
+                    pickup_arcade.arcade_meshes(altered)
+            with self.assertRaisesRegex(ValueError, "Invalid arcade walk"):
+                crossing_floor(dict(route, id=original), 0)
+
     def test_arcade_keeps_seals_on_both_approaches(self):
         key = "walk-0c7d5a180ac0c5"
         tiles = ("49_38", "50_38", "50_39")

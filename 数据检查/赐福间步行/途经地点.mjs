@@ -97,7 +97,9 @@ export function checkTravel(graph, policy, mapped, budget, programVersion) {
       const descent = measuredDescent({from, to}, programVersion);
       assert.equal(walk.state, descent ? 'available' : 'blocked', from + ' → ' + to);
       if (descent) {
-        assert.deepEqual(walk.route.map(edge => edge.id), ['grace-859d8565d12ec8', 'grace-00e9c038271d58']);
+        const steps = ['grace-859d8565d12ec8', 'grace-00e9c038271d58'];
+        if (to === 'grace_gatefront') steps.push('grace-b4a33724111416', 'grace-92e64807d827dd');
+        assert.deepEqual(walk.route.map(edge => edge.id), steps);
       }
       if (!permitted || lit.length < 2 || !usable.has(from) || !usable.has(to)) {
         assert.equal(travel.state, 'blocked');
@@ -1062,13 +1064,21 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
       // 下崖后先到教堂，再经过镇上的封印。玩家无法原路跳回崖顶。
       const church = 'grace_church_of_plague';
       const seal = 'flag:1050390201';
-      if (to !== church && !fulfilled.has(seal)) {
+      const bank = 'grace_southern_aeonia_swamp_bank';
+      const bypass = hasMixedRoutes(programVersion, 128);
+      if (!bypass && to !== church && !fulfilled.has(seal)) {
         assert.deepEqual(result, {state: 'locked', gates: [seal]});
       } else {
         assert.equal(result.state, 'available', to);
         assert.deepEqual(result.legs.slice(0, 2).map(edge => edge.id), ['grace-859d8565d12ec8', 'grace-00e9c038271d58']);
         if (to === church) assert.equal(result.meters, 1753);
-        else assert(result.gates.includes(seal));
+        else if (bypass) {
+          assert.equal(result.meters, 5687);
+          assert.deepEqual(result.legs.slice(2).map(edge => edge.id), ['grace-b4a33724111416', 'grace-92e64807d827dd']);
+          assert(!result.gates.includes(seal));
+          if (!fulfilled.has(seal)) assert.deepEqual(graph.inspect(bank, church, budget, world, fulfilled),
+            {state: 'locked', gates: [seal]});
+        } else assert(result.gates.includes(seal));
       }
       const reverse = graph.inspect(church, 'grace_fort_faroth', budget, world, fulfilled);
       assert.equal(reverse.state, 'blocked');

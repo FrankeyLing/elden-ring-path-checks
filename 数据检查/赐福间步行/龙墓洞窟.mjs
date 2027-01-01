@@ -20,10 +20,11 @@ const castle = ['flag:10000800', 'flag:10008540'];
 export function measuredDescent(trip, version) {
   if (trip.from !== tower || !hasMixedRoutes(version, 127)) return;
   if (trip.to === 'grace_church_of_plague') return 1753;
+  if (trip.to === gate && hasMixedRoutes(version, 128)) return 5687;
 }
 
 export function requiredGates(trip, version) {
-  if (trip.from === tower && trip.to === gate && hasMixedRoutes(version, 127)) return ['flag:1050390201'];
+  if (trip.from === tower && trip.to === gate && hasMixedRoutes(version, 127) && !measuredDescent(trip, version)) return ['flag:1050390201'];
   if (trip.from !== shore || !(hasMixedRoutes(version) || ['1.0.0-alpha.30', '1.0.0-alpha.31'].includes(version))) return [];
   return trip.to === gate ? [...castle, 'stormveil:portcullis-open', 'flag:10000850'] : [...castle];
 }

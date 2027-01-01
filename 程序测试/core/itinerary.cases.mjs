@@ -92,6 +92,25 @@ test('a different crater state or a closed seal disqualifies both approaches to 
   }
 });
 
+test('parallel walks retain their own seals, direction and saved route identity', () => {
+  const flag = 'flag:1050390201';
+  const book = {...version, schema: 1, crater: {}, pairs: {start: {ruins: 'gate'}},
+    routes: {gate: ['start', 'ruins', 140, 30], cliff: ['start', 'ruins', 175, 40]},
+    alternatives: {cliff: 'gate'}, restrictions: {terrain: {}, gates: {gate: [flag]}}};
+  const open = patch => graceNetwork({...book, ...patch}, version, ids, null);
+  const graph = open();
+  const walk = (...flags) => graph.inspect('start', 'ruins', 100, undefined, new Set(flags));
+  assert.deepEqual(walk().legs.map(edge => edge.id), ['cliff']);
+  assert.deepEqual(walk(flag).legs.map(edge => edge.id), ['gate']);
+  assert.equal(graph.direct('start', 'ruins').edge.id, 'gate');
+  assert.equal(graph.direct('start', 'ruins', undefined, 'cliff').edge.id, 'cliff');
+  assert.equal(graph.direct('ruins', 'start', undefined, 'cliff'), undefined);
+  assert.equal(graph.inspect('ruins', 'start', 100, undefined, new Set([flag])).state, 'blocked');
+  for (const alternatives of [{}, {cliff: 'cliff'}, {missing: 'gate'}, {cliff: 'missing'}, {gate: 'gate'}])
+    assert.throws(() => open({alternatives}));
+  assert.throws(() => open({routes: {...book.routes, cliff: ['ruins', 'start', 175, 40]}}));
+});
+
 test('the Shadow Keep exit stays gated independently of the plaza battle', () => {
   const gate = 'shadow-keep:main-gate-open', plaza = 'flag:21000850';
   const network = graceNetwork({...version, schema: 1, crater: {},
