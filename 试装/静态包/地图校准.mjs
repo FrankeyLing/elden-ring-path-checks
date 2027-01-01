@@ -412,15 +412,29 @@ const bankMeasurements = {
   jumps: new Set([...farothMeasurements.jumps, 'grace-b4a33724111416']),
 };
 
+const westernMeasurements = {
+  ...bankMeasurements,
+  catalog: '49783b5a8dd4ecdff4014d0126d209d51703704c955b421a417164309a52a503',
+  registry: '748566720a679b316e7a5fcbc36e6539eee360ac103e4c610d7a4815186c3de6',
+  traces: [423, 'd5ff9e7cbd7916155d5095e890784e2ac2962e20442d8ffd1a18a62d14c38e2a'],
+  passages: [423, '051f9d7ab8da175181f4e8bb3ed4264097c4eb5f39f5378786cf569050a5423d'],
+  jumps: new Set([...bankMeasurements.jumps, 'grace-52dde6705aef97']),
+};
+
+const seamMeasurements = {
+  ...westernMeasurements,
+  catalog: '03bb0ad23383ed35520cb34f74b337b1dbce52af509ec841301314b1269df6d6',
+  registry: '82b0d9e0b7d9eb0391276808cedc4416f2dac753f94604a8dbf1dd7e5a8ed9bd',
+};
+
 const measurements = {
-  '1.0.0-alpha.129': {
-    ...bankMeasurements,
-    catalog: '49783b5a8dd4ecdff4014d0126d209d51703704c955b421a417164309a52a503',
-    registry: '748566720a679b316e7a5fcbc36e6539eee360ac103e4c610d7a4815186c3de6',
-    traces: [423, 'd5ff9e7cbd7916155d5095e890784e2ac2962e20442d8ffd1a18a62d14c38e2a'],
-    passages: [423, '051f9d7ab8da175181f4e8bb3ed4264097c4eb5f39f5378786cf569050a5423d'],
-    jumps: new Set([...bankMeasurements.jumps, 'grace-52dde6705aef97']),
+  '1.0.0-alpha.131': {
+    ...seamMeasurements,
+    catalog: '712de1fc54d955efe33d59c765cfed4977e21e2d401d4ddf386ed5a1e1644a23',
+    registry: 'b9c4fd6dc3489cfa383e473dd45908d25ed59b27ed99025e686c20c1df209607',
   },
+  '1.0.0-alpha.130': seamMeasurements,
+  '1.0.0-alpha.129': westernMeasurements,
   '1.0.0-alpha.128': bankMeasurements,
   '1.0.0-alpha.127': farothMeasurements,
   '1.0.0-alpha.126': minorTowerMeasurements,

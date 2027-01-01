@@ -473,3 +473,37 @@ test('the cathedral exit must match the same entrance, latch, floor and landing 
     assert.throws(() => pickupSpan(bad, 4, 0));
   }
 });
+
+test('the snow valley jump returns east only across the surveyed pair of banks', async () => {
+  const west = [13054.9083, 1602.009, 14562.6507], east = [13057.0879, 1602.0207, 14562.7485];
+  const trace = {id: 'snow', origin: 'grace_mountaintops_of_the_giants_ancient_snow_valley_ruins',
+    parts: [{points: [[east[0] + 1, east[1], east[2]], east]}, {points: [west, [west[0] - 2, west[1], west[2]]]}],
+    receipt: {gaps: [{reason: 'stone_steps', detail: '向西短跳。', footholds: [[...west]]}]},
+    guide: {levels: ['谷底'], labels: ['出发', '雪地', '取物'], steps: [
+      [0, 0, 0, '从赐福出发', '', '', ''], [0, 1, 0, '向西短跳', '向西短跳。', '', '', '衔接'],
+      [1, 1, 0, '取物', '', '', '']]}};
+  const parts = [[null, '54251971d63c62eadba9cf84'], ['1a4f6368094215486fe813ef', null]]
+    .map(anchors => ({floor: 'm60', reverse: true, anchors}));
+  const links = [{kind: 'stone_steps', rise: -.0117, forward: true, reverse: true, meters: 0}];
+  const track = await readTrack({route: async () => trace, connection: async () =>
+    ({routeId: trace.id, canDepart: true, parts, links})}, trace.id, trace.origin);
+  const back = pickupSpan(track, 3, 0);
+  assert.equal(back.guide.length, 3);
+  assert.equal(back.links[0].rise, .0117);
+  assert.match(back.receipt.gaps[0].detail, /面向东方.*2\.2 米.*尚未实走/);
+  assert.equal(pickupSpan(track, 2, 1).guide.length, 0);
+  assert.equal(pickupSpan(track, 0, 3).guide, trace.guide);
+  for (const mutate of [
+    t => {t.evidence.parts[0].anchors[1] = 'unverified';},
+    t => {t.evidence.parts[1].floor = 'm61';},
+    t => {t.evidence.links[0].rise = 0;},
+    t => {t.trace.origin = 'another-grace';},
+    t => {t.trace.receipt.gaps[0].footholds[0][0] += .01;},
+    t => {t.evidence.links[0].reverse = false;},
+  ]) {
+    const changed = structuredClone(track);
+    mutate(changed);
+    assert.throws(() => pickupSpan(changed, 3, 0), /pickup return/);
+    assert.equal(pickupSpan(changed, 3, 2).guide.length, 2);
+  }
+});

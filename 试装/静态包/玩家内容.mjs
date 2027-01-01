@@ -1812,23 +1812,47 @@ const bankSurvey = {
   },
 };
 
+const westernSurvey = {
+  ...bankSurvey,
+  tool: '1.0.0-alpha.127', elevations: 3007,
+  notices: [201, '6376e17e9d6c5934fc986e1b898802efb9219d948e2b84af6347485be129866a'],
+  alternatives: {...bankSurvey.alternatives, 'grace-52dde6705aef97': 'grace-f96d9b042136a3'},
+  restrictions: 'b7473068205d6fbae16b07500c692aa51a5929b3f7c58d3175033bb20a37c0d4',
+  verify(book) {
+    checkWesternDescent(book);
+    bankSurvey.verify({...book, restrictions: checkWesternReturns({...book, restrictions: priorWestRoutes(book.restrictions)})});
+  },
+  pickups: {
+    ...bankSurvey.pickups, sites: 5396, routes: 5218, branches: 182, shadow: 1825, passageTurns: 91,
+    bindings: 'ca6dfc7f0f3997557876450d0e882f415a2d6bc7c15b45d5e7244d9db36979ff',
+    evidence: '77bfbb0dac227efc79e17d80714d6a39c07208458a2b112725893d87f4ce9d93',
+  },
+};
+
+const seamSurvey = {
+  ...westernSurvey,
+  tool: '1.0.0-alpha.128',
+  restrictions: 'f31828342e6f93a56e88b8d2b3b0ded18134fbc9e01e581dfc3c20f7511c9290',
+  pickups: {
+    ...westernSurvey.pickups, seamDetours: 61,
+    bindings: 'd163d52917e573b6fb66b6e365fb361389330f9236081dcad320cfa0547550c5',
+    evidence: '9f475ee232c6caa16627bb0faad9c4892e2cf1013098506e1dc6cfd9b6c22a76',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.129': {
-    ...bankSurvey,
-    tool: '1.0.0-alpha.127', elevations: 3007,
-    notices: [201, '6376e17e9d6c5934fc986e1b898802efb9219d948e2b84af6347485be129866a'],
-    alternatives: {...bankSurvey.alternatives, 'grace-52dde6705aef97': 'grace-f96d9b042136a3'},
-    restrictions: 'b7473068205d6fbae16b07500c692aa51a5929b3f7c58d3175033bb20a37c0d4',
-    verify(book) {
-      checkWesternDescent(book);
-      bankSurvey.verify({...book, restrictions: checkWesternReturns({...book, restrictions: priorWestRoutes(book.restrictions)})});
-    },
+  '1.0.0-alpha.131': {
+    ...seamSurvey,
+    tool: '1.0.0-alpha.129',
+    restrictions: 'ca9e96693b07aeff935b81a090af072cb253211e31bc4ef5dc38f0cce9bce09e',
     pickups: {
-      ...bankSurvey.pickups, sites: 5396, routes: 5218, branches: 182, shadow: 1825, passageTurns: 91,
-      bindings: 'ca6dfc7f0f3997557876450d0e882f415a2d6bc7c15b45d5e7244d9db36979ff',
-      evidence: '77bfbb0dac227efc79e17d80714d6a39c07208458a2b112725893d87f4ce9d93',
+      ...seamSurvey.pickups, snowLeaps: 37,
+      bindings: '8bda28934fa81337b96c783ed27c6477f82ada9e9719994216da981d6dbc1bb1',
+      evidence: '7ab72a232495045515ab0283dcaa892663cace7ca82f06be3dc479ce1927fa5c',
     },
   },
+  '1.0.0-alpha.130': seamSurvey,
+  '1.0.0-alpha.129': westernSurvey,
   '1.0.0-alpha.128': bankSurvey,
   '1.0.0-alpha.127': farothSurvey,
   '1.0.0-alpha.126': minorTowerSurvey,

@@ -137,7 +137,7 @@ test('roof exits retain the locked eastern walk / 西墙出口须保留东路铁
       oneWay, returnVia: Object.fromEntries(oneWay.map(id => [id, [roof]]))},
   };
   assert.equal(turnSignature(roof, 89), undefined);
-  assert.equal(turnSignature(roof, 91), '3e2092af98d018405f17b747fcc8515d4184f1e87eb9ee132d075c6675890db0');
+  assert.equal(turnSignature(roof, 91), '40f226be6700883135c6693b2e5f4986e3f18677458892f2c9e1e9b8b4ec1950');
   assert.deepEqual(checkWesternReturns(book).oneWay, []);
   for (const mutate of [
     row => {delete row.restrictions.gates[original];},

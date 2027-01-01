@@ -13,7 +13,7 @@ const passages = new Map([
     exit: 'grace_castle_ensis_checkpoint',
     alternativeOf: 'grace-f96d9b042136a3',
     floor: 'm61',
-    anchors: '3e2092af98d018405f17b747fcc8515d4184f1e87eb9ee132d075c6675890db0',
+    anchors: '40f226be6700883135c6693b2e5f4986e3f18677458892f2c9e1e9b8b4ec1950',
     landings: new Map([
       [2, ['710fce66ff6a421c298fed5e', 'c155728b2bbd50a2121821e46349caf0ed1f96c441791d9edfcbb459cde4ede5', ['walk-8a66a3f85cc243']]],
       [3, ['73496da2a36afafb4127bbff', '8412f4458baa15a9cc406e780218ebf3df7e69ec2b2d93c1cc90efc9c4e96607', ['walk-73275cb6dc9947']]],
