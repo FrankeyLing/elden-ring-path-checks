@@ -2,7 +2,7 @@ from copy import deepcopy
 import unittest
 
 from scripts.connection_proofs import check_connection, transfer
-from scripts.pickup_branches import bind_passages, index_outlets, rebuild_branch
+from scripts.pickup_branches import bind_passages, index_outlets, platform_approach, rebuild_branch
 from scripts.player_projection import player_trace
 from scripts.snapshot_reader import content_digest
 from scripts.surveyed_pickups import apply_pickup, bind_descents, project_departure, project_stops, register_pickups
@@ -43,6 +43,14 @@ def departure(landing=(.20, 0, 0), end=3):
 
 
 class SurveyedPickups(unittest.TestCase):
+    def test_crypt_exit_requires_the_whole_survey_before_separating_the_lift(self):
+        owner = "walk-2699b031999088"
+        approach = {"platformSequence": "unreviewed"}
+        self.assertIs(platform_approach(owner, approach), approach)
+        for key in (owner, "walk-1c5386b659dd99", "walk-100756fe659b39"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                platform_approach(key, dict(approach, outlet={"via": {owner: [key]}}))
+
     def test_mine_exit_rejects_an_unmeasured_shortcut(self):
         owner, neighbor = "walk-1c5386b659dd99", "walk-075f26e65d3a51"
         mine = "grace_altus_plateau_main_old_altus_tunnel"

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import * as journey from '@elden-ring-path/program/journey';
 import {priorWalks} from '../../试装/静态包/中层步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
-import {checkMineOutlet, checkMineReturns, mine, mineRoute} from '../../试装/静态包/矿道返程.mjs';
+import {checkMineOutlet, checkMineReturns, crypt, cryptRoute, mine, mineRoute} from '../../试装/静态包/矿道返程.mjs';
+
+const borrows = (rules, parent) => Object.values(rules.returnVia ?? {}).some(via => via.includes(parent));
+const usesCrypt = rules => Object.hasOwn(rules.sharedPaths ?? {}, crypt) || borrows(rules, crypt);
+const reviewLadders = rules => checkMineReturns(rules, Object.hasOwn(rules.sharedPaths ?? {}, mine), usesCrypt(rules));
 
 // Only surveyed parent tracks may contribute an exit. A split is allowed at each listed stop.
 // 出口必须来自已核验的取物轨迹，且只能在登记的步点分段。
@@ -14,8 +18,14 @@ const exits = new Map([
   }],
   [mineRoute + '-exit', {
     parent: mineRoute, grace: mine, stops: [0, 39], verify: checkMineOutlet,
-    present: rules => Object.values(rules.returnVia ?? {}).some(via => via.includes(mineRoute)),
-    review: rules => checkMineReturns(rules, Object.hasOwn(rules.sharedPaths ?? {}, mine)),
+    present: rules => borrows(rules, mineRoute), review: reviewLadders,
+  }],
+  [cryptRoute + '-exit', {
+    // The pool is a landing inside the path. Only the ladder head and grace may join it.
+    // 积水厅是返程中途的落脚点，只有梯顶和赐福能接入其他路线。
+    parent: cryptRoute, grace: crypt, stops: [0, 94],
+    verify: (walk, proof) => checkMineOutlet(walk, proof, true),
+    present: usesCrypt, review: reviewLadders,
   }],
 ]);
 
@@ -75,10 +85,12 @@ export function checkRoads(net, graces, sites, book, world, mixed = false) {
     }
   }
 
+  const reviewed = new Set();
   for (const [id, exit] of exits) {
     const {parent, grace} = exit;
     if (!walks.has(parent) || !exit.present(book.restrictions)) continue;
-    exit.review(book.restrictions, mixed);
+    if (!reviewed.has(exit.review)) exit.review(book.restrictions, mixed);
+    reviewed.add(exit.review);
     assert.equal(walks.get(parent), grace);
     assert(!passages.has(id) && !walks.has(id));
     outlets.set(id, [grace, grace]);

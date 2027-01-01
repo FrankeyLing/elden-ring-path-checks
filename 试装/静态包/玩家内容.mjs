@@ -20,8 +20,9 @@ import {checkArcade} from './关卡拱廊.mjs';
 import {checkMeasuredFloor} from './实测站位.mjs';
 import {reviewPickupSites, verifyPickupProofs, checkPickupLanding, checkPickupChange, checkStopTrace, checkStairTrace} from './取物步行.mjs';
 import {checkPipeOutlet, checkPipeReturns, outletRoute} from './管道取物.mjs';
+import {ridgeDescent as gelmirRidge, ridgeMovement, checkRidge, checkRidgeApproaches} from './格密尔岩脊.mjs';
 import {charoDescent as rhiaDescent, charoMovement, checkCharoDescent} from './卡罗墓地.mjs';
-import {checkMineOutlet, checkMineReturns, mineRoute} from './矿道返程.mjs';
+import {checkMineOutlet, checkMineReturns, cryptRoute, mineRoute} from './矿道返程.mjs';
 import {checkBranch} from './城墙取物.mjs';
 import {checkPromenadeEncounter} from './大舞台.mjs';
 import {checkMalikethEncounter} from './黑剑.mjs';
@@ -1868,17 +1869,33 @@ const charoSurvey = {
   },
 };
 
+const ledgeSurvey = {
+  ...charoSurvey,
+  tool: '1.0.0-alpha.131', mineIndex: true,
+  restrictions: 'e06108cd4a010e428f5d314c43ee359b0cec3aea865606c6aab2da2af7807a4d',
+  pickups: {
+    ...charoSurvey.pickups, sites: 5408, routes: 5230, detours: 1485,
+    bindings: '91a97623e7b0c265ea5017195d323283dd6130ed6e1dd6ad78d26b0cbff7735e',
+    evidence: '05e44c53bab7c22acb0870fd80dd9999483c8dd8a4656646b0a1342a398ae498',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.133': {
-    ...charoSurvey,
-    tool: '1.0.0-alpha.131', mineIndex: true,
-    restrictions: 'e06108cd4a010e428f5d314c43ee359b0cec3aea865606c6aab2da2af7807a4d',
+  '1.0.0-alpha.134': {
+    ...ledgeSurvey,
+    tool: '1.0.0-alpha.132', elevations: 3009, cryptOutlet: true,
+    notices: [203, 'c56603aeeb644ba310971f24c5accccc2c7ae363d5e3230a3b899991cad636e5'],
+    restrictions: '6df42b2375af21b2e4cf44e2f2a7e02fa354477d174d8e08a5afff3c2fbe6d54',
+    verify(book) {
+      checkRidge(book);
+      ledgeSurvey.verify(book);
+    },
     pickups: {
-      ...charoSurvey.pickups, sites: 5408, routes: 5230, detours: 1485,
-      bindings: '91a97623e7b0c265ea5017195d323283dd6130ed6e1dd6ad78d26b0cbff7735e',
-      evidence: '05e44c53bab7c22acb0870fd80dd9999483c8dd8a4656646b0a1342a398ae498',
+      ...ledgeSurvey.pickups,
+      evidence: '8c570d6331fea31357edbde8d814b2afb2f7a9105ccdeade68410e6c90b386a4',
     },
   },
+  '1.0.0-alpha.133': ledgeSurvey,
   '1.0.0-alpha.132': charoSurvey,
   '1.0.0-alpha.131': snowSurvey,
   '1.0.0-alpha.130': seamSurvey,
@@ -2646,6 +2663,7 @@ const grandStairway = 'grace-e3d2790bfeb800';
 const farothDescent = 'grace-00e9c038271d58';
 const bankDescent = 'grace-b4a33724111416';
 const movements = new Map([
+  [gelmirRidge, ridgeMovement],
   [rhiaDescent, charoMovement],
   [bankDescent, {
     floor: 'm60', continuousRelief: true, verifyGuide: checkBankSteps,
@@ -5391,8 +5409,9 @@ export function checkTrace(value, source, {frames, toolVersion, programVersion} 
   if (landing) checkSpans(value, landing.approved, frames);
   const parts = source.returnParts?.length ? ['parts', 'returnParts'] : ['parts'];
   const nested = [...parts, 'guide', 'receipt'];
-  if (key === mineRoute && surveys[programVersion]?.mineOutlet) {
-    const approved = checkMineOutlet(value, pickup.proof);
+  const exitSurvey = surveys[programVersion];
+  if ((key === mineRoute && exitSurvey?.mineOutlet) || (key === cryptRoute && exitSurvey?.cryptOutlet)) {
+    const approved = checkMineOutlet(value, pickup.proof, exitSurvey.cryptOutlet);
     checkSpans(value.outlet.trace, approved, frames);
     nested.push('outlet');
   }
@@ -6678,8 +6697,9 @@ async function checkRoadsideLanding(edition, restrictions, stop, track, origin) 
 async function checkWalkBook({edition, passages, fragments}, baseline, catalog) {
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const survey = surveys[edition.version.programVersion];
+  if (hasMixedRoutes(edition.version.programVersion, 134)) await checkRidgeApproaches(edition, catalog, restrictions);
   const expected = withPassages(await baseline.registry('grace-walks'), passages, survey?.alternatives);
-  const earlier = priorWalks(survey?.mineOutlet ? checkMineReturns(restrictions, survey.mineIndex) : restrictions,
+  const earlier = priorWalks(survey?.mineOutlet ? checkMineReturns(restrictions, survey.mineIndex, survey.cryptOutlet) : restrictions,
     hasMixedRoutes(edition.version.programVersion, 127));
   survey?.verify?.({...walks, restrictions: earlier, waypoints, catalog, programVersion: edition.version.programVersion});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
@@ -7038,7 +7058,7 @@ export async function checkConnections(candidate, baseline, variants) {
   if (review) {
     const rules = review.returnArenas || review.groundApproaches
       ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
-    const earlier = priorWalks(survey?.mineOutlet ? checkMineReturns(rules, survey.mineIndex) : rules,
+    const earlier = priorWalks(survey?.mineOutlet ? checkMineReturns(rules, survey.mineIndex, survey.cryptOutlet) : rules,
       hasMixedRoutes(candidate.edition.version.programVersion, 127));
     await verifyPickupProofs(candidate.pickups, baseline.entries, review, earlier);
     if (survey?.wheel) checkWheelPickups(candidate.pickups, rules);

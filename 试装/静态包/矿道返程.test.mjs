@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkMineReturns, mine, mineRoute} from './矿道返程.mjs';
+import {checkMineReturns, cryptRoute, mine, mineRoute} from './矿道返程.mjs';
 
 const linked = [
   'walk-075f26e65d3a51', 'walk-096382eaeb058e', 'walk-0e9f0d470e6e53', 'walk-19047ae72b2da6',
@@ -39,5 +39,13 @@ test('the mine exit must serve all reviewed paths without reversing the original
     const changed = structuredClone(rules);
     mutate(changed);
     assert.throws(() => checkMineReturns(changed), {code: 'ERR_ASSERTION'});
+  }
+});
+
+test('the crypt exit cannot leak into the earlier mine index or attach to the wrong ladder', () => {
+  const forged = {returnVia: {[linked[0]]: [cryptRoute]}, oneWay: [cryptRoute, linked[0]],
+    gates: {}, terrain: {}, thresholds: {}, returns: {}};
+  for (const [indexed, crypt] of [[true, false], [false, true], [true, true]]) {
+    assert.throws(() => checkMineReturns(forged, indexed, crypt), {code: 'ERR_ASSERTION'});
   }
 });

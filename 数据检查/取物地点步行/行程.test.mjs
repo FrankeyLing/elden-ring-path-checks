@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {outletRoute, roadside} from '../../试装/静态包/管道取物.mjs';
-import {mine, mineRoute} from '../../试装/静态包/矿道返程.mjs';
+import {crypt, cryptRoute, mine, mineRoute} from '../../试装/静态包/矿道返程.mjs';
 import {checkRoads, orderedTracks, replay} from './行程.mjs';
 
 const graces = new Set(['east', 'west']);
@@ -109,6 +109,7 @@ test('普通赐福出口不能冒用管道首点或伪造闭环终点', () => {
 for (const [label, parent, grace, last, meters] of [
   ['管道', outletRoute, roadside, 114, 174],
   ['矿道', mineRoute, mine, 39, 91],
+  ['地下墓地', cryptRoute, crypt, 94, 155],
 ]) {
   test(`${label}回放只从登记的取物路线读取出口，不能另取同名轨迹`, async () => {
     const reads = [];

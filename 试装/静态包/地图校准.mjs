@@ -442,12 +442,22 @@ const charoMeasurements = {
   jumps: new Set([...snowMeasurements.jumps, 'grace-f0efdcda27f758']),
 };
 
+const ledgeMeasurements = {
+  ...charoMeasurements,
+  catalog: '095a73e0e2fe1fda87d1321eb20d9291b4d22e35b86179d8153827d804801740',
+  registry: '6fbc2e122345e1cf59ce4953198f6b3941a0f40c35cab3fef60c55fa14974591',
+};
+
 const measurements = {
-  '1.0.0-alpha.133': {
-    ...charoMeasurements,
+  '1.0.0-alpha.134': {
+    ...ledgeMeasurements,
     catalog: '095a73e0e2fe1fda87d1321eb20d9291b4d22e35b86179d8153827d804801740',
-    registry: '6fbc2e122345e1cf59ce4953198f6b3941a0f40c35cab3fef60c55fa14974591',
+    registry: 'e0a7b72db0f6d6c3f554a241945260116d0bd63f534433131ad03fd383215003',
+    traces: [425, '10573a6ad7054c9908a41f23ee9d740f7e09384d357b3b8d00ba1d26aab378ca'],
+    passages: [425, 'da6744750d872d3987bcec64c08ecde7503b8c21f20cbd25b6887d4ecdfc544f'],
+    jumps: new Set([...ledgeMeasurements.jumps, 'grace-66132bd47bb5d5']),
   },
+  '1.0.0-alpha.133': ledgeMeasurements,
   '1.0.0-alpha.132': charoMeasurements,
   '1.0.0-alpha.131': snowMeasurements,
   '1.0.0-alpha.130': seamMeasurements,
