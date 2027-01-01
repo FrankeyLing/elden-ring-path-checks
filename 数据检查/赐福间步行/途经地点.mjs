@@ -789,13 +789,21 @@ function previewLinks(graph, book, world, fulfilled, ids) {
     links.get(from).add(to);
     const gates = book.restrictions.gates[reverseOf ?? id] ?? [];
     const missing = gates.filter(flag => !fulfilled.has(flag));
-    if (missing.length) requirements.set(JSON.stringify([from, to]), missing.map(flag => labels.get(flag)));
+    // An open parallel path makes this direction usable without opening the other gate.
+    // 同一方向有可走的步道时，预览不得要求玩家打开另一条路上的门。
+    const key = JSON.stringify([from, to]);
+    const needed = requirements.get(key);
+    if (!needed || missing.length < needed.length) requirements.set(key, missing.map(flag => labels.get(flag)));
   }
   function verify(point, to) {
     const expected = requirements.get(JSON.stringify([point.id, to]));
     if (!expected) return false;
     assert.equal(point.walk, to);
-    assert.equal(point.requires.length, expected.length);
+    if (!expected.length) {
+      assert(!point.requires?.length, point.id + ' → ' + to);
+      return false;
+    }
+    assert.equal(point.requires?.length, expected.length, point.id + ' → ' + to);
     for (const name of expected) assert(name && point.requires.some(text => text.includes(name)), name);
     return true;
   }
