@@ -678,7 +678,13 @@ async function checkCanopy(open, url, both) {
   }
 }
 
-async function checkProfiles(open, url, version) {
+async function checkProfiles(open, url, version, webDigest) {
+  // Editions 148 and 148.1 share the reader with the first surveyed descent.
+  // 第 148、148.1 版与首次提供下井轨迹的版本共用同一版读取程序。
+  const surveyed = hasMixedRoutes(version, 134) && ![
+    '22b82f60c2e15def842229520f6cf9261d8b6a78f82f0e0815430e576c7c1e03',
+    '86fcff8e20aba8b9417fa52b9d80c0140f350afc58dafb47f4fcf95a3b1ef914',
+  ].includes(webDigest);
   // Check the profile against the landmarks measured in each edition.
   // 各版按已核验的地标检查实线长度与高差。
   const [total, approach, descent] = hasMixedRoutes(version, 120) ? [1063, 112, 24] :
@@ -697,24 +703,36 @@ async function checkProfiles(open, url, version) {
   try {
     const box = await show(from, end);
     const slider = box.locator('svg');
-    assert((await box.innerText()).includes(`实线 ${total} 米 · 下降 229 米`));
-    assert((await box.innerText()).includes(`文字指引段下降 ${descent} 米，里程未知`));
-    assert.equal(await box.locator('.profile-delta').count(), 1);
+    if (surveyed) {
+      assert.match(await box.innerText(), /1206 米 · 下降 229 米/);
+      assert.equal(await box.locator('.profile-break').count(), 0);
+      await page.getByRole('button', {name: '从井沿下井'}).click();
+      assert.match(await slider.getAttribute('aria-valuetext'), /龙翼下方的井沿，73 米 · 下降 14 米/);
+    } else {
+      assert((await box.innerText()).includes(`实线 ${total} 米 · 下降 229 米`));
+      assert((await box.innerText()).includes(`文字指引段下降 ${descent} 米，里程未知`));
+      assert.equal(await box.locator('.profile-delta').count(), 1);
+    }
     await slider.press('Home');
-    assert.match(await slider.getAttribute('aria-valuetext'), /大道旁露台，高差 0 米/);
+    assert.match(await slider.getAttribute('aria-valuetext'), surveyed ? /大道旁露台，0 米 · 高差 0 米/ : /大道旁露台，高差 0 米/);
     await slider.press('End');
     assert.match(await slider.getAttribute('aria-valuetext'), /下降 229 米/);
-    const zoom = page.locator('.waypoints .gap-preview');
-    await zoom.click();
-    await zoom.click();
+    if (surveyed) {
+      await page.getByRole('button', {name: '回到全程', exact: true}).click();
+    } else {
+      const zoom = page.locator('.waypoints .gap-preview');
+      await zoom.click();
+      await zoom.click();
+    }
     assert.equal(await box.count(), 1);
     await page.locator('.waypoints [data-action="travel-walk"]').click();
+    await page.waitForURL(u => u.searchParams.get('page') === 'march');
     const segment = page.locator('#page .elevation svg');
     await segment.waitFor();
     await segment.press('End');
     await page.locator('#page .elevation').getByText(/951 米 · 下降 181 米/).waitFor();
     const well = await show(from, via);
-    assert((await well.innerText()).includes(`实线 ${approach} 米 · 下降 49 米`));
+    assert((await well.innerText()).includes(surveyed ? '255 米 · 下降 49 米' : `实线 ${approach} 米 · 下降 49 米`));
     const direct = await show(via, end);
     assert.equal(await direct.locator('.profile-break').count(), 0);
     assert.match(await direct.innerText(), /951 米 · 下降 181 米/);
@@ -724,7 +742,7 @@ async function checkProfiles(open, url, version) {
 }
 
 export async function checkOverviews(open, url, version, webDigest) {
-  if (hasMixedRoutes(version, 115)) await checkProfiles(open, url, version);
+  if (hasMixedRoutes(version, 115)) await checkProfiles(open, url, version, webDigest);
   if (hasMixedRoutes(version, 114)) await checkCanopy(open, url, hasMixedRoutes(version, 116));
   if (hasMixedRoutes(version, 72)) await checkStorehouse(open, url, hasMixedRoutes(version, 74), hasMixedRoutes(version, 112));
   if (hasMixedRoutes(version, 69)) await checkUnverifiedLegs(open, url, version);

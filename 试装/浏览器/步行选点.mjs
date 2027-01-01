@@ -9,6 +9,39 @@ const seed = 'site-0812fc41957d8e897e8e';
 const source = 'grace_avenue_balcony';
 const target = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_forsaken_depths';
 
+async function checkWell(page, url) {
+  const route = {
+    page: 'guide', item: 'weapon_fingerprint_stone_shield', source: 'src-a984d42dcad3b3e5e1e4',
+    site: 'site-f0570ce4c6d37cfa9107', from: 'grace_leyndell_royal_capital_main_lower_capital_church',
+  };
+  await page.goto(url + '?' + new URLSearchParams({...route, claim: route.source + ':' + route.site}));
+  const guide = page.locator('.profile-guide').first();
+  const slider = guide.locator('svg');
+  await guide.getByRole('button', {name: '从井沿下井'}).click();
+  assert.match(await guide.innerText(), /首次进入时，须从井底一侧依次推开两道门/);
+  assert.equal(await guide.locator('.profile-break').count(), 0);
+  // Both ends of each ladder must share the same walking distance.
+  // 每架梯子的上下两端必须显示相同的步行里程。
+  const steps = [
+    '龙翼下方的井沿，423 米 · 升高 1 米', '从梯脚走向铁门，423 米 · 下降 9 米',
+    '推开井底铁门，431 米', '右转找第二架梯子，444 米',
+    '顺第二架梯子下行，449 米 · 下降 8 米', '穿过鼠群通道，449 米 · 下降 18 米',
+    '在拐角转向东南，473 米', '沿长廊走向楼梯，482 米', '转到楼梯上方，516 米',
+    '沿楼梯下行，524 米', '在平台上找木门，535 米', '推开地底大道的木门，562 米',
+    '地底大道入口木门内侧，566 米 · 下降 24 米',
+  ];
+  for (const [i, text] of steps.entries()) {
+    if (i) await slider.press('ArrowRight');
+    assert.ok((await slider.getAttribute('aria-valuetext')).startsWith(text), text);
+    assert.ok((await guide.locator('.profile-number').innerText()).includes(`第 ${i + 5} / 20 步`));
+    if (i === 0) await page.locator('.erm-map[data-scene="m11_00_00_00"][data-floor="-72"]').waitFor();
+  }
+  await page.locator('.erm-map[data-scene="m35_00_00_00"][data-floor="-96"]').waitFor();
+  await guide.getByText('回到全程').click();
+  await guide.getByText('逐步查看路线').waitFor();
+  assert.match(await guide.innerText(), /1709 米 · 下降 234 米/);
+}
+
 async function check(browser, url, viewport) {
   const page = await browser.newPage({viewport, hasTouch: true});
   const errors = [];
@@ -80,9 +113,8 @@ async function check(browser, url, viewport) {
   const guide = page.locator('.profile-guide').first();
   const slider = guide.locator('svg');
   await slider.waitFor();
-  const box = await slider.boundingBox();
-  await page.mouse.click(box.x + box.width * .17, box.y + 16);
-  await guide.locator('.profile-instruction').filter({hasText: '按文字走'}).waitFor();
+  await guide.getByRole('button', {name: '从井沿下井'}).click();
+  await guide.locator('.profile-instruction').filter({hasText: '顺第一架梯子'}).waitFor();
   await slider.press('End');
   await guide.locator('.profile-instruction').filter({hasText: '抵达「弃置恶兆的底层」'}).waitFor();
   for (const [floor, label] of [[-288, '从竖井下站'], [-144, '乘升降机下行']]) {
@@ -92,6 +124,7 @@ async function check(browser, url, viewport) {
   }
   await guide.getByText('回到全程').click();
   await guide.getByText('逐步查看路线').waitFor();
+  await checkWell(page, url);
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -103,7 +136,7 @@ const browser = await launch();
 try {
   for (const viewport of [{width: 390, height: 844}, {width: 1440, height: 910}]) {
     await check(browser, site.url, viewport);
-    console.log(viewport.width, 'endpoint selection, swap, text and floor checks passed');
+    console.log(viewport.width, 'endpoint selection, swap, well and floor checks passed');
   }
 } finally {
   await browser.close();

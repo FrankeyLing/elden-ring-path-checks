@@ -1,10 +1,12 @@
 import {source} from '../../源码.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 
 const {profileView} = await import(source('player/views/profile-guide.js'));
 const {itineraryProfiles} = await import(source('player/views/profiles.js'));
-const {elevationData} = await import(source('player/views/geometry.js'));
+const {well} = await import(source('player/views/well.js'));
+const {elevationData, itineraryOverlay} = await import(source('player/views/geometry.js'));
 const {elevationChart} = await import(source('player/views/elevation.js'));
 const {terrainIndex} = await import(source('player/map/relief.js'));
 
@@ -141,5 +143,105 @@ test('the east cave and Seethewater give a signed height difference without addi
     assert.equal(meters, 0);
     assert.equal(gaps.length, 1);
     assert.ok(Math.abs(gaps[0].b.height - gaps[0].a.height - rise) < 1e-8);
+  }
+});
+
+// Use short level approaches so only the well survey contributes to the change in height.
+// 井道两端各接一段水平步道，整段高差只来自井道本身。
+function wellJourney() {
+  const tip = (id, landmark, anchor) => ({routeId: id, part: 0, point: 1, landmark, anchor});
+  const before = tip('street', '龙翼下方的井沿', '63cdf4b54653e094808af1c8');
+  const after = tip('road', '地底大道入口木门内侧', '01e884384525a001476a5393');
+  const start = 'grace_avenue_balcony';
+  const end = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside';
+  const loaded = new Map();
+  const heights = {};
+  function approach(id, scene, trail, [x, y, z], offset) {
+    loaded.set(trail, {id: trail.routeId, parts: [{points: [[x + offset, y, z], [x, y, z]]}]});
+    heights[id] = [scene, y];
+    return {id, name: id, position: {layer: 'M00', point: [1000 + x + offset, 1000 - z]}};
+  }
+  const from = approach(start, 'm11_00_00_00', before, [-247.8368, -64.0886, -150.6502], -4);
+  const to = approach(end, 'm35_00_00_00', after, [-160.5155, -88.4311, -189.8898], 6);
+  Object.assign(from, {directions: '下井', trails: {before, after},
+    requires: ['王城尚未化灰。首次进入时，须从井底一侧依次推开两道门。']});
+  const read = () => {
+    const points = [from, to];
+    const overlay = itineraryOverlay(points, loaded);
+    const [chart] = itineraryProfiles(points, loaded, heights, overlay.passages);
+    return {overlay, chart};
+  };
+  return {from, to, before, after, loaded, read};
+}
+
+test('the capital well joins both trails and excludes ladder drops from distance / 井道接续两端，梯子只计高差', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(well.parts)).digest('hex'),
+    '2640b2de35d49ed876d67ba80837c6cd40eba3b0c381670db668b82664f9f1a8');
+  const {read, from} = wellJourney();
+  const {overlay, chart} = read();
+  const passage = overlay.passages.get(0);
+  assert.deepEqual(passage.lines.map(line => line.points.length), [25, 89]);
+  for (const line of passage.lines) {
+    for (const [i, [x, , z]] of well.parts[line.part].entries()) {
+      const [u, v] = line.points[i];
+      assert(Math.abs(u - (1000 + x)) < 1e-8 && Math.abs(v - (1000 - z)) < 1e-8);
+    }
+  }
+  assert(!overlay.lines.some(line => line.kind === 'directions'));
+  const {steps, elevation} = chart;
+  const {stops, gaps, meters} = elevation;
+  assert.deepEqual(gaps, []);
+  assert.equal(stops.length, 15);
+  assert.equal(steps.length, stops.length);
+  assert.deepEqual(steps.slice(1, -1).map(s => s.title), well.stops.map(s => s[3]));
+  assert.deepEqual(steps[1].requires, from.requires);
+  assert.deepEqual(steps.map(s => s.number), Array.from({length: 15}, (_, i) => i + 1));
+  assert.ok(steps.every(s => s.leg === steps[0].leg && s.leg.count === 15));
+  assert.equal(steps[1].incoming.routeId, 'street');
+  assert.equal(steps.at(-2).incoming.routeId, well.id);
+  assert.equal(steps.at(-2).routeId, 'road');
+  assert.equal(steps[3].scene, 'm11_00_00_00');
+  assert.match(steps[3].title, /铁门/);
+  assert.match(steps.at(-3).title, /木门/);
+  assert.equal(steps.at(-3).scene, 'm35_00_00_00');
+  for (const [i, drop] of [[1, 9.4139], [5, 10.0918]]) {
+    assert.equal(steps[i].crossing, true);
+    assert.equal(stops[i + 1].distance, stops[i].distance);
+    assert(Math.abs(stops[i].height - stops[i + 1].height - drop) < 1e-8);
+  }
+  assert(Math.abs(meters - (4 + 25.98030439481841 + 117.54204273741908 + 6)) < 1e-8);
+  assert(Math.abs(stops.at(-1).height + 24.3425) < 1e-8);
+  assert.deepEqual(read().chart, chart);
+});
+
+test('a mismatched or reversed well survey keeps the original gap / 井道锚点或坐标不符及逆向时保留原缺口', () => {
+  for (const invalidate of [
+    ({before}) => { before.anchor = 'other'; },
+    ({after}) => { after.anchor = 'other'; },
+    ({before, loaded}) => { loaded.get(before).parts[0].points[1][1] += 0.001; },
+    ({after, loaded}) => { loaded.get(after).parts[0].points[1][0] -= 0.001; },
+    ({to}) => { to.position.point[1] += 1; },
+    ({from, to}) => { [from.id, to.id] = [to.id, from.id]; },
+    ({from, to, before, after}) => {
+      [from.id, to.id] = [to.id, from.id];
+      [from.position, to.position] = [to.position, from.position];
+      from.trails = {before: after, after: before};
+    },
+    ({before, loaded}) => { loaded.delete(before); },
+    ({after, loaded}) => { loaded.delete(after); },
+  ]) {
+    const journey = wellJourney();
+    invalidate(journey);
+    const {overlay, chart} = journey.read();
+    assert.equal(overlay.passages, undefined);
+    assert.equal(overlay.lines.filter(line => line.kind === 'directions').length, 1);
+    assert(!overlay.lines.some(line => line.routeId === well.id));
+    assert.equal(chart.elevation.gaps[0].kind, journey.loaded.size < 2 ? 'missing' : 'directions');
+    let length = 0;
+    for (const {parts} of journey.loaded.values()) {
+      const [start, end] = parts[0].points;
+      length += Math.hypot(...end.map((v, i) => v - start[i]));
+    }
+    assert.equal(chart.elevation.meters, length);
   }
 });
