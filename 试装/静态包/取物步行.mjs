@@ -96,7 +96,7 @@ export async function reviewPickupSites(current, original, review, pickups) {
     if (review.branches !== undefined) bindBranches(preserved, pickups, review.branches, review.passageTurns);
     if (review.detours !== undefined) {
       const count = bindRunways(preserved, pickups, review);
-      bindDetours(preserved, pickups, review.detours - count, review.caveSlopes);
+      bindDetours(preserved, pickups, review.detours - count, review.caveSlopes, review.seamDetours);
     }
     bindIntermediateReturns(pickups, review);
     if (review.returnSteps) bindReturnSteps(preserved, pickups, review.returnSteps);
@@ -637,7 +637,7 @@ export async function verifyPickupProofs(pickups, originals, review, restriction
     if (pickups.get(key).branch) {
       assert(restrictions.oneWay.includes(key) && !restrictions.gates[key] && !restrictions.thresholds[key], key);
     }
-    if (pickups.get(key).jumpReturn || pickups.get(key).rampReturn) {
+    if (pickups.get(key).jumpReturn || pickups.get(key).rampReturn || pickups.get(key).seamDetour) {
       assert(!restrictions.oneWay.includes(key) && !restrictions.returnVia[key], key);
       assert(!restrictions.terrain[key] && !restrictions.gates[key] && !restrictions.thresholds[key], key);
       assert(!restrictions.returns[key] && proof.canDepart && proof.links.every(link => link.reverse), key);

@@ -1250,7 +1250,34 @@ function isLedge(id) {
     measuredDescents.has(id) || anchoredDescents.has(id);
 }
 
-export function bindDetours(preserved, pickups, count, slopes = 0) {
+// Match the full cliff roster before allowing a different, reversible seam.
+// 先核对原陡坎的整组路线，沿新接缝绕行的步道才允许双向通行。
+const seamDetours = new Map();
+for (const [roster, site] of [
+  [measuredDescents, {
+    origin: 'grace_limgrave_main_seaside_ruins', edge: 49082, opposite: 53238,
+    original: [6476, 11499], priorRise: -1.626, rise: .015, direction: '北',
+    terrain: '059241262269d51f88bb5061e760aea1463504f2d87d7869bd2d0ec511000b83',
+    anchors: ['28a6af18f516d59dcaeccb68', '14042f0fcf4fdff4a5bbdf36'],
+    left: [11239.2949, 64.6564, 9727.9642], right: [11239.3099, 64.6714, 9728.0022],
+  }],
+  [nativeDrops, {
+    origin: 'grace_liurnia_of_the_lakes_main_church_of_vows', edge: 57102, opposite: 51922,
+    original: [5174, 9916], priorRise: -2.1465, rise: .0002, direction: '西',
+    terrain: '7436ec5e7ec6db3f7f11697626bfd75c3c5e987db08c46727a49f5e05ddf3005',
+    anchors: ['6bdfb8a7b941df366a019ba8', 'b6cb4a3c24f0d11454c453ca'],
+    left: [9728.0015, 366.8536, 12108.9103], right: [9727.9884, 366.8538, 12108.909],
+  }],
+]) {
+  for (const [id, row] of roster) {
+    if (row.origin !== site.origin || row.edge !== site.edge) continue;
+    assert.equal(row.opposite, site.opposite, id);
+    assert(!seamDetours.has(id), id);
+    seamDetours.set(id, {...site, tile: row.tile});
+  }
+}
+
+export function bindDetours(preserved, pickups, count, slopes = 0, seamCount = 0) {
   const older = count === detours.size + adjoining.size;
   const approved = older ? adjoining : chains;
   const roster = count === detours.size ? detours : new Set([...detours, ...approved.keys()]);
@@ -1283,6 +1310,14 @@ export function bindDetours(preserved, pickups, count, slopes = 0) {
     }
   }
   assert.equal(roster.size, count, 'detour count');
+  if (seamCount) {
+    assert.equal(seamCount, 61, 'seam detour roster');
+    assert.equal(seamDetours.size, seamCount);
+    for (const [id, {origin}] of seamDetours) {
+      assert(roster.has(id) && pickups.get(id)?.origin === origin, id);
+      pickups.get(id).seamDetour = true;
+    }
+  }
   if (slopes) {
     assert.equal(slopes, caveSlopes.size);
     for (const id of caveSlopes) {
@@ -1377,8 +1412,18 @@ export function checkStepLanding(walk, source, proof) {
 }
 
 export function checkDetourProof(id, proof, previous, pickup = {}) {
-  const {returnStep = false, caveSlope = false, jumpReturn = false, rampReturn = false} = pickup;
-  assert([returnStep, caveSlope, jumpReturn, rampReturn].filter(Boolean).length <= 1, id);
+  const {returnStep = false, caveSlope = false, jumpReturn = false, rampReturn = false, seamDetour = false} = pickup;
+  assert([returnStep, caveSlope, jumpReturn, rampReturn, seamDetour].filter(Boolean).length <= 1, id);
+  if (seamDetour) {
+    const seam = seamDetours.get(id);
+    assert(seam, id);
+    const link = (kind, rise) => ({kind, rise, forward: true, reverse: true, meters: 0});
+    assert.deepEqual(previous.links, [link('native_transfer', seam.priorRise)], id);
+    assert.deepEqual(proof.links, [link('map_edge', seam.rise)], id);
+    assert.deepEqual(proof.parts.map(p => p.floor), ['m60', 'm60'], id);
+    assert.deepEqual([proof.parts[0].anchors.at(-1), proof.parts[1].anchors[0]],
+      seam.anchors, id);
+  }
   if (rampReturn) {
     const trail = stoneTrail(id);
     assert(trail && !returnStep && !caveSlope && !jumpReturn, id);
@@ -1408,7 +1453,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
   const forge = sluices.has(id);
   const drop = nativeDrops.get(id);
   assert(detours.has(id) || chains.has(id) || isLedge(id) || forge || drop, id);
-  if (drop) {
+  if (drop && !seamDetour) {
     assert(!returnStep && !rampReturn && !caveSlope && !jumpReturn, id);
     checkNativeDrop(id, proof, previous, drop);
   }
@@ -1417,7 +1462,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     checkSluiceProof(id, proof, previous);
   }
   if (chains.has(id)) assert.deepEqual([previous.links.length, proof.links.length], stepCount(id, returnStep), id);
-  if (isLedge(id) && !rampReturn) {
+  if (isLedge(id) && !rampReturn && !seamDetour) {
     assert.deepEqual([previous.links.length, proof.links.length], [1, 1], id);
     const runway = runwayById.get(id);
     if (runway) assert(jumpReturn, id);
@@ -1454,8 +1499,8 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     }
     if (forge) continue;
     for (const link of record.links) {
-      const kind = (isLedge(id) || rampReturn) && record === proof
-        ? 'stone_steps' : (runwayById.get(id)?.priorKind ?? 'native_transfer');
+      const kind = record === proof && (seamDetour || isLedge(id) || rampReturn)
+        ? (seamDetour ? 'map_edge' : 'stone_steps') : (runwayById.get(id)?.priorKind ?? 'native_transfer');
       assert(link.kind === kind && link.forward === true && typeof link.reverse === 'boolean', id);
       assert(link.meters === 0 && !Object.hasOwn(link, 'offsetY'), id);
     }
@@ -1469,12 +1514,26 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     assert(previous.links.some(link => !link.reverse), id);
     checkStep(id, proof);
   } else {
-    assert.equal(proof.links.every(link => link.reverse), rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
+    assert.equal(proof.links.every(link => link.reverse), seamDetour || rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
       (!drop && !descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
 
-export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn, rampReturn}) {
+function checkSeam(walk, source, cue) {
+  const {id, origin, receipt, parts} = walk;
+  const cliff = seamDetours.get(id);
+  assert(cliff && origin === cliff.origin, id);
+  assert.deepEqual([receipt.gaps.length, source.receipt.gaps.length], [1, 1], id);
+  const {map, digest, fromFace, toFace, edge, opposite, flags} = source.receipt.gaps[0].transition;
+  assert.deepEqual([map, digest, fromFace, toFace, edge, opposite, flags],
+    [cliff.tile, cliff.terrain, ...cliff.original, cliff.edge, cliff.opposite, [20, 20]], id);
+  assert.deepEqual(parts[0].points.at(-1), cliff.left, id);
+  assert.deepEqual(parts[1].points[0], cliff.right, id);
+  assert.deepEqual(cue.slice(3, 6), ['沿路跨过交界处', `沿路往${cliff.direction}走到两段路面的交界处。请先看清脚下的高差。`,
+    '确认前方有落脚处，再沿下一段的标记继续。'], id);
+}
+
+export function checkDetour(walk, source, {origin, proof, meters, returnStep, caveSlope, jumpReturn, rampReturn, seamDetour}) {
   if (returnStep) {
     checkStepLanding(walk, source, proof);
     if (bypasses.has(walk.id)) {
@@ -1486,7 +1545,7 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   const forge = sluices.has(id);
   const drop = nativeDrops.get(id);
   assert((detours.has(id) || chains.has(id) || isLedge(id) || forge || drop) && id === source.id && id === proof.routeId, id);
-  if (drop) {
+  if (drop && !seamDetour) {
     assert.equal(drop.origin, origin, id);
     assert.equal(source.receipt.gaps.length, 1, id);
     const {map, edge, opposite, flags} = source.receipt.gaps[0].transition;
@@ -1516,6 +1575,7 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   const cues = guide.steps.filter(step => step.at(-1) === '衔接');
   assert.equal(cues.length, proof.links.length, id);
   if (forge) checkSluiceTrack(walk, source, cues);
+  if (seamDetour) checkSeam(walk, source, cues[0]);
   const trail = rampReturn && stoneTrail(id);
   if (rampReturn) {
     assert.equal(origin, trail.origin, id);
@@ -1527,14 +1587,18 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
   }
   for (const [i, link] of proof.links.entries()) {
     const gap = receipt.gaps[i];
-    const leap = isLedge(id) || rampReturn;
+    const leap = !seamDetour && (isLedge(id) || rampReturn);
     checkUniqueKeys(Object.keys(gap), leap || (forge && i === 0) ? ['reason', 'detail', 'footholds'] : ['reason', 'detail'], id);
-    assert.equal(gap.reason, forge ? link.kind : leap ? 'stone_steps' : 'native_transfer', id);
+    assert.equal(gap.reason, forge || seamDetour ? link.kind : leap ? 'stone_steps' : 'native_transfer', id);
     assert.deepEqual(cues[i].slice(0, 2), [i, parts[i].points.length - 1], id);
     assert.equal(cues[i][4], gap.detail, id);
     const start = parts[i].points.at(-1);
     const [dx, rise, dz] = parts[i + 1].points[0].map((value, axis) => value - start[axis]);
     assert(Math.abs(link.rise - rise) < .0001, id);
+    if (seamDetour) {
+      assert(link.kind === 'map_edge' && link.reverse && link.forward && Math.hypot(dx, rise, dz) < .1, id);
+      continue;
+    }
     if (forge && i !== 1) continue;
     if (rampReturn) {
       const step = trail.ridge[i];
