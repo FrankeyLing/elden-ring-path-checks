@@ -221,4 +221,27 @@ for (const id of [
   cue: '此处只能向下跳。请先确认落点，再从岩沿起跳。',
 });
 
-export const anchoredDescents = new Map([...mistwoodDescents, ...gladeDescents]);
+// Preserve the original bidirectional preview and allow only the surveyed descent.
+// 复核旧版的双向预览，实际通行只允许沿测过的岩沿下跳。
+export const gelmirDescents = new Map();
+for (const id of [
+  'walk-016734c1774985', 'walk-0fb92dff8c7dbe', 'walk-15e0a06773d954', 'walk-51c32b89b230a5',
+  'walk-5e091bf6d3406c', 'walk-6d1afd77d81a89', 'walk-ae161902705eb8', 'walk-b2fc3143d53f04',
+  'walk-b447e9aa80ca2a', 'walk-b723015018355b', 'walk-c7c171893e7cd7', 'walk-ff546cbb1dc4eb',
+]) gelmirDescents.set(id, {
+  origin: 'grace_altus_plateau_mt_gelmir_first_mt_gelmir_campsite',
+  tile: 'm60_37_54_00',
+  original: [13610, 219],
+  rise: -2.6673,
+  priorReverse: true,
+  edge: 68326,
+  opposite: 64431,
+  terrain: '3abe3fff3b457cee826e9e5a0f91c3a9f583ea1cdff920841e3362bb8ee504ae',
+  anchors: ['14fe7aadba3083186d1cfeb0', '34097310597ef860f5cc2469'],
+  from: [9679.5176, 903.7443, 13954.5775],
+  to: [9683.5428, 901.077, 13952.8341],
+  detail: '沿亮线走到岩沿，面向东偏南，找准下方约 2.7 米的岩台。退后约 2 米助跑，向前跳约 4.4 米。',
+  cue: '这处落差只能下跳。跳偏可能坠落，请先看清岩台。助跑和落点已经过地形核对，尚未在游戏中实测。',
+});
+
+export const anchoredDescents = new Map([...mistwoodDescents, ...gladeDescents, ...gelmirDescents]);

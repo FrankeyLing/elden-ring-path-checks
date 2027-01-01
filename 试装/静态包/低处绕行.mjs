@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {bypasses} from './王城外围跨步.mjs';
-import {anchoredDescents, gladeDescents, measuredDescents, mistwoodDescents, originalDescents} from './实测跳落.mjs';
+import {anchoredDescents, gelmirDescents, gladeDescents, measuredDescents, mistwoodDescents, originalDescents} from './实测跳落.mjs';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 
 // The approved list is independent of the candidate manifest. A missing or unexpected detour fails the audit.
@@ -1303,7 +1303,7 @@ export function bindDetours(preserved, pickups, count, slopes = 0, seamCount = 0
   }
   // Each release adds whole surveys. Reject a partial group and any reused route before binding pickups.
   // 每批测量必须整批登记。绑定取物点前，先排除批内缺漏和跨批重复。
-  for (const survey of [sluices, stoneClimbs, westBypasses, nativeDrops, mistwoodDescents, gladeDescents]) {
+  for (const survey of [sluices, stoneClimbs, westBypasses, nativeDrops, mistwoodDescents, gladeDescents, gelmirDescents]) {
     if (roster.size >= count || roster.size < latest) break;
     assert(roster.size + survey.size <= count, 'partial detour survey');
     for (const id of survey.keys()) {
@@ -1494,11 +1494,16 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     const runway = runwayById.get(id);
     if (runway) assert(jumpReturn, id);
     assert.equal(previous.links[0].reverse, runway?.priorReverse === true || pairedLedges.has(id) ||
-      descents.has(id) || measuredDescents.get(id)?.priorReverse === true, id);
+      descents.has(id) || measuredDescents.get(id)?.priorReverse === true ||
+      anchoredDescents.get(id)?.priorReverse === true, id);
     assert.equal(proof.links[0].reverse, jumpReturn || caveSlope || pairedLedges.has(id) || westBypasses.has(id), id);
     const ledge = anchoredDescents.get(id);
     if (ledge) {
       assert(!returnStep && !rampReturn && !caveSlope && !jumpReturn, id);
+      if (gelmirDescents.has(id)) {
+        assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: -1.9547, forward: true, reverse: true, meters: 0}], id);
+        assert.deepEqual(proof.parts.map(part => part.floor), ['m60', 'm60'], id);
+      }
       if (gladeDescents.has(id)) {
         assert.deepEqual(previous.links, [{kind: 'native_transfer', rise: -6.9839, forward: true, reverse: false, meters: 0}], id);
         assert.deepEqual(proof.parts.map(part => part.floor), ['m60', 'm60'], id);
@@ -1542,7 +1547,7 @@ export function checkDetourProof(id, proof, previous, pickup = {}) {
     checkStep(id, proof);
   } else {
     assert.equal(proof.links.every(link => link.reverse), seamDetour || snowLeap || rampReturn || jumpReturn || caveSlope || westBypasses.has(id) ||
-      (!drop && !descents.has(id) && !measuredDescents.has(id) && previous.links.every(link => link.reverse)), id);
+      (!drop && !descents.has(id) && !measuredDescents.has(id) && !anchoredDescents.has(id) && previous.links.every(link => link.reverse)), id);
   }
 }
 
@@ -1663,7 +1668,9 @@ export function checkDetour(walk, source, {origin, proof, meters, returnStep, ca
       }
       if (jumpReturn) assert(intermediateLandings.has(id) && !returnStep && !caveSlope, id);
       const paired = pairedLedges.has(id) || Boolean(jumpReturn);
-      assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, paired || descents.has(id) || measuredDescents.get(id)?.priorReverse ? 20 : 52], id);
+      const priorReverse = paired || descents.has(id) || measuredDescents.get(id)?.priorReverse ||
+        anchoredDescents.get(id)?.priorReverse;
+      assert.deepEqual(source.receipt.gaps[0].transition.flags, [20, priorReverse ? 20 : 52], id);
       if (caveSlope) {
         assert(caveSlopes.has(id) && link.reverse && !returnStep, id);
         checkCaveFloor(source, start, parts[i + 1].points[0], gap, cues[i]);

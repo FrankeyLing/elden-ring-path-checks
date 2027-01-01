@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {checkMineReturns, mineRoute} from './矿道返程.mjs';
+import {checkMineReturns, mine, mineRoute} from './矿道返程.mjs';
 
 const linked = [
   'walk-075f26e65d3a51', 'walk-096382eaeb058e', 'walk-0e9f0d470e6e53', 'walk-19047ae72b2da6',
@@ -18,6 +18,11 @@ test('the mine exit must serve all reviewed paths without reversing the original
   const rules = {returnVia: {...old, ...via}, oneWay: [mineRoute, ...linked], terrain: {}, gates: {}, thresholds: {}, returns: {}};
   assert.deepEqual(checkMineReturns(rules), {...rules, returnVia: old});
   assert.deepEqual(rules.returnVia, {...old, ...via});
+  const fake = {keys: [mineRoute, ...linked], paths: []};
+  const forged = {...rules, sharedPaths: {[mine]: fake}};
+  assert.throws(() => checkMineReturns(forged));
+  assert.throws(() => checkMineReturns(forged, true));
+  assert.throws(() => checkMineReturns(rules, true));
   const [key] = linked;
   for (const mutate of [
     row => delete row.returnVia[key],

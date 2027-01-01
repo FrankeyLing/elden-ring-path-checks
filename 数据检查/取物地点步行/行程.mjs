@@ -15,7 +15,7 @@ const exits = new Map([
   [mineRoute + '-exit', {
     parent: mineRoute, grace: mine, stops: [0, 39], verify: checkMineOutlet,
     present: rules => Object.values(rules.returnVia ?? {}).some(via => via.includes(mineRoute)),
-    review: rules => checkMineReturns(rules),
+    review: rules => checkMineReturns(rules, Object.hasOwn(rules.sharedPaths ?? {}, mine)),
   }],
 ]);
 

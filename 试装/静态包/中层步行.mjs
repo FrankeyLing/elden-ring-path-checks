@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {hasMixedRoutes} from '../版本.mjs';
+import {checkGelmirApproach} from './格密尔岩沿.mjs';
 import {priorWestRoutes} from './分支接续.mjs';
 import {gladeDescents, mistwoodDescents} from './实测跳落.mjs';
 import {digest} from '@elden-ring-path/program/release';
@@ -297,8 +299,11 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
   })}));
   if (gaol) await checkBeluratStairs(edition, rules);
   if (terraces || mistwood || glade) await checkLimgraveTerraces(edition, catalog, rules, mistwood, glade);
-  const [sites, distinct, floors, origins, digest] = mixed
-    ? [2169, 2006, 369, 134, 'e5de128ed2a742065f602474ac44c43834aded5660251afbb9a83c7b50382ba2']
+  const gelmir = mixed && hasMixedRoutes(edition.version.programVersion, 133);
+  if (gelmir) await checkGelmirApproach(edition, catalog, restrictions);
+  const [sites, distinct, floors, origins, digest] = gelmir
+    ? [2157, 1994, 368, 134, '8a676114b1aa35dd336b641c4d270b1314d6a8c1414a4fbc4039d1925f479f78']
+    : mixed ? [2169, 2006, 369, 134, 'e5de128ed2a742065f602474ac44c43834aded5660251afbb9a83c7b50382ba2']
     : viaduct ? [2022, 1905, 346, 126, '2142c9a8ecd80a73a5bfd49c2aef357527ef1ee0344ed5fa9f8d7db1179025a7']
     : glade ? [2013, 1865, 336, 125, 'e48ab09e4fa58b3cc79479a4e537736e4a24e48eca7c4bb1dd4f0258133edea8']
     : mistwood ? [1548, 1447, 258, 110, '0f47a424a683a0153ae0638f8e19a392189a3dafed5c43815ecc69825213da1e']

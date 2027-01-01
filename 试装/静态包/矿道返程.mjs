@@ -5,7 +5,7 @@ export const mineRoute = 'walk-1c5386b659dd99';
 export const mine = 'grace_altus_plateau_main_old_altus_tunnel';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-export function checkMineReturns(rules) {
+export function checkMineReturns(rules, indexed = false) {
   const returnVia = {...rules.returnVia}, additions = {};
   assert(!Object.hasOwn(returnVia, mineRoute));
   for (const [key, refs] of Object.entries(returnVia)) {
@@ -21,7 +21,18 @@ export function checkMineReturns(rules) {
     for (const name of ['gates', 'thresholds', 'terrain', 'returns']) assert(!Object.hasOwn(rules[name], key), key);
   }
   assert.equal(digest(additions), '4dba1c414bd3e0c63491cc9d1570c664fd99f288531634bc846d79a95c5a06f9');
-  return {...rules, returnVia};
+  if (!indexed) {
+    assert.equal(rules.sharedPaths?.[mine], undefined);
+    return {...rules, returnVia};
+  }
+  // All 58 tracks participate in the search, including the two blocked lift approaches.
+  // 检索范围涵盖全部 58 条轨迹，包含两条无法通过升降机返回的路线。
+  const {[mine]: group, ...sharedPaths} = rules.sharedPaths;
+  assert.equal(group.keys.length, 58);
+  assert.equal(group.paths.length, 58);
+  for (const key of [mineRoute, ...members]) assert(group.keys.includes(key), key);
+  assert.equal(digest(group), '4b3d5cf4f595e4b7d5f426070df90f49794def2aa135fb3662474dd5400a68b3');
+  return {...rules, returnVia, sharedPaths};
 }
 
 export function checkMineOutlet(walk, proof) {
