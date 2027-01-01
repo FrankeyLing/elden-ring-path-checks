@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {checkBranchProof} from './城墙取物.mjs';
-import {isTurn, bindTurns, turnSignature, checkWesternReturns} from './分支接续.mjs';
+import {isTurn, bindTurns, turnSignature, checkWesternReturns, priorWestRoutes} from './分支接续.mjs';
 
 const key = 'walk-8ca713b7f01753';
 const road = 'grace-73ac17329dcb8c';
@@ -151,4 +151,12 @@ test('roof exits retain the locked eastern walk / 西墙出口须保留东路铁
     mutate(wrong);
     assert.throws(() => checkWesternReturns(wrong));
   }
+});
+
+test('western branches require the complete index / 西墙分支须核对整组步道', () => {
+  const origin = 'grace_scadu_altus_main_scadu_altus_west';
+  const sharedPaths = {[origin]: {keys: ['walk-73275cb6dc9947', 'walk-8a66a3f85cc243'], paths: [[], []]}};
+  assert.throws(() => priorWestRoutes({sharedPaths}), /western outlet index/);
+  const earlier = {sharedPaths: {[origin]: {keys: ['old'], paths: [[]]}}};
+  assert.equal(priorWestRoutes(earlier), earlier);
 });

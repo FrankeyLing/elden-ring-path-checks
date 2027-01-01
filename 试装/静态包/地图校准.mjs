@@ -416,7 +416,7 @@ const measurements = {
   '1.0.0-alpha.129': {
     ...bankMeasurements,
     catalog: '49783b5a8dd4ecdff4014d0126d209d51703704c955b421a417164309a52a503',
-    registry: '855e8e4cc78e4d3d5be302edcbd016dd5d8c70fb8f01086324344852b12af987',
+    registry: '748566720a679b316e7a5fcbc36e6539eee360ac103e4c610d7a4815186c3de6',
     traces: [423, 'd5ff9e7cbd7916155d5095e890784e2ac2962e20442d8ffd1a18a62d14c38e2a'],
     passages: [423, '051f9d7ab8da175181f4e8bb3ed4264097c4eb5f39f5378786cf569050a5423d'],
     jumps: new Set([...bankMeasurements.jumps, 'grace-52dde6705aef97']),

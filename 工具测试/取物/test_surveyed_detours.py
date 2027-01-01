@@ -263,6 +263,43 @@ class SharedApproaches(TestCase):
                 with patch.dict(row, change), self.assertRaises(ValueError):
                     build()
 
+    def test_mixed_outlets_recompute_return_choices_and_their_landing(self):
+        from types import SimpleNamespace
+        from scripts.walk_restrictions import _shared_paths
+
+        floor, road = "m61", "exit"
+        keys = ["branch", "drop"]
+        sites = [{"access": dict(origin="west", routeId=k, level="walk"), "position": dict(layer="M10")}
+                 for k in keys]
+        catalog = {"sources": [{"sites": sites}]}
+        exits = {"west": {(floor, "rock"): {road}}}
+        before = dict(floor=floor, anchors=["start", "rim"], reverse=True)
+        after = dict(floor=floor, anchors=["rock", "wall"], reverse=True)
+        proofs = {
+            "branch": dict(routeId="branch", canDepart=True, parts=[dict(before, anchors=["start", "rock"])]),
+            "drop": dict(routeId="drop", canDepart=True, parts=[before, after], links=[{"reverse": False}]),
+        }
+        rules = dict(terrain={}, gates={}, returns={}, oneWay=["drop"], returnVia={"drop": ["branch", road]})
+        paths = [[], [0]]
+        records = [[k, proofs[k], None, k == "drop", rules["returnVia"].get(k)] for k in keys]
+        record = dict(scope="mixedOutlet", paths=paths, evidence=content_digest([records, [[road, "signed"]], paths]))
+        review = SimpleNamespace(pickups={}, shared_paths={"west": record})
+
+        def rebuild():
+            return _shared_paths(review, catalog, rules, proofs=proofs, outlets=exits)
+
+        with patch.dict("scripts.walk_restrictions._PICKUP_OUTLETS", {road: "signed"}):
+            self.assertEqual(rebuild(), {"west": {"keys": keys, "paths": paths}})
+            for target, changes in [
+                (exits, {"west": {(floor, "rim"): {road}}}), (exits, {"west": {("other", "rock"): {road}}}),
+                (rules, {"gates": {road: ["flag:1"]}}), (rules, {"returns": {road: ["back"]}}),
+                (rules, {"returnVia": {"drop": [road]}}), (rules, {"returnVia": {"drop": ["branch"]}}),
+                (record, {"scope": "catalog"}), (record, {"scope": "outlet"}), (record, {"paths": [[], []]}),
+                (after, {"anchors": ["other", "wall"]}),
+            ]:
+                with patch.dict(target, changes), self.assertRaises(ValueError):
+                    rebuild()
+
     def test_nokron_guarded_outlet_checks_victory_before_accepting_the_exit(self):
         from types import SimpleNamespace
         from scripts.walk_restrictions import _shared_paths, _PICKUP_OUTLETS
