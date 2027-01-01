@@ -14,7 +14,7 @@ import {readTrack, trailStop} from '@elden-ring-path/program/journey';
 import {checkUniqueKeys} from '../../辅助/逐项核对.mjs';
 import {withBellReview} from './孪生老妪.mjs';
 import {withGrantReview} from './共享领取.mjs';
-import {beluratSill, crystalSill, keepSill, originalPositions} from './地图校准.mjs';
+import {beluratSill, crystalSill, gaelSill, keepSill, originalPositions} from './地图校准.mjs';
 import {checkTerrain} from './地形轮廓.mjs';
 import {checkArcade} from './关卡拱廊.mjs';
 import {checkMeasuredFloor} from './实测站位.mjs';
@@ -1716,17 +1716,32 @@ const moatSurvey = {
   },
 };
 
+const crystalSurvey = {
+  ...moatSurvey, tool: '1.0.0-alpha.120', elevations: 3001,
+  restrictions: 'c53be57e47aee2152e81b009cb95048084bffdc2809f0c70d818242276088195',
+  notices: [195, '79457dd6d803567281e229d984573f10bf8fc6c0db5316be042e39f4c924a4dd'],
+  verify(book) {
+    moatSurvey.verify(book);
+    checkCrystalDirections(book);
+    checkEnsisDescent(book);
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.122': {
-    ...moatSurvey, tool: '1.0.0-alpha.120', elevations: 3001,
-    restrictions: 'c53be57e47aee2152e81b009cb95048084bffdc2809f0c70d818242276088195',
-    notices: [195, '79457dd6d803567281e229d984573f10bf8fc6c0db5316be042e39f4c924a4dd'],
+  '1.0.0-alpha.123': {
+    ...crystalSurvey, tool: '1.0.0-alpha.121', elevations: 3003,
+    edges: 97, directions: 210, approaches: 275, joins: 104,
+    fragments: crystalSurvey.fragments.filter(([id]) => !['walk-441ce915e14fa0', 'walk-c544762ef464e3'].includes(id)),
+    references: '0db032a75faa867d0bd2952b341f93d373feacd51073de4555f95935cb1a3d2d',
+    complete: 'b4d418faa7a9bde67d51e9609e594519114e227712b6b3fc9f328824936f25db',
+    restrictions: '512723baa7f375e07890f209f0c5101232bdd32dc3f5e1031029e06bd0800300',
+    notices: [197, '808550dbd80d7e941de34bbce11f09f4fd967e46b610f5306685644da6c2dd56'],
     verify(book) {
-      moatSurvey.verify(book);
-      checkCrystalDirections(book);
-      checkEnsisDescent(book);
+      crystalSurvey.verify(book);
+      checkGaelApproach(book);
     },
   },
+  '1.0.0-alpha.122': crystalSurvey,
   '1.0.0-alpha.121': moatSurvey,
   '1.0.0-alpha.120': scaduviewSurvey,
   '1.0.0-alpha.119': chamberSurvey,
@@ -2477,13 +2492,38 @@ function crystalCrossing(enter) {
   };
 }
 
+const forestReturn = 'grace-557c2cc2d3a6a3';
 const movements = new Map([
+  [forestReturn, {
+    floor: 'm12_03_00_00', singleLanding: true, verifyGuide: checkForestSteps,
+    steps: [
+      ['stone_steps', [20630, -97625, 59960], /北偏东.*跳约 6\.3 米.*低约 9\.8 米.*粗树根/],
+      ['stone_steps', [16050, 11090, 3640], /向东跳约 1\.6 米.*高约 1\.1 米.*坡道/],
+      ['stone_steps', [-5160, 11402, -14030], /南偏西跳约 1\.5 米.*高约 1\.1 米.*短树根/],
+      ['stone_steps', [-10180, 8097, -25700], /南偏西跳约 2\.8 米.*高约 0\.8 米.*粗树根/],
+      ['stone_steps', [14340, -19536, -8320], /东南跳约 1\.7 米.*低约 2 米.*坡道/],
+    ],
+  }],
   [ensisDescent, {
     floor: 'm61', verifyGuide: checkEnsisSteps,
     steps: [
       ['stone_steps', [-3221, -48648, -15341], /南偏西跳约 1\.6 米.*4\.9 米.*浅滩/],
       ['stone_steps', [-18560, -87421, -48781], /南偏西跳约 5\.2 米.*8\.7 米.*长方平台/],
       ['stone_steps', [54289, -100326, -45084], /东南跳约 7\.1 米.*10 米.*下层地面/],
+    ],
+  }],
+  [gaelSill.route, {
+    floors: [gaelSill.field, ...Array(8).fill(gaelSill.room)],
+    sill: 0, continuousRelief: true, reversible: [1, 2], verifyGuide: checkGaelShaft,
+    steps: [
+      ['map_edge', [0, 541, 54000], /下马.*向北走约 5 米/, /等坑道出现/, [-11904, 0, -10112]],
+      ['native_transfer', [181, -9180, 10696], /两块地面之间/, /向北走下一级.*约 1 米低/],
+      ['native_transfer', [2562, -6792, 10280], /两块地面之间/, /朝北略偏东.*窄道/],
+      ['stone_steps', [0, -19540, 24000], /先往下走一步.*再下一级.*每级约低 1 米/],
+      ['stone_steps', [-43300, -82534, 20700], /清掉两名守兵.*西北.*低约 8 米.*近 5 米/],
+      ['native_transfer', [14558, -33921, -236], /向下的单向衔接/, /向东.*3\.4 米.*落到上面/],
+      ['stone_steps', [-21395, -129116, -68983], /南偏西.*7\.2 米.*12\.9 米/],
+      ['stone_steps', [7832, -106144, 13050], /东北.*1\.5 米.*10\.6 米/],
     ],
   }],
   [crystalEntry, crystalCrossing(true)],
@@ -3804,6 +3844,44 @@ export function checkCliffroadSteps(walk) {
 
 // The wall drop is one-way. Keep both measured ends on the written inbound approach.
 // 城墙缺口只允许向外跳落。入城方向沿用两端实线和中间的文字提示。
+export function checkGaelApproach({routes, pairs, restrictions, waypoints, notices}) {
+  const id = gaelSill.route, from = 'grace_fort_gael_north', to = 'grace_caelid_gael_tunnel';
+  assert.deepEqual(routes[id], [from, to, 352, 45]);
+  assert.equal(pairs[from][to], id);
+  assert(!pairs[to]?.[from]);
+  assert.deepEqual(restrictions.gates[id], ['session:solo-play']);
+  assert(!Object.hasOwn(restrictions.returns, id));
+  assert.match(notices[id], /联机雾墙.*无法原路返回.*尚未实走/);
+  assert.equal(waypoints.directions.filter(([a, b]) => a === 'grace_rotview_balcony' && b === to).length, 1);
+  const rear = 'grace_limgrave_rear_gael_tunnel_entrance';
+  for (const [a, b] of [[to, rear], [rear, to]]) {
+    assert(restrictions.gates[pairs[a][b]].includes('flag:32070560'));
+  }
+}
+
+function checkGaelShaft({id, receipt, guide, parts}) {
+  assert.deepEqual([guide.length, guide.relief, guide.steps.length], [352, 45, 27], id);
+  const steps = movements.get(id).steps;
+  const actions = guide.steps.filter(row => row.at(-1) === '衔接');
+  assert.equal(actions.length, steps.length, id);
+  for (const [i, row] of actions.entries()) {
+    const [kind, , detail, cue] = steps[i], gap = receipt.gaps[i];
+    assert.deepEqual(row.slice(0, 2), [i, parts[i].points.length - 1], id);
+    assert.equal(kind, gap.reason, id);
+    assert.match(row[4], cue ?? detail, id);
+    if (!cue) assert.equal(row[4], gap.detail, id);
+    if (kind === 'stone_steps') {
+      const intermediate = i === 3 ? [[62.3, 147.54, 63.8]] : [];
+      assert.deepEqual(gap.footholds, [...intermediate, parts[i + 1].points[0]], id);
+    }
+  }
+  assert.match(actions[0][6], /联机.*雾墙/, id);
+  assert.match(actions[5][5], /向东.*起跳标记/, id);
+  assert.match(guide.steps[23][4], /东偏南.*2 米/, id);
+  assert.match(guide.steps[25][4], /向西.*1 米.*向北.*4 米/, id);
+  assert.match(guide.steps.at(-1)[3], /抵达「盖尔坑道」/, id);
+}
+
 export function checkCrystalDirections({routes, pairs, restrictions, waypoints, notices}) {
   for (const [from, to, id] of [[crystalLake, crystalMine, crystalEntry], [crystalMine, crystalLake, crystalExit]]) {
     assert.deepEqual(routes[id], [from, to, 489, 37], id);
@@ -3906,8 +3984,34 @@ export function checkCharoDirection(book) {
   assert.equal(after.join, true);
 }
 
-// Only the westbound crossing has a verified landing on the far bank.
-// 只有向西过河的走法通过了对岸落脚检查。
+export function checkForestSteps(walk) {
+  const {id, parts, receipt, guide} = walk;
+  assert.equal(id, forestReturn);
+  const jumps = checkTransferSteps(walk, 551, 27, [11, 14, 17, 19, 22]);
+  assert.equal(guide.relief, 33, id);
+  assert.deepEqual(parts.map(part => part.points.length), [67, 10, 7, 3, 8, 15], id);
+  const anchors = [
+    [[-364.882, 77.3882, -594.959], [-362.819, 67.6257, -588.963], /粗根.*向东/],
+    [[-290.032, 81.3358, -581.933], [-288.427, 82.4448, -581.569], /坡道.*东南/],
+    [[-247.39, 97.6231, -605.689], [-247.906, 98.7633, -607.092], /短根.*向西/],
+    [[-254.306, 97.9483, -606.181], [-255.324, 98.758, -608.751], /粗根.*向东.*右回转/],
+    [[-258.336, 93.1256, -638.084], [-256.902, 91.172, -638.916], /东北.*大瀑布顶端/],
+  ];
+  for (const [i, [takeoff, landing, cue]] of anchors.entries()) {
+    const [kind, , detail] = movements.get(id).steps[i];
+    assert.deepEqual(jumps[i].slice(0, 2), [i, parts[i].points.length - 1], id);
+    assert.deepEqual(parts[i].points.at(-1), takeoff, id);
+    assert.deepEqual(parts[i + 1].points[0], landing, id);
+    assert.equal(receipt.gaps[i].reason, kind, id);
+    assert.deepEqual(receipt.gaps[i].footholds, [landing], id);
+    assert.match(jumps[i][4], detail, id);
+    assert.match(jumps[i][5], cue, id);
+  }
+  assert.equal(guide.steps.at(-1)[3], '抵达「大瀑布顶端」', id);
+}
+
+// The eastbound walk follows the northern roots. The drop on the western bank stays one way.
+// 玩家向东返回时绕经北侧的树根。西岸原有的跳落段只允许向下跳。
 export function checkRootDirection(book) {
   const {routes, pairs, notices, waypoints, restrictions} = book;
   const east = 'grace_deeproot_depths_main_great_waterfall_crest';
@@ -3919,6 +4023,21 @@ export function checkRootDirection(book) {
   assert.match(notices[rootCrossing], /东岸.*跳上树根.*西端.*低约 6 米.*无法原路跳回.*尚未实走/);
   assert(!waypoints.edges.some(([a, b]) => a === east && b === west));
   assert(!waypoints.directions.some(([a, b]) => a === east && b === west));
+  if (hasMixedRoutes(book.programVersion, 123)) {
+    assert.equal(pairs[west]?.[east], forestReturn);
+    assert.deepEqual(routes[forestReturn], [west, east, 551, 33]);
+    for (const id of [rootCrossing, forestReturn]) {
+      for (const field of ['gates', 'returns', 'returnVia', 'thresholds', 'terrain']) {
+        assert(!Object.hasOwn(restrictions[field], id), id);
+      }
+      assert(!Object.hasOwn(book.crater, id), id);
+    }
+    assert.match(notices[forestReturn], /北偏东.*低约 10 米.*北侧树根.*余下四跳.*坠落.*无法原路跳回.*尚未实走/);
+    for (const rows of [waypoints.edges, waypoints.directions]) {
+      assert(!rows.some(([a, b]) => a === west && b === east));
+    }
+    return;
+  }
   assert(waypoints.edges.some(([a, b]) => a === west && b === east));
   const {before, after} = checkBearing(book, west, east, [], /西岸.*往东.*落脚点.*树根过水.*东岸.*坡道转角.*大瀑布顶端/,
     ['walk-c544762ef464e3', 0, 55], ['walk-441ce915e14fa0', 0, 24]);

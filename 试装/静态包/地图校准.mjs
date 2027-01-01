@@ -33,6 +33,13 @@ const towerMeasurements = {
 // The signed offset points out of the keep. The entrance uses its exact inverse.
 // 有向位移从城内指向城外，入城时三轴全部取反。
 export const keepSill = {room: 'm21_00_00_00', field: 'm61', shift: [12466.25, 431, 12007], span: [-150, 206, -260]};
+// The shaft mouth and the rear exit share a map, but only this entrance crosses the long sill.
+// 竖井入口和后门共用地图。只有正门方向要计入洞口两端的间隔。
+export const gaelSill = {
+  route: 'grace-8e04c02e3cdb83', room: 'm32_07_00_00', field: 'm60',
+  shift: [11904, 0, 10112], span: [0, -541, -54000],
+};
+
 export const crystalSill = {
   room: 'm32_02_00_00', field: 'm60', shift: [9600, 0, 12160], span: [-50000, -380, -4000],
 };
@@ -344,16 +351,27 @@ const moatMeasurements = {
   registry: '8c4b69899a9025586798e2c9d19d64bff2e94e300d6784278b4080b97fba5492',
 };
 
+const crystalMeasurements = {
+  ...moatMeasurements,
+  sills: [...moatMeasurements.sills, crystalSill],
+  jumps: new Set([...moatMeasurements.jumps, 'grace-f96d9b042136a3']),
+  registry: 'd63390b84f4afe924eb158b1a23e816056e2672af1e78e4b75b2a6447376878d',
+  shifts: [131, '526ce7a2026dc532e37d7daae4f72b4f7aeefa0ad7c212fd9fa4b1615de4157b'],
+  traces: [417, '6ae8e98e65903de68a3a554b3569a21642fe55626e6cc3f7edc3d9dbc7c67351'],
+  passages: [417, 'ce4691cf1c7ab53d0387bc66a5aad3dc2edcc9619dc4933dfacb1672b89bfc3b'],
+};
+
 const measurements = {
-  '1.0.0-alpha.122': {
-    ...moatMeasurements,
-    sills: [...moatMeasurements.sills, crystalSill],
-    jumps: new Set([...moatMeasurements.jumps, 'grace-f96d9b042136a3']),
-    registry: 'd63390b84f4afe924eb158b1a23e816056e2672af1e78e4b75b2a6447376878d',
-    shifts: [131, '526ce7a2026dc532e37d7daae4f72b4f7aeefa0ad7c212fd9fa4b1615de4157b'],
-    traces: [417, '6ae8e98e65903de68a3a554b3569a21642fe55626e6cc3f7edc3d9dbc7c67351'],
-    passages: [417, 'ce4691cf1c7ab53d0387bc66a5aad3dc2edcc9619dc4933dfacb1672b89bfc3b'],
+  '1.0.0-alpha.123': {
+    ...crystalMeasurements,
+    sills: [...crystalMeasurements.sills, gaelSill],
+    jumps: new Set([...crystalMeasurements.jumps, gaelSill.route, 'grace-557c2cc2d3a6a3']),
+    registry: '20f7c291c7e9530f462d446ff48ca6b58bbee395d0eb06542fe0e7c14dd3690f',
+    shifts: [132, 'c0485c4fc6bf22e4c99c740161cf9cca84e9b89f7831258bb3410553ba4b265c'],
+    traces: [419, 'cd033bc3f07fc30ef665653f2e1d21ce83e9ff5169bc4745bacff6aa2fe89c48'],
+    passages: [419, '9441113a7965554c87c0499478cff5c2cb923b42de4fc973eb5c28c199a52864'],
   },
+  '1.0.0-alpha.122': crystalMeasurements,
   '1.0.0-alpha.121': moatMeasurements,
   '1.0.0-alpha.120': scaduviewMeasurements,
   '1.0.0-alpha.119': {
@@ -909,7 +927,8 @@ export async function measuredPassages(edition, originals, previous) {
       const end = walk.parts[index].points.at(-1), start = walk.parts[index + 1].points[0];
       // A measured threshold separates the two landings. Pin its signed span in tenths of a millimetre.
       // 门槛两侧的站位有间距。按万分之一米核对每个方向的有符号位移。
-      const sill = review.sills?.find(s => (s.room === a && s.field === b) || (s.room === b && s.field === a));
+      const sill = review.sills?.find(s => (s.route === undefined || s.route === id)
+        && ((s.room === a && s.field === b) || (s.room === b && s.field === a)));
       if (sill) {
         const sign = sill.room === a ? 1 : -1;
         const shift = sill.shift.map(value => value === 0 ? 0 : sign * value);

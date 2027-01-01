@@ -110,6 +110,22 @@ test('a receipt implies activation only for its cycle and never overwrites a man
   await assert.rejects(boot([{flag: 'session:solo-play', claim}]), /Invalid progress switch/);
 });
 
+test('arriving in Gael Tunnel clears the fog check / 抵达盖尔坑道后须重新确认联机雾墙', async () => {
+  const origin = 'grace_fort_gael_north', destination = 'grace_caelid_gael_tunnel';
+  const graces = [{id: origin, name: '盖尔要塞北方'}, {id: destination, name: '盖尔坑道'}];
+  const boot = () => cycle({items: [], names: [], graces, claims: [], sites: [], mausoleums: []},
+    'test', undefined, undefined, true);
+  const view = await boot(), fog = 'session:solo-play';
+  view.store.save = async () => ({status: 'saved'});
+  view.selectTrip({origin, destination});
+  assert.equal((await view.change('mechanism', fog)).status, 'temporary');
+  view.selectTrip({origin, destination, section: 2});
+  assert.deepEqual(view.opened(), [fog]);
+  assert.deepEqual((await boot()).opened(), []);
+  await view.markGraces([destination], 'select');
+  assert.deepEqual(view.opened(), []);
+});
+
 test('the lake crossing expires on both banks / 结晶坑道两端都会清除湖岸临时确认', async () => {
   const lake = 'grace_liurnia_of_the_lakes_main_east_gate_bridge_trestle';
   const mine = 'grace_liurnia_of_the_lakes_main_raya_lucaria_crystal_tunnel';

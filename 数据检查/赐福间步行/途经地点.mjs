@@ -166,6 +166,43 @@ function checkShadowKeep(graph, book, world, budget, all, labels) {
   }
 }
 
+function checkGaelGate(graph, world, budget, all) {
+  const from = 'grace_fort_gael_north', to = 'grace_caelid_gael_tunnel', balcony = 'grace_rotview_balcony';
+  const fog = 'session:solo-play', rear = 'flag:32070560', shaft = 'grace-8e04c02e3cdb83';
+  const enter = ['grace-72387570bb87f5', 'grace-afd2de9ac4fcd5', 'grace-84a2f1692dbc36'];
+  const exit = ['grace-4168b95e2a6861', 'grace-39d4f432d03805', 'grace-28999ec83a44dc'];
+  for (const selected of [[], [fog], [rear], [rear, fog]]) {
+    for (const flags of [new Set(selected), new Set([...all].filter(key => ![fog, rear].includes(key) || selected.includes(key)))]) {
+      const inspect = (a, b) => graph.inspect(a, b, budget, world, flags);
+      const check = (trip, gate, distance, legs) => {
+        if (!flags.has(gate)) {
+          assert.equal(trip.state, 'locked', shaft);
+          assert.deepEqual(trip.gates, [gate], shaft);
+          assert.equal(trip.meters, undefined, shaft);
+          assert.equal(trip.legs, undefined, shaft);
+          if (gate === fog) {
+            const trails = trip.waypoints.find(point => point.id === balcony)?.trails;
+            assert.equal(trails?.before.routeId, 'walk-92a0f87b9dd4b7', shaft);
+            assert.equal(trails?.after.routeId, 'walk-e5bfbfcb9b4c15', shaft);
+          }
+          return;
+        }
+        assert.equal(trip.state, 'available', shaft);
+        assert.deepEqual(trip.gates, [gate], shaft);
+        assert.equal(trip.meters, distance, shaft);
+        assert.deepEqual(trip.legs.map(leg => leg.id), legs, shaft);
+      };
+      if (flags.has(rear) && !flags.has(fog)) {
+        check(inspect(from, to), rear, 2386, enter);
+      } else {
+        check(inspect(from, to), fog, 352, [shaft]);
+        check(inspect(balcony, to), fog, 1091, ['grace-0864ba88e25df5', shaft]);
+      }
+      check(inspect(to, from), rear, 2387, exit);
+    }
+  }
+}
+
 // The return follows the lift and the arena. None of the drops works uphill.
 // 返程要乘升降机并经过战场。三处跳落都不能反向使用。
 function checkEnsisGate(graph, world, budget, all) {
@@ -254,6 +291,7 @@ function checkSeals(graph, book, world, budget, version) {
     assert.deepEqual(book.restrictions.gates['walk-f7b00024752f6d'], ['flag:1049390201']);
   }
   if (hasMixedRoutes(version, 122)) checkEnsisGate(graph, world, budget, all);
+  if (hasMixedRoutes(version, 123)) checkGaelGate(graph, world, budget, all);
   const ensis = hasMixedRoutes(version, 44);
   const bridge = ensis || version === '1.0.0-alpha.43';
   if (ensis) {
@@ -813,9 +851,14 @@ export function checkWaypoints({graph, book, mapped, direct, dist, budget, world
   // The ledge north of Moorth Ruins permits a descent only. The return retains its place names.
   // 穆斯废墟北侧的岩台只能向下跳，返程保留地名参考。
   if (hasMixedRoutes(programVersion, 38)) oneWay.add('grace-7d267deee6ca91');
-  // Only the forward path has verified landings across the roots and the two broken bridges.
-  // 树根和两座断桥只核实了去程的落脚点，返程保留地点参考。
-  if (hasMixedRoutes(programVersion, 104)) oneWay.add('grace-b67031dd032c0a');
+  // The return crosses the northern roots and has its own landings.
+  // 从北侧树根返回时，逐段核对独立的返程路线。
+  if (hasMixedRoutes(programVersion, 123)) {
+    const east = 'grace_deeproot_depths_main_great_waterfall_crest', west = 'grace_deeproot_depths';
+    assert.equal(book.pairs[east]?.[west], 'grace-b67031dd032c0a');
+    assert.equal(book.pairs[west]?.[east], 'grace-557c2cc2d3a6a3');
+    assert.deepEqual(book.routes[book.pairs[west][east]], [west, east, 551, 33]);
+  } else if (hasMixedRoutes(programVersion, 104)) oneWay.add('grace-b67031dd032c0a');
   if (hasMixedRoutes(programVersion, 105)) oneWay.add('grace-aefc08432eeb6a');
   if (hasMixedRoutes(programVersion, 107)) oneWay.add('grace-6849066c297629');
   // Require a separate descent once both rooftop crossings have been surveyed.

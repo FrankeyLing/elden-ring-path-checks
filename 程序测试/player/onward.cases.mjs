@@ -428,7 +428,7 @@ test('Use packed branches within one origin / 同赐福查路复用两端分包�
   const fruit = route('fruit', [home, [0, 0, 4], turn, [4, 0, 0]], ['hall', 'corner', 'turn', 'fruit']);
   const original = structuredClone(fruit);
   async function plan({opened = [door], reverse = false, branch = 'turn', world, oneWay = false,
-    sharedPaths, legacy = false} = {}) {
+    sharedPaths, legacy = false, twin} = {}) {
     const network = graceNetwork({schema: 1, ...version, pairs: {}, routes: {}, crater: {},
       restrictions: {gates: {quick: [door]}, terrain: {quick: 'intact'}, oneWay: oneWay ? ['quick'] : [],
         ...(sharedPaths && {sharedPaths})}}, version, [grace.id], null);
@@ -436,12 +436,26 @@ test('Use packed branches within one origin / 同赐福查路复用两端分包�
     const loads = [];
     const edition = {version, routeOrder: ids => [...ids], route: async (id, origin, signal, nearby) => {
       loads.push(id);
-      if (nearby && id === 'fruit' && !legacy) nearby.push(shortcut);
+      if (nearby && id === 'fruit' && !legacy) {
+        nearby.push(shortcut);
+        if (twin) {
+          // The two bends have the same length and the same endpoints.
+          // 两条折线的起点、终点和里程都相同。
+          const bend = twin === 'bend' ? [0, 0, -4] : [0, 0, 4];
+          const alias = route('a-peer', [home, bend, turn, [4, 0, 2]],
+            ['hall', twin === 'anchor' ? 'balcony' : 'corner', 'turn', 'side']);
+          if (twin === 'extra') alias.trace.guide.steps.splice(1, 0, [0, 1, 0, '多余步点']);
+          if (twin === 'wall') alias.trace.guide.steps.splice(1, 0, [0, 1, 0, '敲击墙面', '', '', '', '隐藏墙']);
+          if (twin === 'frame') alias.trace.parts[0].frame = {layer: 'M00', point: [0, 0]};
+          nearby.push(alias);
+        }
+      }
       return {coin, fruit}[id].trace;
     }, connection: async id => ({coin, fruit})[id].proof};
     const [from, site] = reverse ? [sites[1], sites[0]] : sites;
     const target = {siteId: site.siteId, claimId: 'one'};
-    const result = await onward({edition, network, catalog, graces: [grace], directory},
+    const assets = {M00: ['map.webp', 50, 50, 0, 0]};
+    const result = await onward({edition, network, catalog, graces: [grace], directory, assets},
       {site, item: {id: site.siteId}, target}, {fromSite: from.siteId, opened, world});
     assert.deepEqual(loads.sort(), ['coin', 'fruit']);
     assert.equal(result.state, 'march');
@@ -463,6 +477,22 @@ test('Use packed branches within one origin / 同赐福查路复用两端分包�
     const trip = await plan({world: 'intact', ...option});
     assert.equal(trip.meters, 11);
     assert.deepEqual(trip.gates, []);
+  }
+  for (const reverse of [true, false]) {
+    const options = {world: 'intact', reverse, opened: []};
+    const direct = await plan({...options, twin: 'same'});
+    assert.equal(direct.meters, 11);
+    assert.deepEqual(direct.gates, []);
+    assert.deepEqual(direct.legs.map(l => l.part.trace.id), reverse ? ['fruit', 'coin'] : ['coin', 'fruit']);
+    for (const twin of ['bend', 'anchor', 'wall', 'frame', 'extra']) {
+      const keep = await plan({...options, twin});
+      assert.equal(keep.meters, direct.meters);
+      assert.equal(keep.legs[1].part.trace.id, 'a-peer');
+    }
+    const shorter = await plan({world: 'intact', reverse, twin: 'same'});
+    assert.equal(shorter.meters, 5);
+    assert.equal(shorter.legs[1].part.trace.id, 'quick');
+    assert.deepEqual(shorter.gates.map(g => g.id), [door]);
   }
   assert.deepEqual(fruit, original);
 });

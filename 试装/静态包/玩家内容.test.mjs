@@ -3,10 +3,10 @@ import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkDrainageReturn, checkEnsisDescent,
+  checkDrainageReturn, checkEnsisDescent, checkRootDirection,
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
-  checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
+  checkGaelApproach, checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
   checkAcademyAndSewerReturns, checkAcademyReturnSteps, checkSewerReturnSteps,
   checkHaligtreeLift, checkHaligtreeLiftSteps, checkPrayerRoomPassages, checkPrayerRoomSteps, checkPromenadeLadders,
   checkAcademyAscent, checkAcademySteps, checkSewerDescent, checkSewerSteps, checkJaggedAscent,
@@ -22,6 +22,42 @@ import {
   checkShadedDirection,
   checkCharoDirection,
 } from './玩家内容.mjs';
+
+test('the Gael shaft cannot be climbed or used as the rear door / 盖尔坑道的竖井不可攀回或代替后门', () => {
+  const id = 'grace-8e04c02e3cdb83', from = 'grace_fort_gael_north', to = 'grace_caelid_gael_tunnel';
+  const rear = 'grace_limgrave_rear_gael_tunnel_entrance', gate = 'flag:32070560';
+  const book = {
+    routes: {[id]: [from, to, 352, 45]},
+    pairs: {[from]: {[to]: id}, [to]: {[rear]: 'exit'}, [rear]: {[to]: 'enter'}},
+    restrictions: {gates: {[id]: ['session:solo-play'], exit: [gate], enter: [gate]}, returns: {}},
+    waypoints: {directions: [['grace_rotview_balcony', to]]},
+    notices: {[id]: '联机雾墙消失后才能走。井底无法原路返回。这条路线尚未实走。'},
+  };
+  checkGaelApproach(book);
+  for (const damage of [
+    value => {value.pairs[to][from] = id;},
+    value => {value.restrictions.returns[id] = true;},
+    value => {value.restrictions.gates[id] = [gate];},
+    value => {value.restrictions.gates.exit = [];},
+    value => {value.waypoints.directions = [];},
+  ]) {
+    const copy = structuredClone(book);
+    damage(copy);
+    assert.throws(() => checkGaelApproach(copy));
+  }
+  for (const [i, kind, a, b, rise, text] of [
+    [0, 'map_edge', [11965.95, 150.7094, 10155.55], [61.95, 150.7635, 48.95], .0541, '下马后向北走约 5 米'],
+    [6, 'stone_steps', [58.7585, 130.1843, 93.1453], [56.619, 117.2727, 86.247], -12.9116, '南偏西跳约 7.2 米，下降约 12.9 米'],
+    [7, 'stone_steps', [58.659, 117.49, 85.407], [59.4422, 106.8756, 86.712], -10.6144, '往东北跳约 1.5 米，下降约 10.6 米'],
+  ]) {
+    const link = {kind, forward: true, reverse: false, meters: 0, rise};
+    checkPassageStep(id, i, link, text, a, b);
+    assert.throws(() => checkPassageStep(id, i, {...link, reverse: true}, text, a, b));
+    assert.throws(() => checkPassageStep(id, i, {...link, meters: 1}, text, a, b));
+    assert.throws(() => checkPassageStep(id, i, link, text, b, a));
+    assert.throws(() => checkPassageStep(id, i, link, text, a, [b[0] + .01, b[1], b[2]]));
+  }
+});
 
 test('crystal tunnel jumps keep their own mouth and lift direction / 结晶坑道按方向核对起跳与乘梯', () => {
   const gate = '先确认联机雾墙已经消失。向东走约 2 米，在洞口岩面站稳，再向东跳约 3.5 米。';
@@ -3254,4 +3290,38 @@ test('从幽影亚坛跳入恩希斯城后必须穿过已打开的门，长方�
     [12309.773, 378.7814, 11429.954], [12315.2019, 368.7488, 11425.4456]);
   inspect(link);
   assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
+});
+
+test('深根底层返程沿北侧树根连跳五次，西岸的下落不允许逆行', () => {
+  const west = 'grace_deeproot_depths', east = 'grace_deeproot_depths_main_great_waterfall_crest';
+  const down = 'grace-b67031dd032c0a', back = 'grace-557c2cc2d3a6a3';
+  const book = {
+    programVersion: '1.0.0-alpha.123', crater: {},
+    routes: {[down]: [east, west, 493, 34], [back]: [west, east, 551, 33]},
+    pairs: {[east]: {[west]: down}, [west]: {[east]: back}},
+    notices: {
+      [down]: '从东岸跳上树根，在西端落到低约 6 米的树根上，无法原路跳回。尚未实走。',
+      [back]: '向北偏东跳到低约 10 米的北侧树根。余下四跳可能坠落，第一跳无法原路跳回。尚未实走。',
+    },
+    restrictions: {gates: {}, returns: {}, returnVia: {}, terrain: {}, thresholds: {}},
+    waypoints: {edges: [], directions: []},
+  };
+  checkRootDirection(book);
+  for (const edit of [
+    v => v.pairs[west][east] = down, v => v.routes[back][2] = 493,
+    v => v.restrictions.returns[down] = 493, v => v.restrictions.gates[back] = ['flag:1'],
+    v => v.crater[back] = [down, 493], v => v.waypoints.edges.push([west, east]),
+    v => v.waypoints.directions.push([west, east]), v => v.notices[back] = '原路跳回。',
+    v => v.programVersion = '1.0.0-alpha.122',
+  ]) {
+    const bad = structuredClone(book);
+    edit(bad);
+    assert.throws(() => checkRootDirection(bad), assert.AssertionError);
+  }
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: -9.7625};
+  const takeoff = [-364.882, 77.3882, -594.959], landing = [-362.819, 67.6257, -588.963];
+  const detail = '朝北偏东跳约 6.3 米，落到低约 9.8 米的粗树根。';
+  checkPassageStep(back, 0, link, detail, takeoff, landing);
+  assert.throws(() => checkPassageStep(back, 0, {...link, reverse: true}, detail, takeoff, landing));
+  assert.throws(() => checkPassageStep(back, 0, link, detail, landing, takeoff));
 });
