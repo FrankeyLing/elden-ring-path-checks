@@ -4,8 +4,8 @@ import {
   checkPickupOutlets, checkOutletAnchors, checkWheelLanding, checkWheelPickups, checkWheelReturns,
   checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
-import {reviewApproaches, reviewLandings} from './中层步行.mjs';
-import {checkTurnReturns, checkTurnPickups, checkViaductReturns} from './分支接续.mjs';
+import {priorWalks, reviewApproaches, reviewLandings} from './中层步行.mjs';
+import {checkTurnReturns, checkTurnPickups, checkViaductReturns, checkBowerReturns} from './分支接续.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -1768,20 +1768,40 @@ const gladeSurvey = {
   },
 };
 
+const minorTowerSurvey = {
+  ...gladeSurvey,
+  tool: '1.0.0-alpha.124',
+  restrictions: 'fe12e3a24c99afa242013e2b4d27b41b9642a87a705229034bb1ef6d7e0b9832',
+  verify(book) {
+    gladeSurvey.verify({...book, restrictions: checkViaductReturns(book)});
+  },
+  pickups: {
+    ...gladeSurvey.pickups, sites: 5383, routes: 5205, shadow: 1823, branches: 169, passageTurns: 78,
+    bindings: '05767b3cc025b4dbfee03fe82205d322ae6d6682852c04625ea627c6016b5cf3',
+    evidence: '5a7f20ac0943d923ad7ebe60dddec09119966e5f5c1de380385adf821b7512db',
+  },
+};
+
 const surveys = {
-  '1.0.0-alpha.126': {
-    ...gladeSurvey,
-    tool: '1.0.0-alpha.124',
-    restrictions: 'fe12e3a24c99afa242013e2b4d27b41b9642a87a705229034bb1ef6d7e0b9832',
+  '1.0.0-alpha.127': {
+    ...minorTowerSurvey,
+    tool: '1.0.0-alpha.125', elevations: 3005,
+    directions: 209, approaches: 273, joins: 102,
+    fragments: minorTowerSurvey.fragments.filter(([id]) => !['walk-cd54235b9f1538', 'walk-290332d1c07dd7'].includes(id)),
+    restrictions: '0e573590dc2980484e94865fb1c1465df0dc08673cc12889d25148fd513dc124',
+    complete: '6cb22e9f2475670b8d57d4fd70d68e6548e9f8024033a9fc651e9886d8ceba14',
+    notices: [199, '794b8c5f968391ae01bc7fdd3d57fc2531c9322008fadc9a72029a5eef54d9f8'],
     verify(book) {
-      gladeSurvey.verify({...book, restrictions: checkViaductReturns(book)});
+      minorTowerSurvey.verify({...book, restrictions: checkBowerReturns(book)});
+      checkFarothDescent(book);
     },
     pickups: {
-      ...gladeSurvey.pickups, sites: 5383, routes: 5205, shadow: 1823, branches: 169, passageTurns: 78,
-      bindings: '05767b3cc025b4dbfee03fe82205d322ae6d6682852c04625ea627c6016b5cf3',
-      evidence: '5a7f20ac0943d923ad7ebe60dddec09119966e5f5c1de380385adf821b7512db',
+      ...minorTowerSurvey.pickups, sites: 5394, routes: 5216, branches: 180, passageTurns: 89,
+      bindings: '58a5451f61af5f675ee02e8da45dad3841e24517d3e25f6a2c61d51db9a15668',
+      evidence: '098b4207bb623fda22d7599fdec165118fd110adfb4792ce3f3ef18f2570ffa4',
     },
   },
+  '1.0.0-alpha.126': minorTowerSurvey,
   '1.0.0-alpha.125': gladeSurvey,
   '1.0.0-alpha.124': mistwoodSurvey,
   '1.0.0-alpha.123': gaelSurvey,
@@ -2538,7 +2558,13 @@ function crystalCrossing(enter) {
 
 const forestReturn = 'grace-557c2cc2d3a6a3';
 const grandStairway = 'grace-e3d2790bfeb800';
+const farothDescent = 'grace-00e9c038271d58';
 const movements = new Map([
+  [farothDescent, {
+    floor: 'm60', continuousRelief: true, verifyGuide: checkFarothSteps,
+    steps: [['stone_steps', [-23071, -193513, -51284],
+      /先下马.*气流东侧.*朝西南跳约 4\.1 米.*低约 11\.8 米.*窄斜石.*停稳后原地转向南偏东.*跳约 3 米.*低约 7\.5 米.*岩坡/]],
+  }],
   [grandStairway, {
     floor: 'm61', singleLanding: true, continuousRelief: true, verifyGuide: checkGrandJumps,
     steps: [
@@ -4090,6 +4116,42 @@ export function checkGrandJumps(walk) {
     }
   }
   assert.equal(guide.steps.at(-1)[3], '抵达「花蕾教堂（正门口）」', id);
+}
+
+// Require an independent landing between the two drops, away from the launch area.
+// 两次下跳之间必须在气流起跳范围外的斜石上停稳。
+export function checkFarothDescent(book) {
+  const {routes, pairs, notices, restrictions, waypoints} = book;
+  const fort = 'grace_fort_faroth', church = 'grace_church_of_plague';
+  assert.equal(pairs[fort]?.[church], farothDescent);
+  assert.deepEqual(routes[farothDescent], [fort, church, 460, 96]);
+  assert.equal(pairs[church]?.[fort], undefined);
+  assert.match(notices[farothDescent], /先下马.*气流东侧分两次跳下.*每次落稳.*徒步没有气流减伤.*跳偏可能摔死.*无法原路返回.*尚未实走/);
+  for (const field of ['gates', 'returns', 'returnVia', 'thresholds', 'terrain']) {
+    assert(!Object.hasOwn(restrictions[field], farothDescent), farothDescent);
+  }
+  assert(!Object.hasOwn(book.crater, farothDescent));
+  for (const rows of [waypoints.edges, waypoints.directions]) {
+    assert(!rows.some(([a, b]) => (a === fort && b === church) || (a === church && b === fort)));
+  }
+}
+
+export function checkFarothSteps(walk) {
+  const {id, origin, guide, parts} = walk;
+  assert.equal(id, farothDescent);
+  assert.equal(origin, 'grace_fort_faroth');
+  assert.equal(guide.relief, 96, id);
+  const [step] = checkTransferSteps(walk, 460, 19, [8]);
+  assert.deepEqual(parts.map(part => part.points.length), [44, 34], id);
+  assert.deepEqual(guide.labels.slice(8, 10), ['气流东侧崖沿', '崖下岩坡'], id);
+  assert.deepEqual(parts[0].points.at(-1), [12963.4917, 229.7996, 10200.3349], id);
+  assert.deepEqual(parts[1].points[0], [12961.1846, 210.4483, 10195.2065], id);
+  checkRockStep(walk, 0, [12960.072, 217.9561, 10197.981]);
+  assert.deepEqual(step.slice(0, 2), [0, 43], id);
+  assert.match(step[3], /气流东侧.*分两次跳下/, id);
+  assert.match(step[4], movements.get(id).steps[0][2], id);
+  assert.match(step[5], /每次.*落稳.*徒步没有气流减伤.*跳偏可能摔死.*无法原路返回.*助跑距离和起跳时机尚未实测/, id);
+  assert.match(step[6], /看不清.*停在崖沿.*不能直接跳到崖底/, id);
 }
 
 // The fall warning must remain visible on the jump card even when the guide starts mid-route.
@@ -6414,7 +6476,8 @@ async function checkWalkBook({edition, passages, fragments}, baseline, catalog) 
   const {restrictions, waypoints, ...walks} = await edition.registry('grace-walks');
   const expected = withPassages(await baseline.registry('grace-walks'), passages);
   const survey = surveys[edition.version.programVersion];
-  survey?.verify?.({...walks, restrictions, waypoints, catalog, programVersion: edition.version.programVersion});
+  const earlier = priorWalks(restrictions, hasMixedRoutes(edition.version.programVersion, 127));
+  survey?.verify?.({...walks, restrictions: earlier, waypoints, catalog, programVersion: edition.version.programVersion});
   if (hasMixedRoutes(edition.version.programVersion, 56)) checkCastlePassages({pairs: walks.pairs, restrictions, waypoints});
   if (hasMixedRoutes(edition.version.programVersion, 57)) {
     const book = {...walks, restrictions, waypoints};
@@ -6609,9 +6672,11 @@ export async function checkProjection(candidate, baseline, table, review, conseq
     current = await reviewApproaches(edition, current,
       hasMixedRoutes(manifest.programVersion, 119), hasMixedRoutes(manifest.programVersion, 120),
       hasMixedRoutes(manifest.programVersion, 121), hasMixedRoutes(manifest.programVersion, 124),
-      hasMixedRoutes(manifest.programVersion, 125), hasMixedRoutes(manifest.programVersion, 126));
+      hasMixedRoutes(manifest.programVersion, 125), hasMixedRoutes(manifest.programVersion, 126),
+      hasMixedRoutes(manifest.programVersion, 127));
   if (hasMixedRoutes(manifest.programVersion, 115))
-    current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116));
+    current = await reviewLandings(edition, current, hasMixedRoutes(manifest.programVersion, 116),
+      hasMixedRoutes(manifest.programVersion, 127));
   const stops = new Map();
   const stationary = survey?.stationary;
   if (stationary) {
@@ -6769,7 +6834,8 @@ export async function checkConnections(candidate, baseline, variants) {
   if (review) {
     const rules = review.returnArenas || review.groundApproaches
       ? (await candidate.edition.registry('grace-walks')).restrictions : undefined;
-    await verifyPickupProofs(candidate.pickups, baseline.entries, review, rules);
+    const earlier = priorWalks(rules, hasMixedRoutes(candidate.edition.version.programVersion, 127));
+    await verifyPickupProofs(candidate.pickups, baseline.entries, review, earlier);
     if (survey?.wheel) checkWheelPickups(candidate.pickups, rules);
     if (crossings) checkPrefixPickups(candidate.pickups, rules, crossings);
     if (review.passageTurns) checkTurnPickups(candidate.pickups, rules, crossings, review.passageTurns);

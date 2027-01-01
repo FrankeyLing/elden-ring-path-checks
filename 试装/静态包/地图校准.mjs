@@ -388,12 +388,22 @@ const gladeMeasurements = {
   jumps: new Set([...mistwoodMeasurements.jumps, 'grace-e3d2790bfeb800']),
 };
 
+const minorTowerMeasurements = {
+  ...gladeMeasurements,
+  catalog: 'cc98ce4039c71a548b6286e0b2f16286f2ce3bf51f7389cd4964f01946886ab9',
+  registry: '517dfd186b6da076dcaacaf71f7e65f964fd27778aa2c660d31adec0cb0dcddc',
+};
+
 const measurements = {
-  '1.0.0-alpha.126': {
-    ...gladeMeasurements,
-    catalog: 'cc98ce4039c71a548b6286e0b2f16286f2ce3bf51f7389cd4964f01946886ab9',
-    registry: '517dfd186b6da076dcaacaf71f7e65f964fd27778aa2c660d31adec0cb0dcddc',
+  '1.0.0-alpha.127': {
+    ...minorTowerMeasurements,
+    catalog: '3eb26893a106963d206e1269a65a80adf233742bfc52901dd05cae69a7332501',
+    registry: '0046ffc2e5615f3f70c71d57d432eed53b0ad70111636f06d3f881b73c818527',
+    traces: [421, '786e9b3c4c23401b41bbfbc24d2619c55fccbf90f6efb7dde60e93f9ab142a9a'],
+    passages: [421, '7bf06b388b3680fb1b5298711b63546ca15b8f21ea3795c72febbf3edef1e101'],
+    jumps: new Set([...minorTowerMeasurements.jumps, 'grace-00e9c038271d58']),
   },
+  '1.0.0-alpha.126': minorTowerMeasurements,
   '1.0.0-alpha.125': gladeMeasurements,
   '1.0.0-alpha.124': mistwoodMeasurements,
   '1.0.0-alpha.123': gaelMeasurements,

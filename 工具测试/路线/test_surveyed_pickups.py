@@ -473,3 +473,19 @@ class SurveyedPickups(unittest.TestCase):
         ]:
             with self.subTest(field=field, change=change), self.assertRaises(ValueError):
                 index_outlets(rows, {}, {**rules, field: change})
+
+    def test_bower_keeps_both_approaches_on_the_signed_stone_shelf(self):
+        key = "walk-04d3f1c4ee15a6"
+        passage = "grace-606ceafffe5b70"
+        rows = {key: {"branch": {"passage": passage}}}
+        rules = {"oneWay": [key], "returnVia": {key: [passage]}}
+        index_outlets(rows, {}, rules)
+        with self.assertRaises(ValueError):
+            bind_passages(rows)
+        for name in ("gates", "thresholds", "terrain", "returns"):
+            for owner in (key, passage):
+                with self.subTest(field=name, owner=owner), self.assertRaises(ValueError):
+                    index_outlets(rows, {}, {**rules, name: {owner: ["flag:16000860"]}})
+        for refs in ([], ["grace-033a2e38d80bc9"], [passage, passage]):
+            with self.subTest(refs=refs), self.assertRaises(ValueError):
+                index_outlets(rows, {}, {**rules, "returnVia": {key: refs}})

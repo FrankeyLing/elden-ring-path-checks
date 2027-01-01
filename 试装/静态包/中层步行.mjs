@@ -25,7 +25,7 @@ const scenes = [
 
 // Verify every scene independently. The same reward at the same position can have distinct ground anchors.
 // 同一位置的同一份奖励在不同场景中可能对应不同的地面锚点，须逐个场景验收。
-export async function reviewLandings(edition, catalog, rauh = false) {
+export async function reviewLandings(edition, catalog, rauh = false, mixed = false) {
   const groups = new Map((rauh ? [woods, ...scenes] : [woods]).map(group => [group.landing,
     {group, bindings: [], routes: new Set()}]));
   const spots = new Map();
@@ -60,7 +60,8 @@ export async function reviewLandings(edition, catalog, rauh = false) {
   assert.equal(spots.size, rauh ? bank.sites : 0);
   for (const spot of spots.values()) assert.equal(spot.scenes.size, scenes.length);
   const {restrictions} = await edition.registry('grace-walks');
-  for (const entry of groups.values()) await reviewGroup(edition, restrictions, entry);
+  const earlier = priorWalks(restrictions, mixed);
+  for (const entry of groups.values()) await reviewGroup(edition, earlier, entry);
   return {...catalog, sources};
 }
 
@@ -256,10 +257,28 @@ export function checkSelliaApproach(trace) {
   ], id);
 }
 
+// Keep every earlier walk, including portal landings, at its original index. The final
+// floors are checked separately against their full traces and the complete index below.
+// 原步道及传送门落点都保留原编号。下方会按完整轨迹和全部索引逐组复核末段步道。
+export function priorWalks(rules, mixed = false) {
+  if (!mixed) return rules;
+  const sharedPaths = {...rules.sharedPaths};
+  for (const [origin, group] of Object.entries(sharedPaths)) {
+    const {keys, paths, floors} = group;
+    if (!floors) continue;
+    const end = floors[0]?.[0];
+    assert(Number.isSafeInteger(end) && end >= 0 && end < keys.length && paths.length === keys.length, origin);
+    if (!end) continue;
+    const refs = paths.slice(0, end);
+    assert(refs.every(row => row.every(n => Number.isSafeInteger(n) && n >= 0 && n < end)), origin);
+    sharedPaths[origin] = {keys: keys.slice(0, end), paths: refs};
+  }
+  return {...rules, sharedPaths};
+}
 
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
-export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false, glade = false, viaduct = false) {
+export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false, glade = false, viaduct = false, mixed = false) {
   const {restrictions: rules} = await edition.registry('grace-walks');
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
@@ -275,8 +294,9 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
   })}));
   if (gaol) await checkBeluratStairs(edition, rules);
   if (terraces || mistwood || glade) await checkLimgraveTerraces(edition, catalog, rules, mistwood, glade);
-  const [sites, distinct, floors, origins, digest] = viaduct
-    ? [2022, 1905, 346, 126, '2142c9a8ecd80a73a5bfd49c2aef357527ef1ee0344ed5fa9f8d7db1179025a7']
+  const [sites, distinct, floors, origins, digest] = mixed
+    ? [2169, 2006, 369, 134, 'e5de128ed2a742065f602474ac44c43834aded5660251afbb9a83c7b50382ba2']
+    : viaduct ? [2022, 1905, 346, 126, '2142c9a8ecd80a73a5bfd49c2aef357527ef1ee0344ed5fa9f8d7db1179025a7']
     : glade ? [2013, 1865, 336, 125, 'e48ab09e4fa58b3cc79479a4e537736e4a24e48eca7c4bb1dd4f0258133edea8']
     : mistwood ? [1548, 1447, 258, 110, '0f47a424a683a0153ae0638f8e19a392189a3dafed5c43815ecc69825213da1e']
     : terraces ? [1556, 1455, 259, 110, '3fa91e1cdac8f5a3133d82815b50247eec74bdfe8b5950b02855ed3dc04dda69']
@@ -285,11 +305,14 @@ export async function reviewApproaches(edition, catalog, chamberReturn = false, 
     : [1626, 1525, 264, 113, '52934d31f76c2763fb830f0794049a9787341067e1a5249c3af306502293a0c5'];
   assert.equal(bindings.size, sites);
   assert.equal(spots.size, distinct);
+  const original = priorWalks(rules, mixed);
   const scopes = new Map(), floorKeys = new Set();
   for (const origin of Object.keys(rules.sharedPaths).sort()) {
     const {keys, paths, floors} = rules.sharedPaths[origin];
     if (floors === undefined) continue;
-    let end = 0;
+    const before = original.sharedPaths[origin];
+    let end = before.floors ? 0 : before.keys.length;
+    assert(new Set(keys).size === keys.length && !keys.slice(0, end).some(id => bindings.has(id)), origin);
     for (const row of floors) {
       const [start, count, landing, prefix] = row;
       // Only the registered action sequence can precede this floor. Keep its steps out of every span.

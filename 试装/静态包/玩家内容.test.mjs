@@ -3,7 +3,7 @@ import {checkDivinityEncounter} from './神之门.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {test} from 'node:test';
 import {
-  checkDrainageReturn, checkEnsisDescent, checkForestWarnings, checkRootDirection, checkGrandStairway,
+  checkDrainageReturn, checkEnsisDescent, checkForestWarnings, checkRootDirection, checkGrandStairway, checkFarothDescent,
   checkAinselReturn, checkAshPickups, checkCapitalBearings, checkHighroadExit, checkShadowReturns,
   checkCaveReturns, checkForlornExit, checkIslandReturn, checkRhiaReturn, checkRhiaSteps,
   checkGaelApproach, checkTempleDescent, checkTempleSteps, checkWalkRelief, reliefReview,
@@ -3290,6 +3290,33 @@ test('从幽影亚坛跳入恩希斯城后必须穿过已打开的门，长方�
     [12309.773, 378.7814, 11429.954], [12315.2019, 368.7488, 11425.4456]);
   inspect(link);
   assert.throws(() => inspect({...link, reverse: true}), assert.AssertionError);
+});
+
+test('法洛斯要塞下崖须下马，斜石中转不能逆行', () => {
+  const fort = 'grace_fort_faroth', church = 'grace_church_of_plague', id = 'grace-00e9c038271d58';
+  const book = {
+    routes: {[id]: [fort, church, 460, 96]}, pairs: {[fort]: {[church]: id}, [church]: {}},
+    notices: {[id]: '先下马，沿气流东侧分两次跳下。每次落稳后再走。徒步没有气流减伤，跳偏可能摔死。两跳都无法原路返回，路线按地形推算，尚未实走。'},
+    restrictions: {gates: {}, returns: {}, returnVia: {}, thresholds: {}, terrain: {}},
+    waypoints: {edges: [], directions: []}, crater: {},
+  };
+  checkFarothDescent(book);
+  for (const change of [
+    v => v.pairs[church][fort] = id, v => v.routes[id][3]--, v => v.waypoints.directions.push([fort, church]),
+    v => v.waypoints.edges.push([church, fort]), v => v.notices[id] = '气流内无伤落地',
+    v => v.restrictions.returns[id] = 460, v => v.restrictions.returnVia[id] = [id],
+  ]) {
+    const bad = structuredClone(book);
+    change(bad);
+    assert.throws(() => checkFarothDescent(bad), assert.AssertionError);
+  }
+  const link = {kind: 'stone_steps', forward: true, reverse: false, meters: 0, rise: -19.3513};
+  const from = [12963.4917, 229.7996, 10200.3349], to = [12961.1846, 210.4483, 10195.2065];
+  const detail = '先下马，在白色气流东侧的崖沿朝西南跳约 4.1 米，落到低约 11.8 米的窄斜石上。在窄斜石上停稳后原地转向南偏东，跳约 3 米，落到低约 7.5 米的岩坡上。';
+  checkPassageStep(id, 0, link, detail, from, to);
+  assert.throws(() => checkPassageStep(id, 0, {...link, reverse: true}, detail, from, to));
+  assert.throws(() => checkPassageStep(id, 0, link, detail.replace('下马', '骑马'), from, to));
+  assert.throws(() => checkPassageStep(id, 0, link, detail, to, from));
 });
 
 test('大楼梯下行接入教堂，西侧升降机条件保持不变', () => {

@@ -5,7 +5,21 @@ import {createHash} from 'node:crypto';
 // 每处落脚点分别核对原路前段、承托地面和允许在此转向的取物路线。
 const chamber = 'grace-a05bf539342577';
 const viaduct = 'grace-6849066c297629';
+const bower = 'grace-606ceafffe5b70';
 const passages = new Map([
+  [bower, {
+    origin: 'grace_altus_highway_junction',
+    exit: 'grace_altus_plateau_main_bower_of_bounty',
+    floor: 'm60',
+    anchors: 'a875213b8738d75f5e0841e5ab2a423a119d2fe717f8edd76857836ea4eff7f5',
+    landings: new Map([
+      [2, ['7007748a7db418a47df1c06b', 'fba8bc0b72c7dbb9f252795d3e659d8ec41d68802e096cabde0e39e01e4a9853', [
+        'walk-04d3f1c4ee15a6', 'walk-094d4fbffebc56', 'walk-539f11816cd1e6', 'walk-55061bec58b05d',
+        'walk-681cc85bed23a3', 'walk-6ed6b49f151672', 'walk-ab614577658c56', 'walk-c4263e3a897900',
+        'walk-d526f3c1fc818d', 'walk-e9e73e350d471b', 'walk-ef7a03f07bc41d',
+      ]]],
+    ]),
+  }],
   [viaduct, {
     origin: 'grace_rauh_viaduct_minor_tower',
     exit: 'grace_rauh_ancient_ruins_east',
@@ -79,9 +93,10 @@ for (const [id, passage] of passages) {
 export const isTurn = id => branches.has(id);
 // Each snapshot admits only the branches and landing signatures approved together.
 // 每版只接受与该版一起核准的取物分支和落脚点摘要。
-const chambers = new Map([...branches].filter(([, {id}]) => id !== viaduct));
+const towers = new Map([...branches].filter(([, {id}]) => id !== bower));
+const chambers = new Map([...towers].filter(([, {id}]) => id !== viaduct));
 const fissure = new Map([...chambers].filter(([, {id}]) => id !== chamber));
-const rosters = new Map([fissure, chambers, branches].map(rows => [rows.size, rows]));
+const rosters = new Map([fissure, chambers, towers, branches].map(rows => [rows.size, rows]));
 function roster(count) {
   const entries = rosters.get(count);
   assert(entries, 'pickup turns');
@@ -102,8 +117,13 @@ export function bindTurns(preserved, pickups, count) {
   return count;
 }
 
-const tower = new Map([...branches].filter(([, {id}]) => id === viaduct));
-export const checkViaductReturns = book => checkReturns(book, tower, key => tower.has(key));
+function passageReturns(road) {
+  const group = new Map([...branches].filter(([, {id}]) => id === road));
+  assert(group.size > 0, road);
+  return book => checkReturns(book, group, key => group.has(key));
+}
+export const checkBowerReturns = passageReturns(bower);
+export const checkViaductReturns = passageReturns(viaduct);
 export const checkTurnReturns = book => checkReturns(book, book.chamberReturn ? chambers : fissure, isTurn);
 
 function checkReturns({routes, pairs, restrictions}, active, isApproved) {
@@ -138,6 +158,12 @@ export function checkTurnProof(key, proof, prior) {
   for (const i of [0, -1]) {
     const pin = prior.parts.at(i).anchors.at(i);
     assert(pin && proof.parts.at(i).anchors.at(i) === pin, key);
+  }
+  if (passage === passages.get(bower)) {
+    assert.deepEqual(prior.links.map(link => link.rise), [-9.5799, -1.1893], key);
+    assert.deepEqual(proof.links.map(link => link.rise), [-11.5733, -1.0371], key);
+    assert(prior.links.every(link => link.kind === 'native_transfer' && !link.reverse), key);
+    assert(proof.links.every(link => link.kind === 'stone_steps' && !link.reverse), key);
   }
   if (passage === passages.get(viaduct)) {
     assert.deepEqual(prior.links.map(link => link.rise), [-13.1079, -10.6047, -6.4105], key);
