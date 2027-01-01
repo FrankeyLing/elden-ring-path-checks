@@ -201,7 +201,56 @@ export function checkTurnProof(key, proof, prior) {
   assert(proof.links.every(link => !link.reverse && ['native_transfer', 'stone_steps'].includes(link.kind)), key);
 }
 
+// The two new branches share an exit with nine previous pickups. Keep the earlier helper on each.
+// 新分支的通道也是九条既有步道的出口。每条步道原来的返程岔路都须保留。
+const westernHelpers = [
+  'walk-12ddaf7b89ff38', 'walk-28d6fa9f1e2200', 'walk-297908431a5110',
+  'walk-38c11fb117afb5', 'walk-3dfb5fe905f78e', 'walk-a05016807c419c',
+  'walk-d975bdac6bed35', 'walk-da6bc3f8e428da', 'walk-e1c6849661428b',
+];
+const westernFork = 'walk-a55c765c3d4737';
+const westernKeys = [...branches].filter(([, branch]) => branch.id === westWall).map(([id]) => id);
+
+export function priorWestRoutes(rules) {
+  const {origin} = passages.get(westWall);
+  const index = rules.sharedPaths[origin];
+  if (!index || !westernKeys.some(id => index.keys.includes(id))) return rules;
+  const {keys, paths, floors} = index;
+  assert.equal(createHash('sha256').update(JSON.stringify({floors, keys, paths})).digest('hex'),
+    '0e58eb7c9af4a5c2a37b22ddc7f20b112e76cd9b7ec038d3fb784b4c122e20de', 'western outlet index');
+  const returnVia = {...rules.returnVia};
+  for (const id of westernKeys) assert.deepEqual(returnVia[id], [westWall], id);
+  for (const id of westernHelpers) {
+    assert.deepEqual(returnVia[id], [westWall, westernFork], id);
+    returnVia[id] = [westernFork];
+  }
+  // Remove only the two new rows and translate every surviving reference to its former index.
+  // 仅扣除两条新步道，将保留的岔路编号和楼层起点逐一还原。
+  const prior = keys.filter(id => !westernKeys.includes(id));
+  const position = new Map(prior.map((id, i) => [id, i]));
+  const old = {keys: prior,
+    paths: paths.flatMap((refs, i) => position.has(keys[i]) ? [refs.map(n => position.get(keys[n]))] : []),
+    floors: floors.map(([offset, ...tail]) => [position.get(keys[offset]), ...tail])};
+  return {...rules, returnVia, sharedPaths: {...rules.sharedPaths, [origin]: old}};
+}
+
+function checkWestAnchors(pickups, rules, crossing) {
+  const {origin, floor} = passages.get(westWall);
+  const anchor = 'c2e096bb3233f6eacfb84a0d';
+  assert.equal(crossing.parts[1].floor, floor);
+  assert.equal(crossing.parts[1].anchors[6], anchor);
+  for (const key of westernHelpers) {
+    const {proof, preserved, origin: from} = pickups.get(key);
+    assert(preserved && from === origin && proof.canDepart, key);
+    assert.deepEqual(rules.returnVia[key], [westWall, westernFork], key);
+    assert(proof.parts[1].floor === floor && proof.parts[1].anchors.includes(anchor), key);
+    assert(!proof.links[0].reverse && proof.links.slice(1).every(link => link.reverse), key);
+    assert(proof.parts.slice(1).every(part => part.reverse), key);
+  }
+}
+
 export function checkTurnPickups(pickups, rules, crossings, count) {
+  if (roster(count).has(westernKeys[0])) checkWestAnchors(pickups, rules, crossings.get(westWall));
   for (const [key, {id, passage, span, anchor}] of roster(count)) {
     const row = pickups.get(key);
     const ref = crossings.get(id);

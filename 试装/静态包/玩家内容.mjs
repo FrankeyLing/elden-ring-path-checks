@@ -5,7 +5,7 @@ import {
   checkPrefixReturns, checkPrefixPickups,
 } from './取物岔口.mjs';
 import {priorWalks, reviewApproaches, reviewLandings} from './中层步行.mjs';
-import {checkTurnReturns, checkTurnPickups, checkViaductReturns, checkBowerReturns, checkWesternReturns} from './分支接续.mjs';
+import {checkTurnReturns, checkTurnPickups, checkViaductReturns, checkBowerReturns, checkWesternReturns, priorWestRoutes} from './分支接续.mjs';
 import {checkDivinityEncounter} from './神之门.mjs';
 import {extendApproaches} from './接近路线.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -1818,10 +1818,10 @@ const surveys = {
     tool: '1.0.0-alpha.127', elevations: 3007,
     notices: [201, '6376e17e9d6c5934fc986e1b898802efb9219d948e2b84af6347485be129866a'],
     alternatives: {...bankSurvey.alternatives, 'grace-52dde6705aef97': 'grace-f96d9b042136a3'},
-    restrictions: 'ad7cbe905121e79fca84f98d615a3bda9ee6032811aa528920c3007d6777e72a',
+    restrictions: 'b7473068205d6fbae16b07500c692aa51a5929b3f7c58d3175033bb20a37c0d4',
     verify(book) {
       checkWesternDescent(book);
-      bankSurvey.verify({...book, restrictions: checkWesternReturns(book)});
+      bankSurvey.verify({...book, restrictions: checkWesternReturns({...book, restrictions: priorWestRoutes(book.restrictions)})});
     },
     pickups: {
       ...bankSurvey.pickups, sites: 5396, routes: 5218, branches: 182, shadow: 1825, passageTurns: 91,

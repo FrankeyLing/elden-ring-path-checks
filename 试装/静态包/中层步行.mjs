@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {priorWestRoutes} from './分支接续.mjs';
 import {gladeDescents, mistwoodDescents} from './实测跳落.mjs';
 import {digest} from '@elden-ring-path/program/release';
 import {pickupSpan, readTrack} from '@elden-ring-path/program/journey';
@@ -262,6 +263,7 @@ export function checkSelliaApproach(trace) {
 // 原步道及传送门落点都保留原编号。下方会按完整轨迹和全部索引逐组复核末段步道。
 export function priorWalks(rules, mixed = false) {
   if (!mixed) return rules;
+  rules = priorWestRoutes(rules);
   const sharedPaths = {...rules.sharedPaths};
   for (const [origin, group] of Object.entries(sharedPaths)) {
     const {keys, paths, floors} = group;
@@ -279,7 +281,8 @@ export function priorWalks(rules, mixed = false) {
 // The approach remains in the guide. Rebuild each group from the original pickup and the last floor.
 // 攻略保留原有来路。按取物原始记录和最后一段地面独立重建每组步道。
 export async function reviewApproaches(edition, catalog, chamberReturn = false, gaol = false, terraces = false, mistwood = false, glade = false, viaduct = false, mixed = false) {
-  const {restrictions: rules} = await edition.registry('grace-walks');
+  const {restrictions} = await edition.registry('grace-walks');
+  const rules = mixed ? priorWestRoutes(restrictions) : restrictions;
   const bindings = new Map(), spots = new Set(), indices = [];
   const sources = catalog.sources.map(source => ({...source, sites: source.sites.map(site => {
     const {siteId, claimId, position, access} = site;
