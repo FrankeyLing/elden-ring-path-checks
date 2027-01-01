@@ -176,7 +176,7 @@ function overviewTrips(version) {
     if (hasMixedRoutes(version, 123) && journey(trip) === journey(tunnel))
       return {...trip, outward: [22, 2], drawing: {spans: 53, points: 2690, rows: [4, 14]}};
     if (hasMixedRoutes(version, 129) && trip.to === dense[1].to)
-      return {...trip, outward: [20, 2], drawing: {spans: 88, points: 2934, rows: [3, 16]}};
+      return {...trip, outward: [20, 2], drawing: {spans: 88, points: hasMixedRoutes(version, 131) ? 2938 : 2934, rows: [3, 16]}};
     if (hasMixedRoutes(version, 122) && trip.to === dense[1].to)
       return {...trip, outward: [20, 2], drawing: {spans: 87, points: 2925, rows: [3, 16]}};
     if (hasMixedRoutes(version, 100) && trip.to === dense[1].to)
