@@ -393,7 +393,17 @@ async function checkCastle(page, url, {route, drawing: ref, bridgeEnds}) {
     if (bridgeEnds) await checkEnds(page, list, 1, '解指老妪所在的断桥尽头', '断桥南侧的上坡转弯处');
   };
   await verify();
-  if (route.item) assert.match(await panel.innerText(), /可先绕行.*利耶尼亚湖（湖边）/);
+  if (route.item) {
+    const text = await panel.innerText();
+    if (text.includes('全程预览')) {
+      assert.match(text, /全程预览.*利耶尼亚湖（湖边）/);
+      assert.match(text, /可按上方指引绕行/);
+      const chart = panel.locator('.profile-guide .elevation');
+      await chart.locator('svg').waitFor();
+      assert.match(await chart.innerText(), /关卡前方\s+刺剑/);
+      assert.equal(await chart.locator('.profile-break').count(), 1);
+    } else assert.match(text, /可先绕行.*利耶尼亚湖（湖边）/);
+  }
   await page.locator('.erm-pin[data-id="directions:1"]').click();
   await list.locator('li[data-leg="1"][aria-current="step"]').waitFor();
   await links.nth(route.item ? 1 : 0).click();
