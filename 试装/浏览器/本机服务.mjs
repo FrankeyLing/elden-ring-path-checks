@@ -98,7 +98,7 @@ export async function stageSite(web, pack, mode, calls, transport) {
         root: 'http://' + resources.host + '/data/'})) : configFile;
       return {key, body, mime: mime['.json']};
     }
-    if (!/^(?:(?:index|research|workbench)\.html|launch\.json|player\/map\/places\.webp|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
+    if (!/^(?:(?:index|research|workbench)\.html|launch\.json|player\/map\/(?:places|detail\/m(?:00|01|10)-\d-\d)\.webp|(?:player|core\/dist)\/[\w./-]+\.(?:js|css))$/.test(key)) return;
     return serve(web, key);
   }
   try {
