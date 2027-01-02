@@ -4,7 +4,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 
 const {profileView} = await import(source('player/views/profile-guide.js'));
-const {itineraryProfiles} = await import(source('player/views/profiles.js'));
+const {itineraryProfiles, pickupPoints} = await import(source('player/views/profiles.js'));
 const {well} = await import(source('player/views/well.js'));
 const {elevationData, itineraryOverlay} = await import(source('player/views/geometry.js'));
 const {elevationChart} = await import(source('player/views/elevation.js'));
@@ -20,6 +20,32 @@ function leg(arrival) {
   const trace = {parts: [{points: [[0, 20, 0], [1, 11, 0]]}], guide: {length: 12, steps: [[0, 0], [0, 1]]}};
   return {arrival, elevation: elevationData([{section: {kind: 'walk'}, trace}]), steps: [b, c]};
 }
+
+test('conditional and open approaches use the same pickup stops without changing the local walk', () => {
+  const edge = {from: 'a', to: 'b'};
+  const pickup = {...leg(c), origin: b, plan: {origin: a}};
+  const loaded = new Map([[edge, {...leg(b), origin: a}]]);
+  for (const access of [{preview: [edge]}, {legs: [edge]}]) {
+    const points = pickupPoints(access, pickup);
+    const [chart] = itineraryProfiles(points, loaded, baseline, undefined, pickup);
+    assert.deepEqual([chart.first, chart.last, chart.elevation.meters], ['a', 'c', 24]);
+    assert.deepEqual(chart.elevation.stops.map(s => [s.distance, s.height]), [[0, 0], [12, -9], [12, -9], [24, -18]]);
+    assert.equal(chart.steps[2].leg.pickup, true);
+    assert.equal(pickup.elevation.meters, 12);
+    assert.equal(pickup.steps[0].leg, undefined);
+  }
+});
+
+test('a written approach keeps its gap and never attaches a pickup to a different grace', () => {
+  const points = [{...a, directions: 'well'}, b];
+  const pickup = {...leg(c), origin: b};
+  const charts = origin => itineraryProfiles(points, new Map(), baseline, undefined, {...pickup, origin});
+  const [chart] = charts(b);
+  assert.equal(chart.elevation.gaps.length, 1);
+  assert.equal(chart.elevation.meters, 12);
+  assert.equal(chart.last, 'c');
+  assert.equal(charts(a)[0].last, 'b');
+});
 
 test('a reversed approach meets the following walk without measuring the text gap', () => {
   const edge = {to: c.id};

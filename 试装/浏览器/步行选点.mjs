@@ -39,7 +39,50 @@ async function checkWell(page, url) {
   await page.locator('.erm-map[data-scene="m35_00_00_00"][data-floor="-96"]').waitFor();
   await guide.getByText('回到全程').click();
   await guide.getByText('逐步查看路线').waitFor();
-  assert.match(await guide.innerText(), /1709 米 · 下降 234 米/);
+  assert.match(await guide.innerText(), /1868 米 · 下降 304 米/);
+  await slider.press('End');
+  await guide.locator('.profile-leg').filter({hasText: '弃置恶兆的大教堂 → 指纹石盾'}).waitFor();
+  assert.match(await guide.innerText(), /取物 · 第 16 \/ 16 步/);
+}
+
+async function checkPickup(page, url) {
+  const from = 'grace_leyndell_royal_capital_subterranean_shunning_grounds_underground_roadside';
+  await page.goto(url + '?page=guide&item=weapon_fingerprint_stone_shield&from=' + from);
+  const guide = page.locator('.profile-guide');
+  const slider = guide.locator('svg');
+  const button = name => page.getByRole('button', {name, exact: true});
+  async function totals() {
+    await slider.waitFor();
+    assert.equal(await page.locator('#page .elevation').count(), 1);
+    assert.match(await guide.innerText(), /1263 米 · 下降 270 米/);
+    assert.equal(await slider.getAttribute('aria-valuemax'), '84');
+  }
+  await totals();
+  await button('逐步查看路线').click();
+  await guide.getByText('地底大道旁 → 弃置恶兆的底层').waitFor();
+  await page.locator('.erm-map[data-floor="-108"]').waitFor();
+  await button('回到全程').click();
+  await button('从「弃置恶兆的大教堂」开始取物').click();
+  await guide.getByText('弃置恶兆的大教堂 → 指纹石盾').waitFor();
+  assert.match(await guide.innerText(), /1104 米 · 下降 200 米/);
+  await guide.getByText('上一步', {exact: true}).click();
+  await guide.getByText('弃置恶兆的底层 → 弃置恶兆的大教堂').waitFor();
+  await guide.getByText('下一步', {exact: true}).click();
+  await guide.getByText('弃置恶兆的大教堂 → 指纹石盾').waitFor();
+  await slider.press('End');
+  await page.locator('.erm-map[data-scene="m35_00_00_00"][data-floor="-372"]').waitFor();
+  assert.match(await guide.innerText(), /取物 · 第 16 \/ 16 步/);
+  await button('回到全程').click();
+  await button('确认已击败蒙格').click();
+  await button('已击败蒙格 · 撤销').waitFor();
+  await totals();
+  await page.reload();
+  await totals();
+  await button('当地攻略').click();
+  await button('查看全程').waitFor();
+  assert.equal(await guide.count(), 0);
+  await button('查看全程').click();
+  await totals();
 }
 
 async function check(browser, url, viewport) {
@@ -125,6 +168,7 @@ async function check(browser, url, viewport) {
   await guide.getByText('回到全程').click();
   await guide.getByText('逐步查看路线').waitFor();
   await checkWell(page, url);
+  await checkPickup(page, url);
   assert.deepEqual(errors, []);
   await page.close();
 }
