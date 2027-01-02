@@ -161,7 +161,7 @@ async function gestures(page, record, {select, drag}) {
   const surface = await page.locator('#map').boundingBox();
   const x = surface.x + surface.width * 0.6, y = surface.y + surface.height * 0.2;
   assert(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#map'), [x, y]));
-  const image = page.locator('#map img');
+  const image = page.locator('#map .erm-map > img');
   const initial = await image.boundingBox();
   await drag(x, y, 60, 45);
   await painted(page);

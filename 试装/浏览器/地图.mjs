@@ -65,7 +65,7 @@ async function mount(page) {
 
 async function layout(page) {
   const measures = await page.evaluate(() => {
-    const img = document.querySelector('.erm-map img').getBoundingClientRect();
+    const img = document.querySelector('.erm-map > img').getBoundingClientRect();
     return sample.map(pin => {
       const el = document.querySelector('[data-id="' + pin.id + '"]');
       const {x, y, width, height} = el.getBoundingClientRect();

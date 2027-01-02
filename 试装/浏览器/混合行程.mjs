@@ -282,7 +282,7 @@ export function observeLines() {
 }
 
 async function drawing(page, reference, layer = 'M00', dashed = reference.rows.length, strokes) {
-  await page.locator('.erm-map[data-plane="' + layer + '"] img').waitFor();
+  await page.locator('.erm-map[data-plane="' + layer + '"] > img').waitFor();
   if (reference.spans) await page.locator('#map[data-overview="ready"]').waitFor();
   const data = await page.evaluate(async () => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -437,7 +437,7 @@ async function checkCastle(page, url, {route, drawing: ref, bridgeEnds}) {
 // 文字编号会避让相邻地点，所以用实测转角核对放大后的视野。
 async function checkTurnZoom(page, block) {
   const badge = page.locator('.erm-pin[data-id="directions:0"]');
-  const image = page.locator('.erm-map img');
+  const image = page.locator('.erm-map > img');
   const read = () => image.evaluate(async node => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const {a, e, f} = new DOMMatrix(node.style.transform);
@@ -483,7 +483,7 @@ async function visitDirections(page, block, rows) {
 async function checkUnlockedView(page) {
   const target = longTrips[0].to;
   const section = page.locator('.waypoints [data-action="travel-walk"][data-to="' + target + '"]');
-  const image = page.locator('.erm-map img');
+  const image = page.locator('.erm-map > img');
   const zoom = () => image.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).a);
   await section.waitFor();
   const overview = page.url();
@@ -493,14 +493,14 @@ async function checkUnlockedView(page) {
   await page.locator('#page [data-action="step"]').first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get('destination'), target);
   await page.waitForFunction(scale => {
-    const map = document.querySelector('.erm-map img');
+    const map = document.querySelector('.erm-map > img');
     return map && new DOMMatrix(getComputedStyle(map).transform).a > 2 * scale;
   }, initial);
   await page.goBack();
   await section.waitFor();
   assert.equal(page.url(), overview);
   await page.waitForFunction(scale => {
-    const map = document.querySelector('.erm-map img');
+    const map = document.querySelector('.erm-map > img');
     return map && Math.abs(new DOMMatrix(getComputedStyle(map).transform).a - scale) < .001;
   }, initial);
 }

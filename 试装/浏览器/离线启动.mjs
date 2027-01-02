@@ -197,7 +197,7 @@ try {
       report.layers = {};
       for (const layer of ['M00', 'M01', 'M10']) {
         if (layer !== 'M00') await replay.locator('#layers [data-id="' + layer + '"]').click();
-        const image = replay.locator('.erm-map[data-plane="' + layer + '"] img');
+        const image = replay.locator('.erm-map[data-plane="' + layer + '"] > img');
         report.layers[layer] = await image.evaluate(async element => {
           await element.decode();
           return [element.naturalWidth, element.naturalHeight];

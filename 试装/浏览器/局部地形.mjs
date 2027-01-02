@@ -48,7 +48,7 @@ export async function verifyRelief(open, url, report, capture, transparency = fa
   const page = await open({width: 390, height: 844});
   const style = page.getByLabel('室内画风');
   const altitude = page.getByLabel('地形高度');
-  const camera = () => page.locator('.erm-map img').evaluate(img => img.style.transform);
+  const camera = () => page.locator('.erm-map > img').evaluate(img => img.style.transform);
   const drawn = name => page.locator('.erm-map[data-relief="' + name + '"] .erm-etching').waitFor();
   await page.goto(url + grave);
   await drawn('survey');
@@ -107,7 +107,7 @@ export async function verifyDoor(open, url, report, capture) {
   const river = 'grace_altus_plateau_mt_gelmir_seethewater_river';
   const view = style => page.locator('.erm-map[data-relief="' + style + '"] .erm-etching').waitFor();
   const door = page.locator('.erm-pin[data-kind="passage"]');
-  const camera = () => page.locator('.erm-map img').evaluate(el => el.style.transform);
+  const camera = () => page.locator('.erm-map > img').evaluate(el => el.style.transform);
   for (const [from, destination, step] of [[river, dungeon, 17], [dungeon, river, 2]]) {
     const entering = from === river;
     const before = entering ? 'paper' : 'survey', after = entering ? 'survey' : 'paper';

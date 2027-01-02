@@ -349,12 +349,12 @@ async function checkTrip(open, url, width, height, capture, swap, routes) {
   }
   // Start at world scale to detect a stale camera when the final gate opens.
   // 先查看全图，确认最后一道门解锁后，地图会重新缩放到整条路线。
-  const scale = () => page.locator('.erm-map img').evaluate(img => new DOMMatrix(img.style.transform).a);
+  const scale = () => page.locator('.erm-map > img').evaluate(img => new DOMMatrix(img.style.transform).a);
   await endpoints(fruit, seed);
   await lines([], []);
   const pair = await scale();
   await page.locator('.erm-tools [data-tool="fit"]').click();
-  await page.waitForFunction(previous => new DOMMatrix(document.querySelector('.erm-map img').style.transform).a < previous, pair);
+  await page.waitForFunction(previous => new DOMMatrix(document.querySelector('.erm-map > img').style.transform).a < previous, pair);
   const world = await scale();
   await action('seal', gates.at(-1)).click();
   await overview(fruit, 1322, 70, routes.returnTrip);

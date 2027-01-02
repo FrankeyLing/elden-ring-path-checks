@@ -641,7 +641,7 @@ async function checkEntranceTrail(page, landmark, gold, stop) {
   const original = page.url();
   // A preceding locator may have closed before the map paints its restored camera.
   // 定位按钮先恢复，地图在下一帧才还原视野。以完成绘制后的底图为准。
-  const camera = () => page.locator('.erm-map img').evaluate(img => new Promise(resolve =>
+  const camera = () => page.locator('.erm-map > img').evaluate(img => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(img.style.transform)))));
   const before = await camera();
   await show.click();

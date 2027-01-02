@@ -33,7 +33,7 @@ async function snapshot(session) {
 }
 
 async function pan(page) {
-  const image = page.locator('#map img');
+  const image = page.locator('#map .erm-map > img');
   const before = await image.boundingBox();
   const point = await page.evaluate(() => {
     const map = document.querySelector('#map');
@@ -46,7 +46,7 @@ async function pan(page) {
     window.finishPan = () => { watcher.disconnect(); return log; };
     for (let y = bounds.y + 70; y < bounds.bottom - 35; y += 22)
       for (let x = bounds.right - 80; x > bounds.x + 35; x -= 22)
-        if (document.elementFromPoint(x, y)?.matches('.erm-map, .erm-map canvas, .erm-map img')) return {x, y};
+        if (document.elementFromPoint(x, y)?.matches('.erm-map, .erm-map canvas, .erm-map > img')) return {x, y};
   });
   assert(point, 'No clear map area');
   await page.mouse.move(point.x, point.y);

@@ -112,7 +112,7 @@ async function link(page, choice) {
 // 直接核对画布上的两段线。传送时地图只画池边步行段，白纸桥上不能补线。
 async function checkDrawing(page, bridge) {
   await page.waitForFunction(expected => {
-    const image = document.querySelector('.erm-map img')?.getBoundingClientRect();
+    const image = document.querySelector('.erm-map > img')?.getBoundingClientRect();
     const canvas = document.querySelector('.erm-map canvas');
     if (!image || !canvas?.width) return false;
     const bounds = canvas.getBoundingClientRect();

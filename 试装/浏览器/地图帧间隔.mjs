@@ -21,7 +21,7 @@ async function counters(session) {
 // Dispatch one sample per animation callback. These intervals measure scheduling, not monitor refresh.
 // 每次动画回调只推进一次手势。间隔反映回调调度，不用于推算屏幕实际显示了多少帧。
 async function gesture({motion, x, y}) {
-  const map = document.querySelector('.erm-map'), image = map.querySelector('img');
+  const map = document.querySelector('.erm-map'), image = map.querySelector(':scope > img');
   const initial = image.getBoundingClientRect();
   const tick = () => new Promise(resolve => requestAnimationFrame(resolve));
   let previous = await tick();
@@ -110,7 +110,7 @@ try {
   // Exercise natural wheel easing separately so event bursts cannot hide a missed zoom tick.
   // 单独检查连续滚轮事件的动画，确保最终倍率和指针下的坐标都正确。
   await page.emulateMedia({reducedMotion: 'no-preference'});
-  const image = page.locator('.erm-map img');
+  const image = page.locator('.erm-map > img');
   const initial = await image.boundingBox();
   const x = viewport.width * .6, y = viewport.height * .52;
   await page.evaluate(([x, y]) => {
@@ -119,7 +119,7 @@ try {
       {clientX: x, clientY: y, deltaY: -14, cancelable: true}));
   }, [x, y]);
   const factor = Math.exp(6 * 14 * .0025);
-  await page.waitForFunction(width => Math.abs(document.querySelector('.erm-map img')
+  await page.waitForFunction(width => Math.abs(document.querySelector('.erm-map > img')
     .getBoundingClientRect().width - width) < 1, initial.width * factor);
   const final = await image.boundingBox();
   assert(Math.abs(x + (initial.x - x) * factor - final.x) < 1);
